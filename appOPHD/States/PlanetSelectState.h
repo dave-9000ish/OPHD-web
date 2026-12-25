@@ -10,6 +10,7 @@
 #include <NAS2D/Resource/Sound.h>
 #include <NAS2D/Renderer/Fade.h>
 
+#include <memory>
 #include <vector>
 
 
@@ -51,10 +52,10 @@ private:
 	const NAS2D::Image mCloud1;
 	const NAS2D::Image mCloud2;
 
-	const NAS2D::Music mBackgroundMusic;
+	const std::unique_ptr<NAS2D::Music> mBackgroundMusic;
 
-	const NAS2D::Sound mSelect;
-	const NAS2D::Sound mHover;
+	const std::unique_ptr<NAS2D::Sound> mSelect;
+	const std::unique_ptr<NAS2D::Sound> mHover;
 
 	NAS2D::Timer mTimer;
 	NAS2D::Fade mFade;

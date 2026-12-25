@@ -13,6 +13,7 @@ int getTruckAvailability()
 	const auto& warehouseList = NAS2D::Utility<StructureManager>::get().getStructures<Warehouse>();
 	for (auto* warehouse : warehouseList)
 	{
+		if (!warehouse->operational()) { continue; }
 		trucksAvailable += warehouse->products().count(ProductType::PRODUCT_TRUCK);
 	}
 
@@ -32,6 +33,7 @@ int pullTruckFromInventory()
 	const auto& warehouseList = NAS2D::Utility<StructureManager>::get().getStructures<Warehouse>();
 	for (auto* warehouse : warehouseList)
 	{
+		if (!warehouse->operational()) { continue; }
 		if (warehouse->products().pull(ProductType::PRODUCT_TRUCK, 1) > 0)
 		{
 			return 1;
@@ -52,6 +54,7 @@ int pushTruckIntoInventory()
 	const auto& warehouseList = NAS2D::Utility<StructureManager>::get().getStructures<Warehouse>();
 	for (auto* warehouse : warehouseList)
 	{
+		if (!warehouse->operational()) { continue; }
 		if (warehouse->products().availableStorage() >= storageNeededForTruck)
 		{
 			warehouse->products().store(ProductType::PRODUCT_TRUCK, 1);

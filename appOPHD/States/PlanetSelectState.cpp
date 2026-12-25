@@ -22,13 +22,44 @@
 #include <NAS2D/Math/Point.h>
 
 #include <cstddef>
+#include <exception>
+#include <iostream>
 #include <limits>
 #include <ranges>
+#include <string_view>
 
 
 namespace
 {
 	constexpr std::size_t NoSelection{std::numeric_limits<std::size_t>::max()};
+
+
+	std::unique_ptr<NAS2D::Music> tryLoadMusic(std::string_view filePath)
+	{
+		try
+		{
+			return std::make_unique<NAS2D::Music>(filePath);
+		}
+		catch (const std::exception& e)
+		{
+			std::cerr << "Warning: failed to load music '" << filePath << "': " << e.what() << std::endl;
+			return nullptr;
+		}
+	}
+
+
+	std::unique_ptr<NAS2D::Sound> tryLoadSound(std::string_view filePath)
+	{
+		try
+		{
+			return std::make_unique<NAS2D::Sound>(filePath);
+		}
+		catch (const std::exception& e)
+		{
+			std::cerr << "Warning: failed to load sound '" << filePath << "': " << e.what() << std::endl;
+			return nullptr;
+		}
+	}
 
 
 	auto attributesToPlanetImages(const std::vector<PlanetAttributes>& attributes)
@@ -45,9 +76,9 @@ PlanetSelectState::PlanetSelectState() :
 	mBackground{"sys/bg1.png"},
 	mCloud1{"sys/cloud_1.png"},
 	mCloud2{"sys/cloud_2.png"},
-	mBackgroundMusic{"music/menu.ogg"},
-	mSelect{"sfx/click.ogg"},
-	mHover{"sfx/menu4.ogg"},
+	mBackgroundMusic{tryLoadMusic("music/menu.ogg")},
+	mSelect{tryLoadSound("sfx/click.ogg")},
+	mHover{tryLoadSound("sfx/menu4.ogg")},
 	mReturnState{this},
 	mQuit{"Main Menu", {100, 20}, {this, &PlanetSelectState::onQuit}},
 	mPlanetDescription{getFontMedium()},
@@ -90,7 +121,10 @@ void PlanetSelectState::initialize()
 	renderer.showSystemPointer(true);
 	mFade.fadeIn(constants::FadeSpeed);
 
-	NAS2D::Utility<NAS2D::Mixer>::get().playMusic(mBackgroundMusic);
+	if (mBackgroundMusic)
+	{
+		NAS2D::Utility<NAS2D::Mixer>::get().playMusic(*mBackgroundMusic);
+	}
 }
 
 
@@ -141,7 +175,7 @@ void PlanetSelectState::onMouseDown(NAS2D::MouseButton /*button*/, NAS2D::Point<
 	{
 		if (mPlanetImages[i].isMouseOver())
 		{
-			NAS2D::Utility<NAS2D::Mixer>::get().playSound(mSelect);
+			if (mSelect) { NAS2D::Utility<NAS2D::Mixer>::get().playSound(*mSelect); }
 			mPlanetSelection = i;
 			mFade.fadeOut(constants::FadeSpeed);
 			NAS2D::Utility<NAS2D::Mixer>::get().fadeOutMusic(constants::FadeSpeed);
@@ -153,7 +187,7 @@ void PlanetSelectState::onMouseDown(NAS2D::MouseButton /*button*/, NAS2D::Point<
 
 void PlanetSelectState::onMousePlanetEnter()
 {
-	NAS2D::Utility<NAS2D::Mixer>::get().playSound(mHover);
+	if (mHover) { NAS2D::Utility<NAS2D::Mixer>::get().playSound(*mHover); }
 
 	for (std::size_t i = 0; i < mPlanetImages.size(); ++i)
 	{

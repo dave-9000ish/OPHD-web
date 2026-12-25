@@ -171,6 +171,7 @@ private:
 	void onChangeDepth(int oldDepth, int newDepth);
 
 	void pullRobotFromFactory(ProductType pt, Factory& factory);
+	void pullRobotsFromWarehouses();
 	void onFactoryProductionComplete(Factory& factory);
 	void onCheatCodeEntry(CheatMenu::CheatCode cheatCode);
 
@@ -222,6 +223,7 @@ private:
 	void resetUi();
 
 	bool modalUiElementDisplayed() const;
+	void updateModalActionButtons();
 
 	void setupUiPositions(NAS2D::Vector<int> size);
 
@@ -296,6 +298,8 @@ private:
 
 	bool mLoadingExisting = false;
 	SavedGameFile* mExistingToLoad = nullptr;
+	bool mModalActionButtonsDisabled{false};
+	bool mTurnsButtonEnabledBeforeModal{false};
 
 	ReportsState& mReportsState;
 	std::unique_ptr<MapView> mMapView;

@@ -147,8 +147,14 @@ void Factory::updateProduction()
 	if (mProductWaiting != ProductType::PRODUCT_NONE)
 	{
 		if (mProductionCompleteHandler) { mProductionCompleteHandler(*this); }
-		idle(IdleReason::FactoryProductionComplete);
-		return;
+		if (mProductWaiting != ProductType::PRODUCT_NONE)
+		{
+			if (!isIdle())
+			{
+				idle(IdleReason::FactoryProductionComplete);
+			}
+			return;
+		}
 	}
 
 	if (!enoughResourcesAvailable())
@@ -186,6 +192,7 @@ NAS2D::Dictionary Factory::getDataDict() const
 	auto dictionary = Structure::getDataDict();
 	dictionary.set("production_completed", mTurnsCompleted);
 	dictionary.set("production_type", static_cast<int>(mProduct));
+	dictionary.set("production_waiting", static_cast<int>(mProductWaiting));
 	return dictionary;
 }
 

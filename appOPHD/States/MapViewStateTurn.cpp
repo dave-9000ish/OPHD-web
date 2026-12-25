@@ -12,6 +12,7 @@
 #include "../Map/RouteFinder.h"
 #include "../Map/TileMap.h"
 
+#include "../MapObjects/RobotTypeIndex.h"
 #include "../MapObjects/StructureState.h"
 #include "../MapObjects/Structures/CommandCenter.h"
 #include "../MapObjects/Structures/Factory.h"
@@ -153,6 +154,7 @@ void MapViewState::updateCommercial()
 
 	for (auto* warehouse : warehouses)
 	{
+		if (!warehouse->operational()) { continue; }
 		ProductPool& productPool = warehouse->products();
 
 		/**
@@ -335,12 +337,17 @@ void MapViewState::checkWarehouseCapacity()
 	if (warehouses.size() == 0) { return; } // no divisions by zero, pl0x
 
 	int availableStorageTotal = 0;
+	int operationalWarehouseCount = 0;
 	for (const auto warehouse : warehouses)
 	{
+		if (!warehouse->operational()) { continue; }
 		availableStorageTotal += warehouse->products().availableStoragePercent();
+		++operationalWarehouseCount;
 	}
 
-	const int availableStorage = availableStorageTotal / static_cast<int>(warehouses.size());
+	if (operationalWarehouseCount == 0) { return; }
+
+	const int availableStorage = availableStorageTotal / operationalWarehouseCount;
 
 	if (availableStorage == 0) // FIXME -- Magic Number
 	{
@@ -626,6 +633,39 @@ void MapViewState::unlockStructure(const Technology& technology, const std::stri
 }
 
 
+void MapViewState::pullRobotsFromWarehouses()
+{
+	if (!mRobotPool.commandCapacityAvailable()) { return; }
+
+	constexpr std::array robotProducts{
+		std::pair{ProductType::PRODUCT_DOZER, RobotTypeIndex::Dozer},
+		std::pair{ProductType::PRODUCT_DIGGER, RobotTypeIndex::Digger},
+		std::pair{ProductType::PRODUCT_MINER, RobotTypeIndex::Miner},
+	};
+
+	const auto& warehouses = mStructureManager.getStructures<Warehouse>();
+	bool pulledAny = true;
+	while (pulledAny && mRobotPool.commandCapacityAvailable())
+	{
+		pulledAny = false;
+		for (const auto& [productType, robotTypeIndex] : robotProducts)
+		{
+			if (!mRobotPool.commandCapacityAvailable()) { break; }
+			for (auto* warehouse : warehouses)
+			{
+				if (!warehouse->operational()) { continue; }
+				if (warehouse->products().pull(productType, 1) > 0)
+				{
+					addRobot(robotTypeIndex);
+					pulledAny = true;
+					break;
+				}
+			}
+		}
+	}
+}
+
+
 void MapViewState::nextTurn()
 {
 	auto& renderer = NAS2D::Utility<NAS2D::Renderer>::get();
@@ -681,6 +721,7 @@ void MapViewState::nextTurn()
 	notifyBirthsAndDeaths();
 
 	updateRobots();
+	pullRobotsFromWarehouses();
 	updateResources();
 	updateStructuresAvailability();
 	updateRoads();
@@ -691,6 +732,7 @@ void MapViewState::nextTurn()
 	for (auto* factory : factories)
 	{
 		factory->updateProduction();
+		updatePlayerResources();
 	}
 
 	updateResearchProgress();

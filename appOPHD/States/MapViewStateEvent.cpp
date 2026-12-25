@@ -46,9 +46,27 @@ void MapViewState::pullRobotFromFactory(ProductType productType, Factory& factor
 
 		populateRobotMenu();
 	}
+	else if (Warehouse* warehouse = getAvailableWarehouse(productType, 1))
+	{
+		warehouse->products().store(productType, 1);
+		factory.pullProduct();
+
+		mNotificationArea.push({
+			"Robot Stored in Warehouse",
+			"Robot command capacity is full. Completed robot was moved to a Warehouse until command capacity becomes available.",
+			factory.xyz(),
+			NotificationArea::NotificationType::Information
+		});
+	}
 	else
 	{
 		factory.idle(IdleReason::FactoryInsufficientRobotCommandCapacity);
+		mNotificationArea.push({
+			"Robot Command Capacity Full",
+			"A factory has shut down because robot command capacity is full and no warehouse space is available.",
+			factory.xyz(),
+			NotificationArea::NotificationType::Warning
+		});
 	}
 }
 

@@ -72,7 +72,7 @@ void MainMenuState::initialize()
 	mFade.fadeIn(constants::FadeSpeed);
 
 	NAS2D::Mixer& mixer = NAS2D::Utility<NAS2D::Mixer>::get();
-	if (!mixer.musicPlaying()) { mixer.playMusic(*trackMars); }
+	if (trackMars && !mixer.musicPlaying()) { mixer.playMusic(*trackMars); }
 }
 
 

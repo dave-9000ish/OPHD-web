@@ -275,6 +275,10 @@ void MapViewState::populateStructureMenu()
 			mMapObjectPicker.setStructureIds({StructureID::SeedLander});
 		}
 	}
+	else if (!mStructureManager.hasCommandCenter())
+	{
+		// Wait for the placed SEED Lander to deploy before unlocking other structures/landers.
+	}
 	else if (mMapView->isSurface())
 	{
 		mMapObjectPicker.setStructureIds(mStructureTracker.availableSurfaceStructures());
@@ -320,6 +324,43 @@ bool MapViewState::modalUiElementDisplayed() const
 	return mGameOptionsDialog.visible() ||
 		mFileIoDialog.visible() ||
 		mGameOverDialog.visible();
+}
+
+
+void MapViewState::updateModalActionButtons()
+{
+	const bool modalDisplayed = modalUiElementDisplayed();
+	if (modalDisplayed == mModalActionButtonsDisabled)
+	{
+		return;
+	}
+
+	mModalActionButtonsDisabled = modalDisplayed;
+	if (modalDisplayed)
+	{
+		mTurnsButtonEnabledBeforeModal = mBtnTurns.enabled();
+		mBtnTurns.enabled(false);
+		mBtnToggleHeightmap.enabled(false);
+		mBtnToggleRouteOverlay.enabled(false);
+		mBtnToggleConnectedness.enabled(false);
+		mBtnToggleCommRangeOverlay.enabled(false);
+		mBtnTogglePoliceOverlay.enabled(false);
+		mStructures.enabled(false);
+		mRobots.enabled(false);
+		mConnections.enabled(false);
+	}
+	else
+	{
+		mBtnTurns.enabled(mTurnsButtonEnabledBeforeModal);
+		mBtnToggleHeightmap.enabled(true);
+		mBtnToggleRouteOverlay.enabled(true);
+		mBtnToggleConnectedness.enabled(true);
+		mBtnToggleCommRangeOverlay.enabled(true);
+		mBtnTogglePoliceOverlay.enabled(true);
+		mStructures.enabled(true);
+		mRobots.enabled(true);
+		mConnections.enabled(true);
+	}
 }
 
 
@@ -515,6 +556,7 @@ void MapViewState::onOpenSaveGameDialog()
 {
 	mGameOptionsDialog.hide();
 	mFileIoDialog.showSave(constants::SaveGamePath);
+	updateModalActionButtons();
 }
 
 
@@ -525,6 +567,7 @@ void MapViewState::onOpenLoadGameDialog()
 {
 	mGameOptionsDialog.hide();
 	mFileIoDialog.showOpen(constants::SaveGamePath);
+	updateModalActionButtons();
 }
 
 
@@ -534,6 +577,7 @@ void MapViewState::onOpenLoadGameDialog()
 void MapViewState::onReturnToGame()
 {
 	mGameOptionsDialog.hide();
+	updateModalActionButtons();
 }
 
 

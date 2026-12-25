@@ -143,18 +143,31 @@ int main(int argc, char *argv[])
 		Control::setDefaultFontBold(getFontBold());
 		Control::setImageCache(getImageCache());
 
+		bool audioAvailable = false;
 		try
 		{
 			const auto mixerOptions = NAS2D::MixerSDL::ReadConfigurationOptions(cf);
 			NAS2D::Utility<NAS2D::Mixer>::init<NAS2D::MixerSDL>(mixerOptions);
+			audioAvailable = true;
 		}
 		catch (...)
 		{
 			NAS2D::Utility<NAS2D::Mixer>::init<NAS2D::MixerNull>();
 		}
 
-		trackMars = std::make_unique<NAS2D::Music>("music/mars.ogg");
-		NAS2D::Utility<NAS2D::Mixer>::get().playMusic(*trackMars);
+		if (audioAvailable)
+		{
+			try
+			{
+				trackMars = std::make_unique<NAS2D::Music>("music/mars.ogg");
+				NAS2D::Utility<NAS2D::Mixer>::get().playMusic(*trackMars);
+			}
+			catch (const std::exception& e)
+			{
+				std::cerr << "Warning: failed to load background music: " << e.what() << std::endl;
+				trackMars.reset();
+			}
+		}
 
 		NAS2D::StateManager stateManager;
 
@@ -168,10 +181,11 @@ int main(int argc, char *argv[])
 				std::cout << "Savegame specified on command line: " << argv[1] << " could not be found." << std::endl;
 				stateManager.setState(new MainMenuState());
 			}
-
-			NAS2D::Utility<NAS2D::Mixer>::get().stopMusic();
-
-			stateManager.setState(new GameState(filename));
+			else
+			{
+				NAS2D::Utility<NAS2D::Mixer>::get().stopMusic();
+				stateManager.setState(new GameState(filename));
+			}
 		}
 		else if (!options.get<bool>("skip-splash"))
 		{
