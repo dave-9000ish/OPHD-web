@@ -218,6 +218,8 @@ namespace
 		if (trackPath == "music/game_frontier.ogg") { return "Frontier Dawn"; }
 		if (trackPath == "music/game_subterranean.ogg") { return "Subterranean Drift"; }
 		if (trackPath == "music/game_horizon.ogg") { return "Solar Horizon"; }
+		if (trackPath == "music/game_deep_orbit.ogg") { return "Deep Orbit"; }
+		if (trackPath == "music/game_starlight_forge.ogg") { return "Starlight Forge"; }
 		if (trackPath == "music/mars.ogg") { return "Mars Colony"; }
 
 		auto slash = trackPath.find_last_of('/');

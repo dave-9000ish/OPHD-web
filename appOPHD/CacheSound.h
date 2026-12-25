@@ -16,6 +16,9 @@ enum class SoundEffect
 	InvalidAction,
 	DepthChange,
 	MassDriverLaunch,
+	ColonyEvent,
+	Discovery,
+	VictoryFanfare,
 };
 
 

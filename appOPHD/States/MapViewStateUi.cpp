@@ -843,6 +843,7 @@ void MapViewState::onLaunchOrbitalColonyPayload()
 	updateStructuresAvailability();
 
 	playSoundEffect(SoundEffect::MassDriverLaunch);
+	playSoundEffect(SoundEffect::VictoryFanfare);
 	mNotificationArea.push({
 		"Orbital Colony Victory!",
 		"The Mass Driver fired the Orbital Colony Payload on Turn " + std::to_string(mTurnCount) + "!",

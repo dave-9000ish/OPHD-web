@@ -44,6 +44,12 @@ namespace
 			return "sfx/depth_change.ogg";
 		case SoundEffect::MassDriverLaunch:
 			return "sfx/mass_driver_launch.ogg";
+		case SoundEffect::ColonyEvent:
+			return "sfx/colony_event.ogg";
+		case SoundEffect::Discovery:
+			return "sfx/discovery.ogg";
+		case SoundEffect::VictoryFanfare:
+			return "sfx/victory_fanfare.ogg";
 		}
 
 		return {};

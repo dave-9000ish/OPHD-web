@@ -549,15 +549,131 @@ def gen_depth_change(out_path: Path) -> None:
     )
 
 
+def gen_colony_event(out_path: Path) -> None:
+    """Low dramatic radar warning pulse for colony events."""
+    dur = 0.72
+    left, right = make_buffers(dur)
+    for i in range(len(left)):
+        t = i / SAMPLE_RATE
+        p1 = smoothstep(0.0, 0.02, t) * math.exp(-t * 6.0)
+        p2 = smoothstep(0.28, 0.30, t) * math.exp(-(t - 0.28) * 5.2) if t >= 0.28 else 0.0
+        tone1 = math.sin(TWO_PI * 196.0 * t) * 0.52 + math.sin(TWO_PI * 293.66 * t) * 0.24
+        tone2 = math.sin(TWO_PI * 164.81 * t) * 0.58 + math.sin(TWO_PI * 246.94 * t) * 0.26
+        v = tone1 * p1 + tone2 * p2
+        left[i] = v
+        right[i] = v * 0.96
+    write_wav_and_encode(
+        left, right, out_path,
+        "lowpass=f=1200:poles=2,highpass=f=45,aecho=0.8:0.5:60:0.18,volume=-2dB",
+    )
+
+
+def gen_discovery(out_path: Path) -> None:
+    """Warm ascending harmonic chime for discoveries and prevented hazards."""
+    dur = 0.85
+    left, right = make_buffers(dur)
+    notes = [(0.0, 392.0), (0.12, 493.88), (0.24, 587.33), (0.36, 783.99)]
+    for i in range(len(left)):
+        t = i / SAMPLE_RATE
+        v = 0.0
+        for start, freq in notes:
+            if t >= start:
+                nt = t - start
+                env = smoothstep(0.0, 0.012, nt) * math.exp(-nt * 4.5)
+                v += (math.sin(TWO_PI * freq * nt) * 0.36 + math.sin(TWO_PI * freq * 2.0 * nt) * 0.09) * env
+        left[i] = v
+        right[i] = v * 0.95
+    write_wav_and_encode(
+        left, right, out_path,
+        "lowpass=f=2400:poles=2,aecho=0.8:0.55:55:0.22,volume=-3dB",
+    )
+
+
+def gen_victory_fanfare(out_path: Path) -> None:
+    """Warm orbital C-Lydian triumph chord fanfare (~2.2s)."""
+    dur = 2.2
+    left, right = make_buffers(dur)
+    notes = [
+        (0.00, 130.81),  # C3 bass
+        (0.00, 196.00),  # G3
+        (0.14, 261.63),  # C4
+        (0.28, 329.63),  # E4
+        (0.42, 392.00),  # G4
+        (0.56, 493.88),  # B4
+        (0.70, 523.25),  # C5
+    ]
+    for i in range(len(left)):
+        t = i / SAMPLE_RATE
+        vl = 0.0
+        vr = 0.0
+        for idx, (start, freq) in enumerate(notes):
+            if t >= start:
+                nt = t - start
+                env = smoothstep(0.0, 0.04, nt) * math.exp(-nt * 1.45)
+                sig = (
+                    math.sin(TWO_PI * freq * nt) * 0.24
+                    + math.sin(TWO_PI * (freq * 1.003) * nt) * 0.14
+                    + math.sin(TWO_PI * freq * 2.0 * nt) * 0.06
+                ) * env
+                pan = 0.85 + 0.15 * ((idx % 2) * 2 - 1)
+                vl += sig * pan
+                vr += sig * (1.7 - pan)
+        left[i] = vl
+        right[i] = vr
+    write_wav_and_encode(
+        left, right, out_path,
+        "lowpass=f=2400:poles=2,highpass=f=40,aecho=0.8:0.55:90:0.24,volume=-1dB",
+    )
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Generate warm Ogg Vorbis audio assets for OutpostHD.")
     parser.add_argument("--sfx-only", action="store_true", help="Regenerate only SFX files (skip ambient music).")
+    parser.add_argument("--new-only", action="store_true", help="Generate only the Phase 4 expansion tracks and SFX.")
     args = parser.parse_args()
 
     repo_root = Path(__file__).resolve().parent.parent
     audio_dir = repo_root / "audio"
     music_dir = audio_dir / "music"
     sfx_dir = audio_dir / "sfx"
+
+    if args.new_only:
+        print("Generating Phase 4 ambient music tracks & SFX...")
+        generate_ambient_track(
+            music_dir / "game_deep_orbit.ogg",
+            duration_s=58.0,
+            root_midi=42,  # F#2
+            chords=[
+                (42, 49, 54, 57),  # F#m7
+                (45, 52, 57, 61),  # Amaj7
+                (47, 54, 59, 62),  # Bm7
+                (40, 47, 52, 56),  # Emaj7
+            ],
+            seed=61,
+            shimmer_scale=[54, 57, 59, 61, 64, 66],
+            lpf_hz=1450,
+            bell_rate_s=7.0,
+        )
+        generate_ambient_track(
+            music_dir / "game_starlight_forge.ogg",
+            duration_s=56.0,
+            root_midi=40,  # E2
+            chords=[
+                (40, 47, 52, 55),  # Em7
+                (43, 50, 55, 59),  # Gmaj7
+                (45, 52, 57, 60),  # Am7
+                (47, 54, 59, 62),  # Bm7
+            ],
+            seed=79,
+            shimmer_scale=[52, 55, 59, 62, 64, 67],
+            lpf_hz=1500,
+            bell_rate_s=6.8,
+        )
+        gen_colony_event(sfx_dir / "colony_event.ogg")
+        gen_discovery(sfx_dir / "discovery.ogg")
+        gen_victory_fanfare(sfx_dir / "victory_fanfare.ogg")
+        print("Done generating Phase 4 audio expansion.")
+        return
 
     if not args.sfx_only:
         print("Generating ambient music tracks...")
@@ -625,6 +741,9 @@ def main() -> None:
     gen_invalid_action(sfx_dir / "invalid_action.ogg")
     gen_depth_change(sfx_dir / "depth_change.ogg")
     gen_mass_driver_launch(sfx_dir / "mass_driver_launch.ogg")
+    gen_colony_event(sfx_dir / "colony_event.ogg")
+    gen_discovery(sfx_dir / "discovery.ogg")
+    gen_victory_fanfare(sfx_dir / "victory_fanfare.ogg")
 
     print("Done. Generated files:")
     total = 0

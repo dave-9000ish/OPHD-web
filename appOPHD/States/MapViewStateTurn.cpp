@@ -699,7 +699,7 @@ void MapViewState::updateColonyEvents()
 
 	if (outcome.isWarning)
 	{
-		playSoundEffect(SoundEffect::AlertWarning);
+		playSoundEffect(SoundEffect::ColonyEvent);
 		mNotificationArea.push({
 			outcome.title,
 			outcome.message,
@@ -771,7 +771,7 @@ void MapViewState::updateColonyEvents()
 			? NotificationArea::NotificationType::Warning
 			: NotificationArea::NotificationType::Critical;
 
-	playSoundEffect(positive ? SoundEffect::ResearchComplete : (outcome.mitigated ? SoundEffect::AlertWarning : SoundEffect::AlertCritical));
+	playSoundEffect(positive ? SoundEffect::Discovery : (outcome.mitigated ? SoundEffect::ColonyEvent : SoundEffect::AlertCritical));
 	mNotificationArea.push({
 		outcome.title,
 		outcome.message,
