@@ -158,6 +158,7 @@ namespace
 
 
 MapViewState::MapViewState(GameState& gameState, SavedGameFile& saveGameFile, EventDelegate quitHandler) :
+	mGameState{gameState},
 	mDifficulty{Difficulty::Medium},
 	mStructureManager{gameState.structureManager()},
 	mCrimeRateUpdate{mStructureManager, mDifficulty},
@@ -205,6 +206,7 @@ MapViewState::MapViewState(GameState& gameState, SavedGameFile& saveGameFile, Ev
 
 
 MapViewState::MapViewState(GameState& gameState, const PlanetAttributes& planetAttributes, Difficulty selectedDifficulty, EventDelegate quitHandler) :
+	mGameState{gameState},
 	mDifficulty{selectedDifficulty},
 	mTileMap{std::make_unique<TileMap>(planetAttributes.mapImagePath, planetAttributes.maxDepth, planetAttributes.maxOreDeposits, HostilityOreDepositYields.at(planetAttributes.hostility))},
 	mStructureManager{gameState.structureManager()},
@@ -511,6 +513,29 @@ void MapViewState::onKeyDown(NAS2D::KeyCode key, NAS2D::KeyModifier mod, bool /*
 			updateModalActionButtons();
 			break;
 
+		case NAS2D::KeyCode::F5:
+			quickSave();
+			break;
+
+		case NAS2D::KeyCode::F9:
+			quickLoad();
+			break;
+
+		case NAS2D::KeyCode::C:
+			if (mStructureManager.hasCommandCenter())
+			{
+				focusOnStructure(&mStructureManager.firstCc());
+			}
+			break;
+
+		case NAS2D::KeyCode::O:
+			onToggleObjectivesDialog();
+			break;
+
+		case NAS2D::KeyCode::Tab:
+			cycleAttentionStructure();
+			break;
+
 		case NAS2D::KeyCode::H:
 			onOpenHelpDialog();
 			break;
@@ -574,6 +599,11 @@ void MapViewState::onMouseDown(NAS2D::MouseButton button, NAS2D::Point<int> posi
 		if (mHudGuideRect.contains(position))
 		{
 			onOpenHelpDialog();
+			return;
+		}
+		if (mHudGoalsRect.contains(position))
+		{
+			onToggleObjectivesDialog();
 			return;
 		}
 		if (mHudResearchRect.size.x > 0 && mHudResearchRect.contains(position))

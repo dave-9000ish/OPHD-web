@@ -125,8 +125,9 @@ namespace
 			"- Right-click (or Middle-click): Inspect tile / structure / robot\n"
 			"- Double-click a structure: Open its matching Report panel (or press F1)\n"
 			"- Escape: Cancel placement / close windows\n"
-			"- F1: Reports   F2: Save Game   F3: Load Game   H: Colony Guide & FAQ\n"
-			"- N: Next Music Track   M: Mute / Unmute Music"
+			"- F1: Reports   F2: Save   F3: Load   F5: Quick-Save   F9: Quick-Load\n"
+			"- O: Colony Objectives   H: Colony Guide & FAQ   C: Command Center\n"
+			"- Tab: Cycle Idle/Disabled Facilities   N: Next Track   M: Mute Music"
 		},
 		HelpTopic{
 			"Space Program & Mass Driver",

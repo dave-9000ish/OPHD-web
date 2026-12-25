@@ -14,6 +14,7 @@
 #include "../UI/GameOverDialog.h"
 #include "../UI/GameOptionsDialog.h"
 #include "../UI/HelpDialog.h"
+#include "../UI/ObjectivesDialog.h"
 #include "../UI/VictoryDialog.h"
 #include "../UI/IconGrid.h"
 #include "../UI/MajorEventAnnouncement.h"
@@ -197,7 +198,11 @@ private:
 	void checkColonyShip();
 	void onColonyShipCrash(const ColonyShipLanders&);
 	void checkWarehouseCapacity();
+	void checkSurvivalWarnings();
 	void autoSave();
+	void quickSave();
+	void quickLoad();
+	void cycleAttentionStructure();
 	void nextTurn();
 	void updatePopulation();
 	void updateCommercial();
@@ -259,6 +264,8 @@ private:
 	void onOpenSaveGameDialog();
 	void onOpenLoadGameDialog();
 	void onOpenHelpDialog();
+	void onToggleObjectivesDialog();
+	void updateObjectivesSnapshot();
 	void onOpenStructureReport(Structure& structure);
 	void onReturnToGame();
 	void onGameOver();
@@ -272,6 +279,7 @@ private:
 	void onTakeMeThere(const MapCoordinate& position);
 
 private:
+	GameState& mGameState;
 	Difficulty mDifficulty;
 	std::unique_ptr<TileMap> mTileMap;
 	StructureManager& mStructureManager;
@@ -316,6 +324,7 @@ private:
 	SavedGameFile* mExistingToLoad = nullptr;
 	bool mModalActionButtonsDisabled{false};
 	bool mTurnsButtonEnabledBeforeModal{false};
+	std::size_t mAttentionCycleIndex{0};
 
 	ReportsState& mReportsState;
 	std::unique_ptr<MapView> mMapView;
@@ -342,6 +351,7 @@ private:
 	mutable Control mTooltipColonyShipOrbit;
 	mutable NAS2D::Rectangle<int> mHudReportsRect{};
 	mutable NAS2D::Rectangle<int> mHudGuideRect{};
+	mutable NAS2D::Rectangle<int> mHudGoalsRect{};
 	mutable NAS2D::Rectangle<int> mHudResearchRect{};
 
 	ToolTip mToolTip;
@@ -353,6 +363,7 @@ private:
 	GameOverDialog mGameOverDialog;
 	GameOptionsDialog mGameOptionsDialog;
 	HelpDialog mHelpDialog;
+	ObjectivesDialog mObjectivesDialog;
 	VictoryDialog mVictoryDialog;
 	MajorEventAnnouncement mAnnouncement;
 	MineOperationsWindow mMineOperationsWindow;

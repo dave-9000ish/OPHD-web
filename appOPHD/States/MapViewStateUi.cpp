@@ -6,7 +6,13 @@
 
 #include "MapViewState.h"
 #include "ColonyShip.h"
+#include "GameState.h"
 #include "MapViewStateHelper.h"
+#include "../SavedGameFile.h"
+#include "../Map/OreHaulRoutes.h"
+#include "../MapObjects/Structures/MineFacility.h"
+#include <NAS2D/Filesystem.h>
+#include <NAS2D/Xml/XmlMemoryBuffer.h>
 
 #include "MainMenuState.h"
 #include "ReportsState.h"
@@ -79,6 +85,7 @@ void MapViewState::initUi()
 
 	mGameOptionsDialog.hide();
 	mHelpDialog.hide();
+	mObjectivesDialog.hide();
 	mVictoryDialog.hide();
 
 	mAnnouncement.hide();
@@ -198,6 +205,7 @@ void MapViewState::setupUiPositions(NAS2D::Vector<int> size)
 	mAnnouncement.position(centerPosition(mAnnouncement) - NAS2D::Vector{0, 100});
 	mGameOptionsDialog.position(centerPosition(mGameOptionsDialog) - NAS2D::Vector{0, 100});
 	mHelpDialog.position(centerPosition(mHelpDialog));
+	mObjectivesDialog.position(centerPosition(mObjectivesDialog));
 	mVictoryDialog.position(centerPosition(mVictoryDialog) - NAS2D::Vector{0, 40});
 
 	mDiggerDirection.position(NAS2D::Point{centerPosition(mDiggerDirection).x, size.y / 2 - 125});
@@ -333,6 +341,7 @@ bool MapViewState::modalUiElementDisplayed() const
 		mFileIoDialog.visible() ||
 		mGameOverDialog.visible() ||
 		mHelpDialog.visible() ||
+		mObjectivesDialog.visible() ||
 		mVictoryDialog.visible();
 }
 
@@ -414,6 +423,7 @@ void MapViewState::drawUI()
 	mFileIoDialog.update();
 	mGameOptionsDialog.update();
 	mHelpDialog.update();
+	mObjectivesDialog.update();
 	mVictoryDialog.update();
 	mWindowStack.update();
 
@@ -588,8 +598,134 @@ void MapViewState::onOpenLoadGameDialog()
 void MapViewState::onOpenHelpDialog()
 {
 	mGameOptionsDialog.hide();
+	mObjectivesDialog.hide();
 	mHelpDialog.show();
 	updateModalActionButtons();
+}
+
+
+void MapViewState::updateObjectivesSnapshot()
+{
+	ObjectiveSnapshot snap{};
+	snap.hasCommandCenter = mStructureManager.hasCommandCenter();
+
+	for (auto* mine : mStructureManager.getStructures<MineFacility>())
+	{
+		if (mine->operational() && mOreHaulRoutes->hasRoute(*mine))
+		{
+			snap.hasActiveMineRoute = true;
+			break;
+		}
+	}
+
+	snap.hasLifeSupportAndFood =
+		mStructureManager.CHAPAvailable() &&
+		mStructureManager.operationalCount(StructureID::Agridome) > 0;
+	snap.hasColonistsAndHousing =
+		mPopulationModel.getPopulations().size() > 0 &&
+		mStructureManager.operationalCount(StructureID::Residence) > 0;
+	snap.hasStorageAndWarehouse =
+		mStructureManager.operationalCount(StructureID::StorageTanks) > 0 &&
+		mStructureManager.operationalCount(StructureID::Warehouse) > 0;
+
+	for (const auto id : mResearchTracker.completedResearch())
+	{
+		if (id == 6120) { snap.hasOrbitalMechanics = true; }
+	}
+
+	snap.hasOperationalMassDriver = mStructureManager.operationalCount(StructureID::MassDriver) > 0;
+	snap.hasSatelliteInOrbit = mSpaceProgram.totalSatellites() > 0;
+	snap.hasVictory = mSpaceProgram.victoryAchieved;
+	mObjectivesDialog.updateSnapshot(snap);
+}
+
+
+void MapViewState::onToggleObjectivesDialog()
+{
+	if (mObjectivesDialog.visible())
+	{
+		mObjectivesDialog.hide();
+	}
+	else
+	{
+		mGameOptionsDialog.hide();
+		mHelpDialog.hide();
+		updateObjectivesSnapshot();
+		mObjectivesDialog.show();
+	}
+	updateModalActionButtons();
+}
+
+
+void MapViewState::quickSave()
+{
+	try
+	{
+		const auto saveGamePath = constants::SaveGamePath + "quicksave.xml";
+		SavedGameFile savedGameFile;
+		save(savedGameFile);
+
+		NAS2D::Xml::XmlMemoryBuffer buff;
+		savedGameFile.savedGameDocument().accept(&buff);
+		NAS2D::Utility<NAS2D::Filesystem>::get().writeFile(NAS2D::VirtualPath{saveGamePath}, buff.buffer());
+
+		playSoundEffect(SoundEffect::Click);
+		mNotificationArea.push({
+			"Quick-Saved",
+			"Colony state saved to quicksave.xml (press F9 to quick-load).",
+			{{-1, -1}, 0},
+			NotificationArea::NotificationType::Success
+		});
+	}
+	catch (const std::exception& e)
+	{
+		playSoundEffect(SoundEffect::InvalidAction);
+		mNotificationArea.push({
+			"Quick-Save Failed",
+			e.what(),
+			{{-1, -1}, 0},
+			NotificationArea::NotificationType::Warning
+		});
+	}
+}
+
+
+void MapViewState::quickLoad()
+{
+	if (!mGameState.quickLoad())
+	{
+		playSoundEffect(SoundEffect::InvalidAction);
+		mNotificationArea.push({
+			"No Quick-Save Found",
+			"Press F5 first to create a quick-save before using F9.",
+			{{-1, -1}, 0},
+			NotificationArea::NotificationType::Warning
+		});
+	}
+}
+
+
+void MapViewState::cycleAttentionStructure()
+{
+	std::vector<const Structure*> targets;
+	for (const auto* s : mStructureManager.allStructures())
+	{
+		if (!s || s->destroyed()) { continue; }
+		if (s->disabled() || ((s->isFactory() || s->isMineFacility()) && s->isIdle()))
+		{
+			targets.push_back(s);
+		}
+	}
+
+	if (targets.empty())
+	{
+		return;
+	}
+
+	mAttentionCycleIndex %= targets.size();
+	focusOnStructure(targets[mAttentionCycleIndex]);
+	mAttentionCycleIndex = (mAttentionCycleIndex + 1) % targets.size();
+	playSoundEffect(SoundEffect::Click);
 }
 
 

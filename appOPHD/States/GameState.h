@@ -50,6 +50,7 @@ public:
 
 	StructureManager& structureManager() { return mStructureManager; }
 	ColonyShip& colonyShip() { return mColonyShip; }
+	bool quickLoad();
 
 protected:
 	void initializeGameState();

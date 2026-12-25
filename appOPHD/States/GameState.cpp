@@ -363,6 +363,19 @@ void GameState::onMapChange()
 }
 
 
+bool GameState::quickLoad()
+{
+	auto& filesystem = NAS2D::Utility<NAS2D::Filesystem>::get();
+	const auto saveGamePath = constants::SaveGamePath + "quicksave.xml";
+	if (!filesystem.exists(NAS2D::VirtualPath{saveGamePath}))
+	{
+		return false;
+	}
+	mReturnState = new GameState{saveGamePath};
+	return true;
+}
+
+
 void GameState::onLoadGame(const std::string& saveGameName)
 {
 	auto& filesystem = NAS2D::Utility<NAS2D::Filesystem>::get();

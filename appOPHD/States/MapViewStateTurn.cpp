@@ -840,6 +840,64 @@ void MapViewState::pullRobotsFromWarehouses()
 }
 
 
+void MapViewState::checkSurvivalWarnings()
+{
+	// 1. Food runway warning
+	const int pop = mPopulationModel.getPopulations().size();
+	if (pop > 0)
+	{
+		const int foodPerTurn = (pop + 9) / 10;
+		int foodProduced = 0;
+		for (const auto* farm : mStructureManager.getStructures<FoodProduction>())
+		{
+			if (farm->operational())
+			{
+				foodProduced += farm->foodProduced();
+			}
+		}
+
+		if (foodPerTurn > foodProduced)
+		{
+			const int deficit = foodPerTurn - foodProduced;
+			const int runway = mFood / deficit;
+			if (runway <= 5)
+			{
+				mNotificationArea.push({
+					"Food Runway Low",
+					"Estimated ~" + std::to_string(runway) + (runway == 1 ? " turn" : " turns") + " of food remaining. Build Agricultural Domes.",
+					{{-1, -1}, 0},
+					runway <= 2 ? NotificationArea::NotificationType::Critical : NotificationArea::NotificationType::Warning
+				});
+			}
+		}
+	}
+
+	// 2. Power grid overload warning
+	if (mStructureManager.totalEnergyAvailable() < 0)
+	{
+		mNotificationArea.push({
+			"Power Grid Overload",
+			"Colony energy demand exceeds supply. Build Solar Arrays or a Fusion Reactor.",
+			{{-1, -1}, 0},
+			NotificationArea::NotificationType::Warning
+		});
+	}
+
+	// 3. Colony ship final de-orbit alert
+	if (!mColonyShip.crashed() &&
+		(mColonyShip.colonistLanders() > 0 || mColonyShip.cargoLanders() > 0) &&
+		mColonyShip.turnsOfManeuveringFuel() == 3)
+	{
+		mNotificationArea.push({
+			"Colony Ship De-Orbit Imminent",
+			"Only 3 turns left before the colony ship de-orbits with remaining landers!",
+			{{-1, -1}, 0},
+			NotificationArea::NotificationType::Critical
+		});
+	}
+}
+
+
 void MapViewState::autoSave()
 {
 	const auto& configuration = NAS2D::Utility<NAS2D::Configuration>::get();
@@ -972,6 +1030,7 @@ void MapViewState::nextTurn()
 	}
 
 	checkWarehouseCapacity();
+	checkSurvivalWarnings();
 
 	mMineOperationsWindow.updateTruckAvailability();
 
