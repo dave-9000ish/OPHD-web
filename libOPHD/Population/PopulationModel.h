@@ -14,6 +14,8 @@ public:
 		int universities{0};
 		int nurseries{0};
 		int hospitals{0};
+		float fertilityBonus{0.0f};
+		float mortalityReduction{0.0f};
 	};
 
 public:
@@ -31,10 +33,10 @@ public:
 
 private:
 	PopulationTable spawnRoles(const PopulationTable& growth, const PopulationTable& divisor);
-	void spawnPopulation(int morale, int residences, int nurseries, int universities);
+	void spawnPopulation(int morale, int residences, int nurseries, int universities, float fertilityBonus);
 
 	void killRoles(const PopulationTable& divisor);
-	void killPopulation(int morale, int nurseries, int hospitals);
+	void killPopulation(int morale, int nurseries, int hospitals, float mortalityReduction);
 
 	int consumeFood(int food);
 

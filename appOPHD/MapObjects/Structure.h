@@ -151,7 +151,7 @@ public:
 
 	void rebuild();
 
-	virtual void processTurn();
+	virtual void processTurn(float decayReduction = 0.0f, float breakdownReduction = 0.0f);
 	virtual void think() {}
 
 	virtual NAS2D::Dictionary getDataDict() const;
@@ -165,7 +165,7 @@ private:
 	Structure() = delete;
 
 	void incrementAge();
-	void updateIntegrityDecay();
+	void updateIntegrityDecay(float decayReduction, float breakdownReduction);
 
 protected:
 	const StructureType& mStructureType;

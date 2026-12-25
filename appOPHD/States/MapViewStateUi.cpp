@@ -11,6 +11,7 @@
 #include "MainMenuState.h"
 #include "ReportsState.h"
 
+#include "../CacheSound.h"
 #include "../Constants/Strings.h"
 #include "../Constants/UiConstants.h"
 
@@ -309,7 +310,8 @@ void MapViewState::updateStructuresAvailability()
 	for (std::size_t id = 1; id < StructureCatalog::count(); ++id)
 	{
 		const auto& structureType = StructureCatalog::getType(id);
-		const auto hasSufficientResources = structureType.buildCost <= mResourcesCount;
+		const auto adjustedCost = mResearchEffects.applyStructureCost(structureType.buildCost);
+		const auto hasSufficientResources = adjustedCost <= mResourcesCount;
 		mStructures.itemAvailable(structureType.name, hasSufficientResources);
 	}
 }
@@ -534,6 +536,7 @@ void MapViewState::onDiggerSelectionDialog(Direction direction, Tile& tile)
 
 	// Assumes a digger is available.
 	mRobotPool.deployDigger(tile, direction);
+	playSoundEffect(SoundEffect::DeployRobot);
 
 	if (direction != Direction::Down)
 	{

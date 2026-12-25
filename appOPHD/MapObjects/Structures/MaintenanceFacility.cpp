@@ -8,6 +8,9 @@
 #include <libOPHD/StorableResources.h>
 
 #include <algorithm>
+#include <cmath>
+
+#include <libOPHD/RandomNumberGenerator.h>
 
 
 namespace
@@ -193,10 +196,18 @@ void MaintenanceFacility::think()
 
 	if (resources() >= maintenanceSuppliesCost)
 	{
-		removeRefinedResources(maintenanceSuppliesCost);
-		if (maintenanceSuppliesCost.isEmpty())
+		const int skipChance = static_cast<int>(std::lround(std::clamp(mMaintenanceCostReduction, 0.0f, 0.50f) * 100.0f));
+		if (skipChance > 0 && randomNumber.generate(1, 100) <= skipChance)
 		{
 			mMaterialsLevel = std::clamp(mMaterialsLevel + 1, 0, MaintenanceSuppliesCapacity);
+		}
+		else
+		{
+			removeRefinedResources(maintenanceSuppliesCost);
+			if (maintenanceSuppliesCost.isEmpty())
+			{
+				mMaterialsLevel = std::clamp(mMaterialsLevel + 1, 0, MaintenanceSuppliesCapacity);
+			}
 		}
 	}
 

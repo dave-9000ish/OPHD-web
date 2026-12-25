@@ -4,6 +4,7 @@
 
 #include "../../CacheImage.h"
 #include "../../CacheFont.h"
+#include "../../CacheSound.h"
 #include "../../StructureManager.h"
 
 #include "../../Constants/Strings.h"
@@ -13,6 +14,7 @@
 #include "../../MapObjects/Structures/HotLaboratory.h"
 #include "../../MapObjects/Structures/Laboratory.h"
 
+#include <libOPHD/Technology/ResearchEffects.h>
 #include <libOPHD/Technology/ResearchTracker.h>
 #include <libOPHD/Technology/TechnologyCatalog.h>
 
@@ -474,6 +476,20 @@ void ResearchReport::resetResearchDetails()
 	lstResearchTopics.clear();
 	txtTopicDescription.text("");
 	btnStartResearch.visible(false);
+
+	if (mResearchTracker && mTechCatalog)
+	{
+		const auto bonuses = computeResearchEffects(*mTechCatalog, *mResearchTracker).activeBonusSummaries();
+		if (!bonuses.empty())
+		{
+			std::string summary = "Active Colony Research Bonuses:";
+			for (const auto& line : bonuses)
+			{
+				summary += "\n- " + line;
+			}
+			txtTopicDescription.text(summary);
+		}
+	}
 }
 
 
@@ -494,7 +510,14 @@ void ResearchReport::handleTopicChanged()
 	}
 
 	const auto& technology = selectedTechnology();
-	txtTopicDescription.text(technology.description);
+	std::string description = technology.description;
+	const auto effectsSummary = ResearchEffects::describeTechnologyEffects(technology);
+	if (!effectsSummary.empty())
+	{
+		if (!description.empty()) { description += "\n\n"; }
+		description += effectsSummary;
+	}
+	txtTopicDescription.text(description);
 	mTopicDetailsIconUV = getIconTextureCoords(technology, imageTopicIcons.size().x);
 	updateStartResearchButton(technology);
 	updateInProgressToolTip(technology);
@@ -511,6 +534,7 @@ void ResearchReport::onStartResearch()
 
 	const auto& technology = selectedTechnology();
 	mResearchTracker->setActiveResearch(technology);
+	playSoundEffect(SoundEffect::Click);
 	updateStartResearchButton(technology);
 	updateInProgressToolTip(technology);
 }

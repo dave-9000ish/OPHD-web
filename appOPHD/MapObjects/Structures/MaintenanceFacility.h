@@ -16,6 +16,7 @@ public:
 	MaintenanceFacility(Tile& tile);
 
 	void resources(const StorableResources& resources);
+	void maintenanceCostReduction(float reduction) { mMaintenanceCostReduction = reduction; }
 	bool suppliesAvailable() const;
 
 	int maintenancePersonnel() const;
@@ -51,4 +52,5 @@ private:
 	StructureList mPriorityList;
 
 	const StorableResources* mResources;
+	float mMaintenanceCostReduction{0.0f};
 };

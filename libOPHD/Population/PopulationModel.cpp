@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
@@ -85,7 +86,7 @@ void PopulationModel::removePopulation(const PopulationTable& population)
 }
 
 
-void PopulationModel::spawnPopulation(int morale, int residences, int nurseries, int universities)
+void PopulationModel::spawnPopulation(int morale, int residences, int nurseries, int universities, float fertilityBonus)
 {
 	const auto growthChild = childGrowth(residences, nurseries, mPopulation);
 
@@ -95,7 +96,8 @@ void PopulationModel::spawnPopulation(int morale, int residences, int nurseries,
 
 	const int totalAdults = mPopulation.worker + mPopulation.scientist;
 
-	const int divisorChild = MoraleModifierTable[moraleIndex(morale)].fertilityResistance;
+	const int baseDivisorChild = MoraleModifierTable[moraleIndex(morale)].fertilityResistance;
+	const int divisorChild = std::max(5, static_cast<int>(std::lround(static_cast<float>(baseDivisorChild) / (1.0f + std::max(0.0f, fertilityBonus)))));
 	const int divisorStudent = ((std::max(mPopulation.adults(), StudentToAdultBase) / 40) * 3 + 13) * 4;
 	const int divisorAdult = ((std::max(mPopulation.adults(), StudentToAdultBase) / 40) * 3 + 38) * 4;
 	const int divisorRetiree = (mPopulationGrowth.retiree < MinRetireeGrowthThreshold) ?
@@ -146,9 +148,10 @@ void PopulationModel::killRoles(const PopulationTable& divisor)
 }
 
 
-void PopulationModel::killPopulation(int morale, int nurseries, int hospitals)
+void PopulationModel::killPopulation(int morale, int nurseries, int hospitals, float mortalityReduction)
 {
-	const auto mortalityRate = MoraleModifierTable[moraleIndex(morale)].mortalityResistance;
+	const auto baseMortalityRate = MoraleModifierTable[moraleIndex(morale)].mortalityResistance;
+	const auto mortalityRate = std::max(baseMortalityRate, static_cast<int>(std::lround(static_cast<float>(baseMortalityRate) * (1.0f + std::max(0.0f, mortalityReduction)))));
 
 	const int divisorChild = mortalityRate + (nurseries * 10);
 	const int divisorStudent = mortalityRate + (hospitals * 65);
@@ -204,8 +207,8 @@ int PopulationModel::update(const UpdateParameters& paremters)
 	mBirthCount = 0;
 	mDeathCount = 0;
 
-	spawnPopulation(paremters.morale, paremters.residences, paremters.nurseries, paremters.universities);
-	killPopulation(paremters.morale, paremters.nurseries, paremters.hospitals);
+	spawnPopulation(paremters.morale, paremters.residences, paremters.nurseries, paremters.universities, paremters.fertilityBonus);
+	killPopulation(paremters.morale, paremters.nurseries, paremters.hospitals, paremters.mortalityReduction);
 
 	return consumeFood(paremters.food);
 }

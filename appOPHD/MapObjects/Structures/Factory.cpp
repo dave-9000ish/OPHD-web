@@ -181,6 +181,24 @@ void Factory::updateProduction()
 }
 
 
+void Factory::advanceBonusTurn()
+{
+	if (!operational() || mProduct == ProductType::PRODUCT_NONE || mProductWaiting != ProductType::PRODUCT_NONE)
+	{
+		return;
+	}
+
+	++mTurnsCompleted;
+
+	if (mTurnsCompleted > mTurnsToComplete)
+	{
+		productionResetTurns();
+		mProductWaiting = mProduct;
+		if (mProductionCompleteHandler) { mProductionCompleteHandler(*this); }
+	}
+}
+
+
 void Factory::productionCompleteHandler(ProductionCompleteDelegate newProductionCompleteHandler)
 {
 	mProductionCompleteHandler = newProductionCompleteHandler;

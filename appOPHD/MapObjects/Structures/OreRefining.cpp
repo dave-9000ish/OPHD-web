@@ -3,6 +3,7 @@
 #include <libOPHD/EnumIdleReason.h>
 
 #include <array>
+#include <cmath>
 
 
 namespace
@@ -59,7 +60,11 @@ void OreRefining::updateProduction()
 	{
 		if (ore.resources[i] >= SmeltingMinimumResourcesCount)
 		{
-			converted.resources[i] = SmeltingMinimumResourcesCount / OreConversionDivisor[i];
+			const int baseOutput = SmeltingMinimumResourcesCount / OreConversionDivisor[i];
+			const int boostedOutput = (mOutputBonus > 0.0f)
+				? std::max(baseOutput, static_cast<int>(std::lround(static_cast<float>(baseOutput) * (1.0f + mOutputBonus))))
+				: baseOutput;
+			converted.resources[i] = boostedOutput;
 			ore.resources[i] = ore.resources[i] - SmeltingMinimumResourcesCount;
 		}
 	}

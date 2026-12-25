@@ -6,6 +6,7 @@
 
 #include "MapViewStateHelper.h"
 
+#include "../CacheSound.h"
 #include "../StructureManager.h"
 #include "../Map/TileMap.h"
 #include "../MapObjects/Robots.h"
@@ -109,6 +110,7 @@ void MapViewState::onFactoryProductionComplete(Factory& factory)
 
 void MapViewState::onDeployColonistLander()
 {
+	playSoundEffect(SoundEffect::LanderDeploy);
 	if (mTurnNumberOfLanding > mTurnCount) {
 		mTurnNumberOfLanding = mTurnCount;
 	}
@@ -118,6 +120,7 @@ void MapViewState::onDeployColonistLander()
 
 void MapViewState::onDeployCargoLander()
 {
+	playSoundEffect(SoundEffect::LanderDeploy);
 	auto& cc = mStructureManager.firstCc();
 	cc.foodLevel(cc.foodLevel() + 125);
 	cc.storage() += StorableResources{25, 25, 15, 15};
@@ -135,6 +138,7 @@ void MapViewState::onDeployCargoLander()
  */
 void MapViewState::onDeploySeedLander(NAS2D::Point<int> point)
 {
+	playSoundEffect(SoundEffect::LanderDeploy);
 	// Bulldoze lander region
 	for (const auto& direction : DirectionScan3x3)
 	{

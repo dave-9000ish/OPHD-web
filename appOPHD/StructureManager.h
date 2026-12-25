@@ -2,6 +2,8 @@
 
 #include "MapObjects/StructureClass.h"
 
+#include <libOPHD/Technology/ResearchEffects.h>
+
 #include <vector>
 
 
@@ -96,6 +98,12 @@ public:
 	bool hasCommandCenter() const;
 	CommandCenter& firstCc() const;
 	std::vector<MapCoordinate> operationalCommandCenterPositions() const;
+	void researchEffects(const ResearchEffects& effects) { mResearchEffects = effects; }
+	const ResearchEffects& researchEffects() const { return mResearchEffects; }
+
+	int effectiveCommRange(const Structure& structure) const;
+	int effectiveEnergyProduced(const Structure& structure) const;
+
 	bool isInCcRange(NAS2D::Point<int> position) const;
 	bool isInCommRange(NAS2D::Point<int> position) const;
 
@@ -143,6 +151,7 @@ protected:
 
 private:
 	std::vector<Structure*> mDeployedStructures;
+	ResearchEffects mResearchEffects{};
 
 	int mTotalEnergyOutput = 0;
 	int mTotalEnergyUsed = 0;

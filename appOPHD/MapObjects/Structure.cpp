@@ -17,8 +17,9 @@
 
 #include <NAS2D/Dictionary.h>
 
-#include <string>
 #include <algorithm>
+#include <cmath>
+#include <string>
 
 
 namespace
@@ -361,11 +362,11 @@ void Structure::rebuild()
 }
 
 
-void Structure::processTurn()
+void Structure::processTurn(float decayReduction, float breakdownReduction)
 {
 	if (destroyed()) { return; }
 	incrementAge();
-	updateIntegrityDecay();
+	updateIntegrityDecay(decayReduction, breakdownReduction);
 }
 
 
@@ -384,12 +385,20 @@ void Structure::incrementAge()
 }
 
 
-void Structure::updateIntegrityDecay()
+void Structure::updateIntegrityDecay(float decayReduction, float breakdownReduction)
 {
 	// Structures being built don't decay
 	if (state() == StructureState::UnderConstruction) { return; }
 
-	mIntegrity = std::clamp(mIntegrity - integrityDecayRate(), 0, 100);
+	const int decayRate = integrityDecayRate();
+	if (decayRate > 0)
+	{
+		const int skipChance = static_cast<int>(std::lround(std::clamp(decayReduction, 0.0f, 0.75f) * 100.0f));
+		if (skipChance <= 0 || randomNumber.generate(1, 100) > skipChance)
+		{
+			mIntegrity = std::clamp(mIntegrity - decayRate, 0, 100);
+		}
+	}
 
 	const auto level = integrityLevel();
 	if (level < IntegrityLevel::Worn && !disabled())
@@ -398,7 +407,8 @@ void Structure::updateIntegrityDecay()
 	}
 	else if (level < IntegrityLevel::Decayed && !destroyed())
 	{
-		if (randomNumber.generate(0, 100) < 10)
+		const int destroyChance = std::max(1, static_cast<int>(std::lround(10.0f * (1.0f - std::clamp(breakdownReduction, 0.0f, 0.75f)))));
+		if (randomNumber.generate(0, 100) < destroyChance)
 		{
 			destroy();
 		}

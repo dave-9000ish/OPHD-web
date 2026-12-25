@@ -25,6 +25,7 @@
 #include "../MapObjects/Structures/Warehouse.h"
 
 #include "../CacheImage.h"
+#include "../CacheSound.h"
 #include "../MoraleString.h"
 #include "../SavedGameFile.h"
 #include "../StructureManager.h"
@@ -47,6 +48,7 @@
 #include <vector>
 #include <algorithm>
 #include <cfloat>
+#include <cmath>
 #include <iostream>
 
 
@@ -138,7 +140,9 @@ void MapViewState::updatePopulation()
 			mStructureManager.operationalCount(StructureClass::Residence),
 			mStructureManager.operationalCount(StructureClass::University),
 			mStructureManager.operationalCount(StructureClass::Nursery),
-			mStructureManager.operationalCount(StructureClass::MedicalCenter)
+			mStructureManager.operationalCount(StructureClass::MedicalCenter),
+			mResearchEffects.populationFertilityBonus,
+			mResearchEffects.populationMortalityReduction
 		});
 
 	consumeFood(foodProducers, amountToConsume);
@@ -252,6 +256,11 @@ void MapViewState::updateMorale()
 	{
 		mMorale.journalMoraleChange(moraleChangeEntry);
 	}
+
+	if (mResearchEffects.moraleBonusPoints() > 0)
+	{
+		mMorale.journalMoraleChange({"Research & Welfare", mResearchEffects.moraleBonusPoints()});
+	}
 }
 
 
@@ -311,6 +320,7 @@ void MapViewState::checkColonyShip()
 {
 	if (mColonyShip.crashed())
 	{
+		playSoundEffect(SoundEffect::AlertCritical);
 		const auto& crashedLanders = mColonyShip.crashedLanders();
 		onColonyShipCrash(crashedLanders);
 		mAnnouncement.onColonyShipCrash(mWindowStack, crashedLanders);
@@ -556,10 +566,14 @@ void MapViewState::updateResearchProgress()
 	bool labsIdle = false;
 	for (const auto labType : {LabType::Standard, LabType::Hot})
 	{
-		const auto points = researchPointsProduced(researchFacilities, labType);
+		auto points = researchPointsProduced(researchFacilities, labType);
 		if (points <= 0)
 		{
 			continue;
+		}
+		if (mResearchEffects.researchSpeedBonus > 0.0f)
+		{
+			points = std::max(points + 1, static_cast<int>(std::lround(static_cast<float>(points) * (1.0f + mResearchEffects.researchSpeedBonus))));
 		}
 
 		const auto activeTechId = mResearchTracker.activeResearch(labType);
@@ -586,6 +600,7 @@ void MapViewState::updateResearchProgress()
 
 void MapViewState::notifyResearchCompleted(const Technology& technology)
 {
+	playSoundEffect(SoundEffect::ResearchComplete);
 	mNotificationArea.push({
 		"Research Completed",
 		"Research on " + technology.name + " has been completed.",
@@ -608,6 +623,10 @@ void MapViewState::notifyResearchLabsIdle()
 
 void MapViewState::updateResearch()
 {
+	const int previousCommRangeBonus = mResearchEffects.commRangeBonus;
+	mResearchEffects = computeResearchEffects(mTechnologyReader, mResearchTracker);
+	mStructureManager.researchEffects(mResearchEffects);
+
 	for (const auto techId : mResearchTracker.completedResearch())
 	{
 		const auto& technology = mTechnologyReader.technologyFromId(techId);
@@ -620,12 +639,30 @@ void MapViewState::updateResearch()
 		}
 	}
 
+	if (mResearchEffects.commRangeBonus != previousCommRangeBonus)
+	{
+		updateCommRangeOverlay();
+	}
+
 	// remove obsolete structures from available structure list
 }
 
 
 void MapViewState::unlockStructure(const Technology& technology, const std::string& structureName)
 {
+	if (structureName == "CommTower2" ||
+		structureName == "CommTower3" ||
+		structureName == "Smelter2" ||
+		structureName == "SolarPanel2" ||
+		structureName == "RobotCommand2" ||
+		structureName == "Nursery" ||
+		structureName == "RobotCommand" ||
+		structureName == "placeholder_factory_production_upgrade" ||
+		structureName == "placeholder_research_speed_upgrade")
+	{
+		return;
+	}
+
 	const auto structureIdIt = StructureIdFromString.find(structureName);
 	if (structureIdIt == StructureIdFromString.end())
 	{
@@ -698,6 +735,7 @@ void MapViewState::autoSave()
 
 void MapViewState::nextTurn()
 {
+	playSoundEffect(SoundEffect::TurnAdvance);
 	auto& renderer = NAS2D::Utility<NAS2D::Renderer>::get();
 	const auto imageProcessingTurn = &getImage("sys/processing_turn.png");
 	renderer.drawImage(*imageProcessingTurn, renderer.center() - imageProcessingTurn->size() / 2);
@@ -761,9 +799,14 @@ void MapViewState::nextTurn()
 	const auto& factories = mStructureManager.getStructures<Factory>();
 	int factoriesShortOfResources = 0;
 	MapCoordinate firstShortagePosition{{-1, -1}, 0};
+	const bool applyFactorySpeedBonus = (mResearchEffects.factorySpeedBonus > 0.0f) && (mTurnCount > 0) && (mTurnCount % 4 == 0);
 	for (auto* factory : factories)
 	{
 		factory->updateProduction();
+		if (applyFactorySpeedBonus)
+		{
+			factory->advanceBonusTurn();
+		}
 		updatePlayerResources();
 		if (factory->isIdle() && factory->idleReason() == IdleReason::FactoryInsufficientResources)
 		{

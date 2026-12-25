@@ -16,6 +16,7 @@ public:
 	OreRefining(StructureID id, Tile& tile);
 
 	int oreConversionDivisor(std::size_t index) const;
+	void outputBonus(float bonus) { mOutputBonus = bonus; }
 
 protected:
 	StorableResources storageCapacities() const;
@@ -23,4 +24,7 @@ protected:
 	void think() override;
 
 	virtual void updateProduction();
+
+private:
+	float mOutputBonus{0.0f};
 };

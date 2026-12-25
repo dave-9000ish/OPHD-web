@@ -10,6 +10,7 @@
 #include "../Constants/Strings.h"
 #include "../Constants/UiConstants.h"
 
+#include "../CacheSound.h"
 #include "../PointerType.h"
 #include "../StructureCatalog.h"
 #include "../StructureManager.h"
@@ -705,6 +706,8 @@ void MapViewState::onSystemMenu()
 * Handle side effects of changing depth view
 */
 void MapViewState::onChangeDepth(int oldDepth, int newDepth) {
+	playSoundEffect(SoundEffect::DepthChange);
+
 	if (mBtnTogglePoliceOverlay.isPressed())
 	{
 		changePoliceOverlayDepth(oldDepth, newDepth);
@@ -782,6 +785,7 @@ void MapViewState::insertTube(Tile& tile)
 void MapViewState::placeTubes(Tile& tile)
 {
 	if (!tile.isBulldozed()) {
+		playSoundEffect(SoundEffect::InvalidAction);
 		doAlertMessage(constants::AlertInvalidStructureAction, constants::AlertTubeTerrain);
 		return;
 	}
@@ -791,12 +795,14 @@ void MapViewState::placeTubes(Tile& tile)
 	if (validTubeConnection(*mTileMap, tile.xyz()))
 	{
 		insertTube(tile);
+		playSoundEffect(SoundEffect::PlaceTube);
 
 		// FIXME: Naive approach -- will be slow with larger colonies.
 		updateConnectedness();
 	}
 	else
 	{
+		playSoundEffect(SoundEffect::InvalidAction);
 		doAlertMessage(constants::AlertInvalidStructureAction, constants::AlertTubeInvalidLocation);
 	}
 }
@@ -812,18 +818,21 @@ void MapViewState::placeStructure(Tile& tile, StructureID structureID)
 	const auto isSelfSustained = StructureCatalog::getType(structureID).isSelfSustained;
 	if (!isSelfSustained && !mStructureManager.isInCcRange(tile.xy()))
 	{
+		playSoundEffect(SoundEffect::InvalidAction);
 		doAlertMessage(constants::AlertInvalidStructureAction, constants::AlertStructureOutOfRange);
 		return;
 	}
 
 	if (mTileMap->hasOreDeposit(tile.xyz()))
 	{
+		playSoundEffect(SoundEffect::InvalidAction);
 		doAlertMessage(constants::AlertInvalidStructureAction, constants::AlertStructureOreDepositInWay);
 		return;
 	}
 
 	if (tile.mapObject())
 	{
+		playSoundEffect(SoundEffect::InvalidAction);
 		if (tile.hasStructure())
 		{
 			doAlertMessage(constants::AlertInvalidStructureAction, constants::AlertStructureTileObstructed);
@@ -837,12 +846,14 @@ void MapViewState::placeStructure(Tile& tile, StructureID structureID)
 
 	if ((!tile.isBulldozed() && !structureIsLander(structureID)))
 	{
+		playSoundEffect(SoundEffect::InvalidAction);
 		doAlertMessage(constants::AlertInvalidStructureAction, constants::AlertStructureTerrain);
 		return;
 	}
 
 	if (!tile.excavated())
 	{
+		playSoundEffect(SoundEffect::InvalidAction);
 		doAlertMessage(constants::AlertInvalidStructureAction, constants::AlertStructureExcavated);
 		return;
 	}
@@ -851,13 +862,15 @@ void MapViewState::placeStructure(Tile& tile, StructureID structureID)
 	if (structureID == StructureID::SeedLander)
 	{
 		insertSeedLander(tile.xy());
+		playSoundEffect(SoundEffect::LanderDeploy);
 	}
 	else if (structureID == StructureID::ColonistLander)
 	{
-		if (!validLanderSite(tile)) { return; }
+		if (!validLanderSite(tile)) { playSoundEffect(SoundEffect::InvalidAction); return; }
 
 		auto& s = mStructureManager.create<ColonistLander>(tile);
 		s.deployHandler({this, &MapViewState::onDeployColonistLander});
+		playSoundEffect(SoundEffect::LanderDeploy);
 
 		mColonyShip.onDeployColonistLander();
 		if (mColonyShip.colonistLanders() == 0)
@@ -868,10 +881,11 @@ void MapViewState::placeStructure(Tile& tile, StructureID structureID)
 	}
 	else if (structureID == StructureID::CargoLander)
 	{
-		if (!validLanderSite(tile)) { return; }
+		if (!validLanderSite(tile)) { playSoundEffect(SoundEffect::InvalidAction); return; }
 
 		auto& cargoLander = mStructureManager.create<CargoLander>(tile);
 		cargoLander.deployHandler({this, &MapViewState::onDeployCargoLander});
+		playSoundEffect(SoundEffect::LanderDeploy);
 
 		mColonyShip.onDeployCargoLander();
 		if (mColonyShip.cargoLanders() == 0)
@@ -884,18 +898,22 @@ void MapViewState::placeStructure(Tile& tile, StructureID structureID)
 	{
 		if (!validStructurePlacement(*mTileMap, tile.xyz()) && !isSelfSustained)
 		{
+			playSoundEffect(SoundEffect::InvalidAction);
 			doAlertMessage(constants::AlertInvalidStructureAction, constants::AlertStructureNoTube);
 			return;
 		}
 
-		// Check build cost
-		if (!StructureCatalog::canBuild(structureID, mResourcesCount))
+		// Check build cost (with research cost reduction applied)
+		const auto cost = mResearchEffects.applyStructureCost(StructureCatalog::costToBuild(structureID));
+		if (!(cost <= mResourcesCount))
 		{
+			playSoundEffect(SoundEffect::InvalidAction);
 			resourceShortageMessage(mResourcesCount, structureID);
 			return;
 		}
 
 		auto& structure = mStructureManager.create(structureID, tile);
+		playSoundEffect(SoundEffect::PlaceStructure);
 		updateSurroundingTubeConnectorDir(tile.xyz());
 
 		if (structure.isFactory())
@@ -910,8 +928,8 @@ void MapViewState::placeStructure(Tile& tile, StructureID structureID)
 			dynamic_cast<MaintenanceFacility&>(structure).resources(mResourcesCount);
 		}
 
-		auto cost = StructureCatalog::costToBuild(structureID);
-		removeRefinedResources(cost);
+		auto mutableCost = cost;
+		removeRefinedResources(mutableCost);
 		updatePlayerResources();
 		updateStructuresAvailability();
 	}
@@ -1028,7 +1046,10 @@ void MapViewState::placeRobodozer(Tile& tile)
 		const bool wasComms = structure->isComms();
 		const bool wasPolice = structure->isPolice();
 
-		const auto& recycledResources = StructureCatalog::recyclingValue(structure->structureId());
+		const auto recycledResources = mResearchEffects.applyRecyclingBonus(
+			StructureCatalog::recyclingValue(structure->structureId()),
+			StructureCatalog::costToBuild(structure->structureId())
+		);
 		const auto& wastedResources = addRefinedResources(recycledResources);
 
 		if (!wastedResources.isEmpty())
@@ -1047,6 +1068,11 @@ void MapViewState::placeRobodozer(Tile& tile)
 		if (wasComms) { updateCommRangeOverlay(); }
 		if (wasPolice) { updatePoliceOverlay(); }
 		updateConnectedness();
+		playSoundEffect(SoundEffect::Bulldoze);
+	}
+	else
+	{
+		playSoundEffect(SoundEffect::DeployRobot);
 	}
 
 	mRobotPool.deployDozer(tile);
@@ -1158,6 +1184,7 @@ void MapViewState::placeRobominer(Tile& tile)
 	}
 
 	mRobotPool.deployMiner(tile);
+	playSoundEffect(SoundEffect::DeployRobot);
 
 	if (!mRobotPool.robotAvailable(RobotTypeIndex::Miner))
 	{
@@ -1335,7 +1362,7 @@ void MapViewState::updateCommRangeOverlay()
 
 	for (const auto* structure : mStructureManager.allStructures())
 	{
-		const auto commRange = structure->commRange();
+		const auto commRange = mStructureManager.effectiveCommRange(*structure);
 		if (commRange > 0)
 		{
 			const auto& centerTile = structure->tile();

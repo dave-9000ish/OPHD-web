@@ -10,6 +10,7 @@
 #include "MapObjects/Structures/FoodProduction.h"
 #include "MapObjects/Structures/MaintenanceFacility.h"
 #include "MapObjects/Structures/MineFacility.h"
+#include "MapObjects/Structures/OreRefining.h"
 #include "MapObjects/Structures/ResearchFacility.h"
 #include "MapObjects/Structures/Residence.h"
 #include "MapObjects/Structures/Warehouse.h"
@@ -25,6 +26,7 @@
 #include <NAS2D/Xml/XmlElement.h>
 
 #include <algorithm>
+#include <cmath>
 #include <stdexcept>
 
 
@@ -373,11 +375,33 @@ bool StructureManager::isInCcRange(NAS2D::Point<int> position) const
 }
 
 
+int StructureManager::effectiveCommRange(const Structure& structure) const
+{
+	const auto baseRange = structure.commRange();
+	if (baseRange > 0 && structure.structureId() == StructureID::CommTower && structure.operational())
+	{
+		return baseRange + mResearchEffects.commRangeBonus;
+	}
+	return baseRange;
+}
+
+
+int StructureManager::effectiveEnergyProduced(const Structure& structure) const
+{
+	const auto baseEnergy = structure.energyProduced();
+	if (baseEnergy > 0 && structure.structureId() == StructureID::SolarPanel1 && mResearchEffects.solarOutputBonus > 0.0f)
+	{
+		return baseEnergy + static_cast<int>(std::lround(static_cast<float>(baseEnergy) * mResearchEffects.solarOutputBonus));
+	}
+	return baseEnergy;
+}
+
+
 bool StructureManager::isInCommRange(NAS2D::Point<int> position) const
 {
 	for (const auto* structure : mDeployedStructures)
 	{
-		const auto commRange = structure->commRange();
+		const auto commRange = effectiveCommRange(*structure);
 		if (commRange > 0 && isPointInRange(position, structure->xyz().xy, commRange))
 		{
 			return true;
@@ -504,7 +528,7 @@ void StructureManager::updateEnergyProduction()
 
 	for (auto* structure : mDeployedStructures)
 	{
-		mTotalEnergyOutput += structure->energyProduced();
+		mTotalEnergyOutput += effectiveEnergyProduced(*structure);
 	}
 }
 
@@ -603,6 +627,10 @@ int StructureManager::totalRobotCommandCapacity() const
 		if (structure->operational())
 		{
 			totalRobotCommandCapacity += structure->type().robotCommandCapacity;
+			if (structure->structureId() == StructureID::RobotCommand)
+			{
+				totalRobotCommandCapacity += mResearchEffects.robotCommandBonusPerCenter;
+			}
 		}
 	}
 
@@ -694,7 +722,7 @@ void StructureManager::updateStructures(StorableResources& resources, Population
 
 void StructureManager::updateStructure(StorableResources& resources, PopulationPool& population, Structure& structure)
 {
-	structure.processTurn();
+	structure.processTurn(mResearchEffects.structureDecayReduction, mResearchEffects.breakdownReduction);
 
 	// State Check
 	// ASSUMPTION:	Construction sites are considered self sufficient until they are
@@ -762,7 +790,16 @@ void StructureManager::updateStructure(StorableResources& resources, PopulationP
 			resources = computeRefinedResources(mDeployedStructures);
 		}
 
-		mTotalEnergyOutput += structure.energyProduced();
+		if (auto* oreRefining = dynamic_cast<OreRefining*>(&structure))
+		{
+			oreRefining->outputBonus(mResearchEffects.totalSmelterBonus());
+		}
+		if (auto* maintenance = dynamic_cast<MaintenanceFacility*>(&structure))
+		{
+			maintenance->maintenanceCostReduction(mResearchEffects.maintenanceCostReduction);
+		}
+
+		mTotalEnergyOutput += effectiveEnergyProduced(structure);
 		mTotalEnergyUsed += structure.energyRequirement();
 
 		structure.think();

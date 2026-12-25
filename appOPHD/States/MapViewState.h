@@ -36,6 +36,7 @@
 #include <libOPHD/Population/PopulationModel.h>
 #include <libOPHD/Population/Morale.h>
 
+#include <libOPHD/Technology/ResearchEffects.h>
 #include <libOPHD/Technology/ResearchTracker.h>
 #include <libOPHD/Technology/TechnologyCatalog.h>
 
@@ -270,6 +271,7 @@ private:
 	StructureTracker mStructureTracker;
 
 	ResearchTracker mResearchTracker;
+	ResearchEffects mResearchEffects{};
 	TechnologyCatalog mTechnologyReader;
 	bool mResearchLabsIdleNotified = false;
 
