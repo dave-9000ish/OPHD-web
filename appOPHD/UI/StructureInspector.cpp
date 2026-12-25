@@ -2,6 +2,7 @@
 
 #include "../CacheImage.h"
 #include "../Constants/UiConstants.h"
+#include "../StructureManager.h"
 #include "../MapObjects/Structure.h"
 #include "../MapObjects/Structures/FoodProduction.h"
 #include "../MapObjects/Structures/OreRefining.h"
@@ -127,7 +128,7 @@ namespace
 	}
 
 
-	StringTable structureStringTable(const Structure& structure)
+	StringTable structureStringTable(const Structure& structure, const StructureManager& structureManager)
 	{
 		if (structure.energyProducedMax() > 0)
 		{
@@ -135,11 +136,17 @@ namespace
 
 			stringTable[{0, 0}].text = "Power Produced:";
 
-			auto produced = structure.energyProduced();
+			const auto baseProduced = structure.energyProduced();
+			const auto effectiveProduced = structureManager.effectiveEnergyProduced(structure);
+			const auto bonus = effectiveProduced - baseProduced;
 
-			stringTable[{1, 0}].text = std::to_string(produced) + " / " + std::to_string(structure.energyProducedMax());
+			stringTable[{1, 0}].text = std::to_string(effectiveProduced) + " / " + std::to_string(structure.energyProducedMax());
+			if (bonus > 0)
+			{
+				stringTable[{1, 0}].text += " (+" + std::to_string(bonus) + " research)";
+			}
 
-			if (produced == 0)
+			if (effectiveProduced == 0)
 			{
 				stringTable[{1, 0}].textColor = constants::WarningTextColor;
 			}
@@ -151,21 +158,48 @@ namespace
 	}
 
 
-	StringTable commTowerStringTable(const Structure& structure)
+	StringTable commTowerStringTable(const Structure& structure, const StructureManager& structureManager)
 	{
 		StringTable stringTable(2, 1);
 
 		stringTable[{0, 0}].text = "Communication Range:";
 
-		auto communicationRange = structure.commRange();
-		stringTable[{1, 0}].text = std::to_string(communicationRange);
+		const auto baseRange = structure.commRange();
+		const auto effectiveRange = structureManager.effectiveCommRange(structure);
+		const auto bonus = effectiveRange - baseRange;
+		stringTable[{1, 0}].text = std::to_string(effectiveRange);
+		if (bonus > 0)
+		{
+			stringTable[{1, 0}].text += " (+" + std::to_string(bonus) + " research)";
+		}
 
-		if (communicationRange == 0)
+		if (effectiveRange == 0)
 		{
 			stringTable[{1, 0}].textColor = constants::WarningTextColor;
 		}
 
 		return stringTable;
+	}
+
+
+	StringTable massDriverStringTable(const Structure& structure)
+	{
+		StringTable stringTable(2, 1);
+		stringTable[{0, 0}].text = "Launch System:";
+		stringTable[{1, 0}].text = structure.operational() ? "Operational (Space Ports Report)" : "Offline";
+		stringTable[{1, 0}].textColor = structure.operational() ? NAS2D::Color{82, 224, 146} : NAS2D::Color{242, 188, 78};
+		return stringTable;
+	}
+
+
+	bool hasMatchingReport(const Structure& structure)
+	{
+		return structure.isFactory() ||
+			structure.isWarehouse() ||
+			structure.isMineFacility() ||
+			structure.isSmelter() ||
+			dynamic_cast<const ResearchFacility*>(&structure) != nullptr ||
+			structure.structureId() == StructureID::MassDriver;
 	}
 
 
@@ -317,11 +351,12 @@ namespace
 	}
 
 
-	StringTable buildingSpecificStringTable(const Structure& structure)
+	StringTable buildingSpecificStringTable(const Structure& structure, const StructureManager& structureManager)
 	{
 		const auto structureId = structure.structureId();
 
-		if (structureId == StructureID::CommTower) { return commTowerStringTable(structure); }
+		if (structureId == StructureID::CommTower) { return commTowerStringTable(structure, structureManager); }
+		if (structureId == StructureID::MassDriver) { return massDriverStringTable(structure); }
 		if (const auto* foodProduction = dynamic_cast<const FoodProduction*>(&structure)) { return foodProductionStringTable(*foodProduction); }
 		if (const auto* oreRefining = dynamic_cast<const OreRefining*>(&structure)) { return oreRefiningStringTable(*oreRefining); }
 		if (structureId == StructureID::Recycling) { return recyclingStringTable(structure); }
@@ -329,24 +364,30 @@ namespace
 		if (structureId == StructureID::Residence) { return residenceStringTable(dynamic_cast<const Residence&>(structure)); }
 		if (structureId == StructureID::StorageTanks) { return storageTanksStringTable(structure); }
 
-		return structureStringTable(structure);
+		return structureStringTable(structure, structureManager);
 	}
 }
 
 
-StructureInspector::StructureInspector() :
+StructureInspector::StructureInspector(const StructureManager& structureManager, OpenReportDelegate openReportHandler) :
 	Window{"Structure Details"},
-	btnClose{"Close", {50, 20}, {this, &StructureInspector::onClose}},
+	mStructureManager{structureManager},
+	mOpenReportHandler{openReportHandler},
+	btnOpenReport{"Open Report", {95, 22}, {this, &StructureInspector::onOpenReport}},
+	btnClose{"Close", {56, 22}, {this, &StructureInspector::onClose}},
 	mIcons{getImage("ui/icons.png")}
 {
 	size(windowSizeMin);
+	add(btnOpenReport, {constants::Margin, area().size.y - btnOpenReport.size().y - constants::Margin});
 	add(btnClose, area().size - btnClose.size() - NAS2D::Vector{constants::Margin, constants::Margin});
+	btnOpenReport.visible(false);
 }
 
 
-void StructureInspector::showStructure(const Structure& structure)
+void StructureInspector::showStructure(Structure& structure)
 {
 	mStructure = &structure;
+	mEditableStructure = &structure;
 	title(mStructure->name());
 
 	const auto genericStructureAttributes = buildGenericStringTable();
@@ -360,6 +401,8 @@ void StructureInspector::showStructure(const Structure& structure)
 
 	size(windowSize);
 
+	btnOpenReport.position({area().position.x + constants::Margin, area().endPoint().y - btnOpenReport.size().y - constants::Margin});
+	btnOpenReport.visible(mOpenReportHandler && hasMatchingReport(structure));
 	btnClose.position(area().endPoint() - btnClose.size() - NAS2D::Vector{constants::Margin, constants::Margin});
 
 	show();
@@ -372,6 +415,7 @@ void StructureInspector::hideStructure(const Structure& structure)
 	{
 		hide();
 		mStructure = nullptr;
+		mEditableStructure = nullptr;
 	}
 }
 
@@ -393,6 +437,17 @@ void StructureInspector::onClose()
 }
 
 
+void StructureInspector::onOpenReport()
+{
+	if (mEditableStructure && mOpenReportHandler)
+	{
+		auto* target = mEditableStructure;
+		visible(false);
+		mOpenReportHandler(*target);
+	}
+}
+
+
 StringTable StructureInspector::buildGenericStringTable() const
 {
 	auto stringTable = buildGenericStructureAttributesStringTable(*mStructure);
@@ -405,7 +460,7 @@ StringTable StructureInspector::buildGenericStringTable() const
 
 StringTable StructureInspector::buildSpecificStringTable(NAS2D::Point<int> position) const
 {
-	auto stringTable = buildingSpecificStringTable(*mStructure);
+	auto stringTable = buildingSpecificStringTable(*mStructure, mStructureManager);
 	stringTable.computeRelativeCellPositions();
 	stringTable.position(position);
 	return stringTable;

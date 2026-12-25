@@ -382,9 +382,9 @@ void MapViewState::drawUI()
 	auto& renderer = NAS2D::Utility<NAS2D::Renderer>::get();
 
 	// Bottom UI
-	renderer.drawBoxFilled(mBottomUiRect.inset(1), NAS2D::Color{39, 39, 39});
-	renderer.drawBox(mBottomUiRect, NAS2D::Color{21, 21, 21});
-	renderer.drawLine(NAS2D::Point{mBottomUiRect.position.x + 1, mBottomUiRect.position.y}, NAS2D::Point{mBottomUiRect.position.x + mBottomUiRect.size.x - 1, mBottomUiRect.position.y}, NAS2D::Color{56, 56, 56});
+	renderer.drawBoxFilled(mBottomUiRect.inset(1), NAS2D::Color{18, 22, 30});
+	renderer.drawBox(mBottomUiRect, NAS2D::Color{42, 54, 72});
+	renderer.drawLine(NAS2D::Point{mBottomUiRect.position.x + 1, mBottomUiRect.position.y}, NAS2D::Point{mBottomUiRect.position.x + mBottomUiRect.size.x - 1, mBottomUiRect.position.y}, NAS2D::Color{54, 68, 88});
 
 	mMiniMap->draw(renderer);
 	mNavControl->draw(renderer);
@@ -395,6 +395,7 @@ void MapViewState::drawUI()
 
 	mResourceInfoBar.update();
 	drawSystemButton();
+	drawPlacementBanner(renderer);
 
 	mNotificationArea.update();
 
@@ -589,6 +590,12 @@ void MapViewState::onOpenHelpDialog()
 	mGameOptionsDialog.hide();
 	mHelpDialog.show();
 	updateModalActionButtons();
+}
+
+
+void MapViewState::onOpenStructureReport(Structure& structure)
+{
+	mReportsState.showReport(structure);
 }
 
 

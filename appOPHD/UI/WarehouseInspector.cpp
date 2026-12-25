@@ -1,5 +1,6 @@
 #include "WarehouseInspector.h"
 
+#include "ProgressBar.h"
 #include "TextRender.h"
 
 #include "../Constants/Strings.h"
@@ -9,15 +10,17 @@
 
 #include <libOPHD/ProductCatalog.h>
 
+#include <NAS2D/Renderer/Renderer.h>
+
 
 WarehouseInspector::WarehouseInspector() :
 	Window{constants::WindowWarehouseInspector},
 	btnClose{"Okay", {this, &WarehouseInspector::onClose}}
 {
-	size({250, 350});
+	size({260, 350});
 
-	add(btnClose, {105, 325});
-	btnClose.size({40, 20});
+	add(btnClose, {105, 322});
+	btnClose.size({50, 22});
 }
 
 
@@ -40,30 +43,40 @@ void WarehouseInspector::hide()
 }
 
 
-void WarehouseInspector::drawClientArea(NAS2D::Renderer& /*renderer*/) const
+void WarehouseInspector::drawClientArea(NAS2D::Renderer& renderer) const
 {
+	if (!mWarehouse) { return; }
+
 	const auto& pool = mWarehouse->products();
+	const int capacity = pool.capacity();
+	const int freeSpace = pool.availableStorage();
+	const int used = capacity - freeSpace;
 
 	const int labelWidth = 100;
-
 	auto position = mRect.position + NAS2D::Vector{constants::Margin, 25};
-	drawLabelAndValueLeftJustify(position, labelWidth, "Storage:", std::to_string(pool.availableStorage()) + " / " + std::to_string(pool.capacity()));
+	drawLabelAndValueLeftJustify(position, labelWidth, "Used:", std::to_string(used) + " / " + std::to_string(capacity));
 
-	position.y += 25;
+	position.y += 18;
+	drawProgressBar(used, capacity, NAS2D::Rectangle<int>{position, {mRect.size.x - constants::Margin * 2, 16}});
 
-	/**
-	 * This could be further improved by caching which products are going to be
-	 * displayed and looping through those instead of looping through all 64
-	 * products every frame.
-	 */
+	position.y += 22;
+	drawLabelAndValueLeftJustify(position, labelWidth, "Free:", std::to_string(freeSpace));
+
+	position.y += 22;
+	bool anyStored = false;
 	for (size_t i = 0; i < ProductType::PRODUCT_COUNT; ++i)
 	{
 		const auto productType = static_cast<ProductType>(i);
 		if (pool.count(productType) == 0) { continue; }
 		if (storageRequiredPerUnit(productType) == 0) { continue; }
 
+		anyStored = true;
 		drawLabelAndValueLeftJustify(position, labelWidth, ProductCatalog::get(productType).name + ":", std::to_string(pool.count(productType)));
+		position.y += 16;
+	}
 
-		position.y += 15;
+	if (!anyStored)
+	{
+		renderer.drawText(Control::getDefaultFont(), "Warehouse is currently empty.", position, NAS2D::Color{155, 170, 190});
 	}
 }

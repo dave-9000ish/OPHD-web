@@ -195,6 +195,7 @@ MapViewState::MapViewState(GameState& gameState, SavedGameFile& saveGameFile, Ev
 	mNotificationArea{{this, &MapViewState::onNotificationClicked}},
 	mNotificationWindow{{this, &MapViewState::onTakeMeThere}},
 	mPopulationPanel{mPopulationModel, mPopulationPool, mMorale},
+	mStructureInspector{mStructureManager, {this, &MapViewState::onOpenStructureReport}},
 	mQuitHandler{quitHandler},
 	mResourceInfoBar{mResourcesCount, mStructureManager, mPopulationModel, mMorale, mFood},
 	mRobotDeploymentSummary{mRobotPool}
@@ -243,6 +244,7 @@ MapViewState::MapViewState(GameState& gameState, const PlanetAttributes& planetA
 	mNotificationArea{{this, &MapViewState::onNotificationClicked}},
 	mNotificationWindow{{this, &MapViewState::onTakeMeThere}},
 	mPopulationPanel{mPopulationModel, mPopulationPool, mMorale},
+	mStructureInspector{mStructureManager, {this, &MapViewState::onOpenStructureReport}},
 	mQuitHandler{quitHandler},
 	mPoliceOverlays{static_cast<std::vector<Tile*>::size_type>(mTileMap->maxDepth() + 1)},
 	mResourceInfoBar{mResourcesCount, mStructureManager, mPopulationModel, mMorale, mFood},
@@ -562,6 +564,22 @@ void MapViewState::onMouseDown(NAS2D::MouseButton button, NAS2D::Point<int> posi
 		if (mTooltipSystemButton.area().contains(position))
 		{
 			onSystemMenu();
+			return;
+		}
+		if (mHudReportsRect.contains(position))
+		{
+			mReportsState.showReport();
+			return;
+		}
+		if (mHudGuideRect.contains(position))
+		{
+			onOpenHelpDialog();
+			return;
+		}
+		if (mHudResearchRect.size.x > 0 && mHudResearchRect.contains(position))
+		{
+			onShowResearchReport();
+			return;
 		}
 
 		const auto oldDepth = mMapView->currentDepth();

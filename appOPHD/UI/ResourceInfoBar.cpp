@@ -146,9 +146,9 @@ void ResourceInfoBar::update()
  */
 void ResourceInfoBar::draw(NAS2D::Renderer& renderer) const
 {
-	renderer.drawBoxFilled(mRect.inset(1), NAS2D::Color{39, 39, 39});
-	renderer.drawBox(mRect, NAS2D::Color{21, 21, 21});
-	renderer.drawLine(NAS2D::Point{1, 0}, NAS2D::Point{renderer.size().x - 1, 0}, NAS2D::Color{56, 56, 56});
+	renderer.drawBoxFilled(mRect.inset(1), NAS2D::Color{18, 22, 30});
+	renderer.drawBox(mRect, NAS2D::Color{42, 54, 72});
+	renderer.drawLine(NAS2D::Point{1, 0}, NAS2D::Point{renderer.size().x - 1, 0}, NAS2D::Color{54, 68, 88});
 
 	// Resources
 	int x = constants::MarginTight + 12;

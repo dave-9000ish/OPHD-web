@@ -142,6 +142,7 @@ private:
 	// DRAWING FUNCTIONS
 	void drawUI();
 	void drawSystemButton() const;
+	void drawPlacementBanner(NAS2D::Renderer& renderer) const;
 
 	// INSERT OBJECT HANDLING
 	void onDeployCargoLander();
@@ -256,6 +257,7 @@ private:
 	void onOpenSaveGameDialog();
 	void onOpenLoadGameDialog();
 	void onOpenHelpDialog();
+	void onOpenStructureReport(Structure& structure);
 	void onReturnToGame();
 	void onGameOver();
 	void onVictoryContinue();
@@ -335,6 +337,9 @@ private:
 	Control mTooltipSystemButton;
 	Control mTooltipCurrentTurns;
 	mutable Control mTooltipColonyShipOrbit;
+	mutable NAS2D::Rectangle<int> mHudReportsRect{};
+	mutable NAS2D::Rectangle<int> mHudGuideRect{};
+	mutable NAS2D::Rectangle<int> mHudResearchRect{};
 
 	ToolTip mToolTip;
 
