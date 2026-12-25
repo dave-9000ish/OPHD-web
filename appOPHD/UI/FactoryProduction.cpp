@@ -1,5 +1,6 @@
 #include "FactoryProduction.h"
 
+#include "ProgressBar.h"
 #include "StringTable.h"
 
 #include "../Constants/UiConstants.h"
@@ -7,9 +8,12 @@
 #include "../Constants/Strings.h"
 #include "../MapObjects/Structures/Factory.h"
 
+#include <libOPHD/EnumIdleReason.h>
 #include <libOPHD/ProductCatalog.h>
 
+#include <NAS2D/Renderer/Color.h>
 #include <NAS2D/Renderer/Renderer.h>
+#include <NAS2D/Resource/Font.h>
 
 #include <algorithm>
 #include <stdexcept>
@@ -17,6 +21,31 @@
 
 namespace
 {
+	constexpr auto progressBarHeight = 16;
+
+	std::string factoryIdleStatusText(const Factory& factory)
+	{
+		if (!factory.isIdle() || factory.forceIdle())
+		{
+			return {};
+		}
+
+		switch (factory.idleReason())
+		{
+		case IdleReason::FactoryInsufficientResources:
+			return "Insufficient resources";
+		case IdleReason::FactoryInsufficientWarehouseSpace:
+			return "Warehouse full";
+		case IdleReason::FactoryInsufficientRobotCommandCapacity:
+			return "Robot command full";
+		case IdleReason::FactoryProductionComplete:
+			return "Awaiting pickup";
+		default:
+			return {};
+		}
+	}
+
+
 	StringTable factoryProductionStringTable(const ProductionCost& productionCost, int turnsCompleted)
 	{
 		const auto totalCost = productionCost.resourceCost * productionCost.turnsToBuild;
@@ -71,7 +100,7 @@ FactoryProduction::FactoryProduction() :
 	stringTable.computeRelativeCellPositions();
 
 	chkIdle.size({50, 20});
-	add(chkIdle, stringTable.area().crossYPoint() - NAS2D::Point{0, 0} + NAS2D::Vector{0, constants::Margin});
+	add(chkIdle, stringTable.area().crossYPoint() - NAS2D::Point{0, 0} + NAS2D::Vector{0, progressBarHeight + constants::Margin * 2});
 
 	mProductGrid.height(chkIdle.area().endPoint().y - mProductGrid.area().position.y);
 
@@ -207,4 +236,24 @@ void FactoryProduction::drawClientArea(NAS2D::Renderer& renderer) const
 	stringTable.position(mProductGrid.area().crossXPoint() + NAS2D::Vector{constants::Margin, 0});
 	stringTable.computeRelativeCellPositions();
 	stringTable.draw(renderer);
+
+	const auto barWidth = std::max(162, stringTable.area().size.x);
+	const auto barRect = NAS2D::Rectangle<int>{
+		stringTable.area().crossYPoint() + NAS2D::Vector{0, constants::Margin},
+		{barWidth, progressBarHeight}
+	};
+
+	const int progressTurns = (mFactory && mProduct != ProductType::PRODUCT_NONE && mFactory->productType() == mProduct) ? mFactory->productionTurnsCompleted() : 0;
+	drawProgressBar(progressTurns, mProductCost.turnsToBuild, barRect, 2);
+
+	if (mFactory)
+	{
+		const auto statusText = factoryIdleStatusText(*mFactory);
+		if (!statusText.empty())
+		{
+			const auto& font = Control::getDefaultFont();
+			const auto textPos = NAS2D::Point{chkIdle.area().crossXPoint().x + constants::Margin, chkIdle.position().y + (chkIdle.size().y - font.height()) / 2};
+			renderer.drawText(font, statusText, textPos, NAS2D::Color{255, 200, 0});
+		}
+	}
 }

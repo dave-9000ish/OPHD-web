@@ -26,6 +26,7 @@
 
 #include "../CacheImage.h"
 #include "../MoraleString.h"
+#include "../SavedGameFile.h"
 #include "../StructureManager.h"
 #include "../Constants/Strings.h"
 
@@ -37,8 +38,11 @@
 #include <libOPHD/MapObjects/StructureType.h>
 #include <libOPHD/Population/MoraleChangeEntry.h>
 
+#include <NAS2D/Configuration.h>
+#include <NAS2D/Filesystem.h>
 #include <NAS2D/Utility.h>
 #include <NAS2D/Renderer/Renderer.h>
+#include <NAS2D/Xml/XmlMemoryBuffer.h>
 
 #include <vector>
 #include <algorithm>
@@ -666,6 +670,32 @@ void MapViewState::pullRobotsFromWarehouses()
 }
 
 
+void MapViewState::autoSave()
+{
+	const auto& configuration = NAS2D::Utility<NAS2D::Configuration>::get();
+	if (!configuration["options"].get<bool>("autosave", true))
+	{
+		return;
+	}
+
+	try
+	{
+		const auto saveGamePath = constants::SaveGamePath + "autosave.xml";
+		SavedGameFile savedGameFile;
+		save(savedGameFile);
+
+		NAS2D::Xml::XmlMemoryBuffer buff;
+		savedGameFile.savedGameDocument().accept(&buff);
+
+		NAS2D::Utility<NAS2D::Filesystem>::get().writeFile(NAS2D::VirtualPath{saveGamePath}, buff.buffer());
+	}
+	catch (const std::exception& e)
+	{
+		std::cerr << "Warning: auto-save failed: " << e.what() << std::endl;
+	}
+}
+
+
 void MapViewState::nextTurn()
 {
 	auto& renderer = NAS2D::Utility<NAS2D::Renderer>::get();
@@ -729,10 +759,30 @@ void MapViewState::nextTurn()
 	updateOverlays();
 
 	const auto& factories = mStructureManager.getStructures<Factory>();
+	int factoriesShortOfResources = 0;
+	MapCoordinate firstShortagePosition{{-1, -1}, 0};
 	for (auto* factory : factories)
 	{
 		factory->updateProduction();
 		updatePlayerResources();
+		if (factory->isIdle() && factory->idleReason() == IdleReason::FactoryInsufficientResources)
+		{
+			if (factoriesShortOfResources == 0)
+			{
+				firstShortagePosition = factory->xyz();
+			}
+			++factoriesShortOfResources;
+		}
+	}
+
+	if (factoriesShortOfResources > 0)
+	{
+		mNotificationArea.push({
+			"Factory Supply Shortage",
+			std::to_string(factoriesShortOfResources) + (factoriesShortOfResources == 1 ? " factory paused due to insufficient refined resources." : " factories paused due to insufficient refined resources."),
+			firstShortagePosition,
+			NotificationArea::NotificationType::Warning
+		});
 	}
 
 	updateResearchProgress();
@@ -763,4 +813,9 @@ void MapViewState::nextTurn()
 	mTurnCount++;
 
 	mResourceInfoBar.ignoreGlow(false);
+
+	if (!mGameOverDialog.visible())
+	{
+		autoSave();
+	}
 }

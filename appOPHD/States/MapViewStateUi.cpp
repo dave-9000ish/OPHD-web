@@ -132,6 +132,7 @@ void MapViewState::initUi()
 	mToolTip.add(mBtnToggleCommRangeOverlay, constants::ToolTipBtnCommRange);
 	mToolTip.add(mBtnTogglePoliceOverlay, constants::ToolTipBtnPolice);
 	mToolTip.add(mTooltipCurrentTurns, constants::ToolTipCurrentTurns);
+	mToolTip.add(mTooltipColonyShipOrbit, "Turns remaining before the colony ship de-orbits with any remaining landers.");
 	mToolTip.add(mTooltipSystemButton, constants::ToolTipSystemMenu);
 }
 

@@ -190,6 +190,7 @@ private:
 	void checkColonyShip();
 	void onColonyShipCrash(const ColonyShipLanders&);
 	void checkWarehouseCapacity();
+	void autoSave();
 	void nextTurn();
 	void updatePopulation();
 	void updateCommercial();
@@ -323,6 +324,7 @@ private:
 	// Bare Control's use for ToolTips
 	Control mTooltipSystemButton;
 	Control mTooltipCurrentTurns;
+	mutable Control mTooltipColonyShipOrbit;
 
 	ToolTip mToolTip;
 

@@ -102,7 +102,8 @@ int main(int argc, char *argv[])
 					"options",
 					NAS2D::Dictionary{{
 						{"skip-splash", false},
-						{"maximized", true}
+						{"maximized", true},
+						{"autosave", true}
 					}}
 				}
 			}
@@ -115,8 +116,6 @@ int main(int argc, char *argv[])
 		auto& graphics = cf["graphics"];
 		if (graphics.get<int>("screenwidth") < MinimumWindowSize.x) { graphics.set("screenwidth", MinimumWindowSize.x); }
 		if (graphics.get<int>("screenheight") < MinimumWindowSize.y) { graphics.set("screenheight", MinimumWindowSize.y); }
-		// Force windowed mode
-		graphics.set("fullscreen", false);
 
 		WindowEventWrapper windowEventWrapper;
 

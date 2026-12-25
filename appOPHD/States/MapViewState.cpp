@@ -671,6 +671,26 @@ void MapViewState::onClickMap()
 	{
 		placeTubes(tile);
 	}
+	else if (tile.hasStructure() && tile.structure()->isAirShaft())
+	{
+		const auto& position = tile.xyz();
+		const bool hasShaftAbove = (position.z > 0) && mTileMap->getTile({position.xy, position.z - 1}).hasStructure() && mTileMap->getTile({position.xy, position.z - 1}).structure()->isAirShaft();
+		const bool hasShaftBelow = (position.z < mTileMap->maxDepth()) && mTileMap->getTile({position.xy, position.z + 1}).hasStructure() && mTileMap->getTile({position.xy, position.z + 1}).structure()->isAirShaft();
+
+		if (hasShaftBelow && !hasShaftAbove)
+		{
+			changeViewDepth(position.z + 1);
+		}
+		else if (hasShaftAbove && !hasShaftBelow)
+		{
+			changeViewDepth(position.z - 1);
+		}
+		else if (hasShaftAbove && hasShaftBelow)
+		{
+			const bool goUp = NAS2D::Utility<NAS2D::EventHandler>::get().shift();
+			changeViewDepth(goUp ? position.z - 1 : position.z + 1);
+		}
+	}
 }
 
 
