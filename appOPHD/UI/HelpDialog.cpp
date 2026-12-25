@@ -30,7 +30,11 @@ namespace
 			"   (light blue circle on the minimap) to start producing ore.\n\n"
 			"4. Land your Cargo and Colonist Landers before the colony ship de-orbits.\n"
 			"   Watch the 'Orbit: N turns' countdown next to the turn counter.\n\n"
-			"5. Early on, bulldozing spent Landers recovers useful refined materials."
+			"5. Survival tips (early balance is unforgiving):\n"
+			"   - Land near 2-3 ore deposits so you can scale mining early.\n"
+			"   - Hold off on building a 2nd Smelter until around turn 150.\n"
+			"   - Build Storage Tanks BEFORE bulldozing Landers! Your Command Center\n"
+			"     only holds 62 of each resource, so excess salvage is lost."
 		},
 		HelpTopic{
 			"Mining & Minerals",
@@ -105,9 +109,26 @@ namespace
 			"Actions & Windows:\n"
 			"- Enter: End turn (auto-saves to autosave.xml if enabled in config.xml)\n"
 			"- Right-click (or Middle-click): Inspect tile / structure / robot\n"
-			"- Double-click a structure: Open its matching Report panel\n"
+			"- Double-click a structure: Open its matching Report panel (or press F1)\n"
 			"- Escape: Cancel placement / close windows\n"
 			"- F1: Reports   F2: Save Game   F3: Load Game   H: Colony Guide & FAQ"
+		},
+		HelpTopic{
+			"Space Program & Mass Driver",
+			"Achieve Colony Victory by completing the orbital Space Program:\n\n"
+			"1. Research 'Orbital Mechanics' in a Standard Laboratory (Reports ->\n"
+			"   Research). This unlocks the Mass Driver (Surface Spaceport) and\n"
+			"   the Solar Powersat Receiver Array.\n\n"
+			"2. Build and power a Mass Driver on the surface (requires 2 workers,\n"
+			"   2 scientists, 40 energy, and 9 turns to construct).\n\n"
+			"3. Open Reports (F1) -> Space Ports tab (or double-click your Mass\n"
+			"   Driver) to launch orbital satellites:\n"
+			"   - Commsat: Grants global planetary communications across the map.\n"
+			"   - Solar PowerSat: +250 energy each (+500 per operational Receiver\n"
+			"     Array, up to 4 satellites).\n"
+			"   - Survey Satellite: +5 colony morale each (capped at +15).\n\n"
+			"4. Once at least 1 satellite is in orbit, fire the Orbital Colony\n"
+			"   Payload from the Space Ports tab to trigger Colony Victory!"
 		},
 	};
 }

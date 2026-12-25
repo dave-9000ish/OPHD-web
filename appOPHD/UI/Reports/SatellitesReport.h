@@ -8,10 +8,11 @@
 namespace NAS2D
 {
 	class Font;
-	class Image;
 }
 
 class StructureManager;
+class ResearchTracker;
+struct SpaceProgram;
 
 
 class SatellitesReport : public Report
@@ -21,6 +22,8 @@ public:
 
 	SatellitesReport(const StructureManager& structureManager, TakeMeThereDelegate takeMeThereHandler);
 	~SatellitesReport() override;
+
+	void injectSpaceProgram(const SpaceProgram& spaceProgram, const ResearchTracker& researchTracker);
 
 	bool canView(const Structure& structure) override;
 	void selectStructure(Structure&) override;
@@ -32,13 +35,16 @@ public:
 
 private:
 	void onResize() override;
-
 	void draw(NAS2D::Renderer& renderer) const override;
 
+	const StructureManager& mStructureManager;
+	const SpaceProgram* mSpaceProgram = nullptr;
+	const ResearchTracker* mResearchTracker = nullptr;
 	TakeMeThereDelegate mTakeMeThereHandler;
+
+	const NAS2D::Font& font;
+	const NAS2D::Font& fontBold;
 	const NAS2D::Font& fontMedium;
 	const NAS2D::Font& fontMediumBold;
 	const NAS2D::Font& fontBigBold;
-
-	const NAS2D::Image& imageNotImplemented;
 };

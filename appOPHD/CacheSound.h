@@ -15,6 +15,7 @@ enum class SoundEffect
 	LanderDeploy,
 	InvalidAction,
 	DepthChange,
+	MassDriverLaunch,
 };
 
 

@@ -191,6 +191,7 @@ MapViewState::MapViewState(GameState& gameState, SavedGameFile& saveGameFile, Ev
 		{this, &MapViewState::onGameOver},
 		{this, &MapViewState::onReturnToGame},
 	},
+	mVictoryDialog{{this, &MapViewState::onVictoryContinue}, {this, &MapViewState::onGameOver}},
 	mNotificationArea{{this, &MapViewState::onNotificationClicked}},
 	mNotificationWindow{{this, &MapViewState::onTakeMeThere}},
 	mPopulationPanel{mPopulationModel, mPopulationPool, mMorale},
@@ -238,6 +239,7 @@ MapViewState::MapViewState(GameState& gameState, const PlanetAttributes& planetA
 		{this, &MapViewState::onGameOver},
 		{this, &MapViewState::onReturnToGame},
 	},
+	mVictoryDialog{{this, &MapViewState::onVictoryContinue}, {this, &MapViewState::onGameOver}},
 	mNotificationArea{{this, &MapViewState::onNotificationClicked}},
 	mNotificationWindow{{this, &MapViewState::onTakeMeThere}},
 	mPopulationPanel{mPopulationModel, mPopulationPool, mMorale},
@@ -297,6 +299,13 @@ void MapViewState::initialize()
 
 	mReportsState.injectOreHaulRoutes(*mOreHaulRoutes);
 	mReportsState.injectTechnology(mTechnologyReader, mResearchTracker);
+	mReportsState.injectSpaceProgram(
+		mSpaceProgram,
+		mResourcesCount,
+		mResearchTracker,
+		{this, &MapViewState::onLaunchSatellite},
+		{this, &MapViewState::onLaunchOrbitalColonyPayload}
+	);
 
 	mFade.fadeIn(constants::FadeSpeed);
 
@@ -318,6 +327,7 @@ void MapViewState::onDeactivate()
 {
 	mGameOverDialog.enabled(false);
 	mGameOptionsDialog.enabled(false);
+	mVictoryDialog.enabled(false);
 
 	hideUi();
 }

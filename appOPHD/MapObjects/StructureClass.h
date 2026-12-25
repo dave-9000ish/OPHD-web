@@ -35,6 +35,7 @@ enum class StructureClass
 	Residence,
 	RobotCommand,
 	Smelter,
+	Spaceport,
 	Storage,
 	Tube,
 	Undefined, /**< Used for structures that have no need for classification. */

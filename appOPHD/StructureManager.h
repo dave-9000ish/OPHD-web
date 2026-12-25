@@ -2,6 +2,7 @@
 
 #include "MapObjects/StructureClass.h"
 
+#include <libOPHD/SpaceProgram.h>
 #include <libOPHD/Technology/ResearchEffects.h>
 
 #include <vector>
@@ -100,6 +101,8 @@ public:
 	std::vector<MapCoordinate> operationalCommandCenterPositions() const;
 	void researchEffects(const ResearchEffects& effects) { mResearchEffects = effects; }
 	const ResearchEffects& researchEffects() const { return mResearchEffects; }
+	void spaceProgram(const SpaceProgram& program) { mSpaceProgram = program; }
+	const SpaceProgram& spaceProgram() const { return mSpaceProgram; }
 
 	int effectiveCommRange(const Structure& structure) const;
 	int effectiveEnergyProduced(const Structure& structure) const;
@@ -152,6 +155,7 @@ protected:
 private:
 	std::vector<Structure*> mDeployedStructures;
 	ResearchEffects mResearchEffects{};
+	SpaceProgram mSpaceProgram{};
 
 	int mTotalEnergyOutput = 0;
 	int mTotalEnergyUsed = 0;

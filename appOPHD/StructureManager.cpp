@@ -399,6 +399,11 @@ int StructureManager::effectiveEnergyProduced(const Structure& structure) const
 
 bool StructureManager::isInCommRange(NAS2D::Point<int> position) const
 {
+	if (mSpaceProgram.hasGlobalComms())
+	{
+		return true;
+	}
+
 	for (const auto* structure : mDeployedStructures)
 	{
 		const auto commRange = effectiveCommRange(*structure);
@@ -530,6 +535,8 @@ void StructureManager::updateEnergyProduction()
 	{
 		mTotalEnergyOutput += effectiveEnergyProduced(*structure);
 	}
+
+	mTotalEnergyOutput += mSpaceProgram.orbitalEnergyBonus(operationalCount(StructureID::SolarPlant));
 }
 
 

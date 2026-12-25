@@ -195,6 +195,17 @@ void MapViewState::save(SavedGameFile& savedGameFile)
 	root->linkEndChild(mRobotPool.writeRobots());
 	root->linkEndChild(writeResources(mResourceBreakdownPanel.previousResources(), "prev_resources"));
 	root->linkEndChild(writeResearch(mResearchTracker));
+	root->linkEndChild(NAS2D::dictionaryToAttributes(
+		"space_program",
+		NAS2D::Dictionary{{
+			{"comm_sats", mSpaceProgram.commSats},
+			{"solar_sats", mSpaceProgram.solarPowerSats},
+			{"survey_sats", mSpaceProgram.surveySats},
+			{"launches", mSpaceProgram.totalLaunches},
+			{"victory_achieved", mSpaceProgram.victoryAchieved ? 1 : 0},
+			{"victory_turn", mSpaceProgram.victoryTurn},
+		}}
+	));
 	root->linkEndChild(NAS2D::dictionaryToAttributes("turns", NAS2D::Dictionary{{{"count", mTurnCount}}}));
 
 	const auto& population = mPopulationModel.getPopulations();
@@ -296,6 +307,19 @@ void MapViewState::load(SavedGameFile& savedGameFile)
 	updateAllTubeConnectorDir();
 
 	mResearchTracker = readResearch(root->firstChildElement("research"), mTechnologyReader);
+
+	mSpaceProgram = SpaceProgram{};
+	if (auto* spaceProgramElement = root->firstChildElement("space_program"))
+	{
+		const auto spDict = NAS2D::attributesToDictionary(*spaceProgramElement);
+		mSpaceProgram.commSats = spDict.get<int>("comm_sats", 0);
+		mSpaceProgram.solarPowerSats = spDict.get<int>("solar_sats", 0);
+		mSpaceProgram.surveySats = spDict.get<int>("survey_sats", 0);
+		mSpaceProgram.totalLaunches = spDict.get<int>("launches", 0);
+		mSpaceProgram.victoryAchieved = spDict.get<int>("victory_achieved", 0) != 0;
+		mSpaceProgram.victoryTurn = spDict.get<int>("victory_turn", 0);
+	}
+	mStructureManager.spaceProgram(mSpaceProgram);
 
 	mResourceBreakdownPanel.previousResources() = readResources(*root, "prev_resources");
 	readPopulation(root->firstChildElement("population"));

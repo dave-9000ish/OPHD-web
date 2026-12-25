@@ -42,6 +42,8 @@ namespace
 			return "sfx/invalid_action.ogg";
 		case SoundEffect::DepthChange:
 			return "sfx/depth_change.ogg";
+		case SoundEffect::MassDriverLaunch:
+			return "sfx/mass_driver_launch.ogg";
 		}
 
 		return {};

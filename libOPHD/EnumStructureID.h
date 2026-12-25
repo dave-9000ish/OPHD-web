@@ -50,6 +50,7 @@ enum class StructureID
 	Warehouse,
 	Recycling,
 	MaintenanceFacility,
+	MassDriver,
 
 	Count
 };

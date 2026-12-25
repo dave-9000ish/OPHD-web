@@ -350,6 +350,58 @@ def gen_bulldoze(out_path: Path) -> None:
     )
 
 
+def gen_mass_driver_launch(out_path: Path) -> None:
+    """Clean rising electromagnetic charge culminating in a deep sub discharge."""
+    dur = 1.8
+    left, right = make_buffers(dur)
+    phase_charge = 0.0
+    phase_sub = 0.0
+    for i in range(len(left)):
+        t = i / SAMPLE_RATE
+        # Rising harmonic coil charge from 0.0s to 0.92s
+        if t < 0.95:
+            u = t / 0.95
+            charge_hz = 110.0 + 490.0 * (u ** 1.9)
+            phase_charge += TWO_PI * charge_hz / SAMPLE_RATE
+            charge_env = smoothstep(0.0, 0.08, t) * (1.0 - smoothstep(0.88, 0.95, t))
+            charge = (
+                math.sin(phase_charge) * 0.52
+                + math.sin(phase_charge * 1.5) * 0.24
+                + math.sin(phase_charge * 2.0) * 0.14
+            ) * charge_env
+        else:
+            charge = 0.0
+
+        # Electromagnetic launch impulse + deep resonant tail from 0.90s to 1.80s
+        if t >= 0.90:
+            lt = t - 0.90
+            sub_hz = 96.0 * math.exp(-lt * 3.8) + 34.0
+            phase_sub += TWO_PI * sub_hz / SAMPLE_RATE
+            sub_env = smoothstep(0.0, 0.008, lt) * math.exp(-lt * 2.9)
+            punch = (
+                math.sin(phase_sub) * 0.85
+                + math.sin(phase_sub * 2.0) * 0.22 * math.exp(-lt * 6.5)
+            ) * sub_env
+            # Clean ascending orbital shimmer chord
+            shimmer_env = smoothstep(0.02, 0.14, lt) * math.exp(-lt * 3.1)
+            shimmer = (
+                math.sin(TWO_PI * 261.63 * lt) * 0.18
+                + math.sin(TWO_PI * 392.00 * lt) * 0.15
+                + math.sin(TWO_PI * 523.25 * lt) * 0.12
+            ) * shimmer_env
+        else:
+            punch = 0.0
+            shimmer = 0.0
+
+        v = charge * 0.68 + punch * 0.92 + shimmer * 0.65
+        left[i] = v
+        right[i] = v * 0.98 + shimmer * 0.08
+    write_wav_and_encode(
+        left, right, out_path,
+        "lowpass=f=1800:poles=2,highpass=f=28,aecho=0.8:0.5:70:0.20,volume=-1dB",
+    )
+
+
 def gen_turn_advance(out_path: Path) -> None:
     dur = 0.28
     left, right = make_buffers(dur)
@@ -572,6 +624,7 @@ def main() -> None:
     gen_lander_deploy(sfx_dir / "lander_deploy.ogg")
     gen_invalid_action(sfx_dir / "invalid_action.ogg")
     gen_depth_change(sfx_dir / "depth_change.ogg")
+    gen_mass_driver_launch(sfx_dir / "mass_driver_launch.ogg")
 
     print("Done. Generated files:")
     total = 0

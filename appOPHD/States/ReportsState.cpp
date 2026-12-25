@@ -41,6 +41,8 @@ namespace
 
 	constexpr auto ResearchPanelIndex = static_cast<size_t>(NavigationPanel::Research);
 	constexpr auto MinePanelIndex = static_cast<size_t>(NavigationPanel::Mines);
+	constexpr auto SatellitesPanelIndex = static_cast<size_t>(NavigationPanel::Satellites);
+	constexpr auto SpaceportsPanelIndex = static_cast<size_t>(NavigationPanel::Spaceports);
 	constexpr auto ExitPanelIndex = static_cast<size_t>(NavigationPanel::Exit);
 
 
@@ -407,6 +409,29 @@ void ReportsState::injectTechnology(TechnologyCatalog& catalog, ResearchTracker&
 {
 	auto* researchPanel = panels[ResearchPanelIndex].report;
 	dynamic_cast<ResearchReport&>(*researchPanel).injectTechReferences(catalog, tracker);
+}
+
+
+void ReportsState::injectSpaceProgram(
+	const SpaceProgram& spaceProgram,
+	const StorableResources& resources,
+	const ResearchTracker& researchTracker,
+	LaunchSatelliteDelegate launchSatelliteHandler,
+	LaunchPayloadDelegate launchPayloadHandler
+)
+{
+	auto* satellitesPanel = panels[SatellitesPanelIndex].report;
+	dynamic_cast<SatellitesReport&>(*satellitesPanel).injectSpaceProgram(spaceProgram, researchTracker);
+
+	auto* spaceportsPanel = panels[SpaceportsPanelIndex].report;
+	dynamic_cast<SpaceportsReport&>(*spaceportsPanel).injectSpaceProgram(
+		spaceProgram,
+		resources,
+		researchTracker,
+		launchSatelliteHandler,
+		launchPayloadHandler,
+		{this, &ReportsState::onExit}
+	);
 }
 
 

@@ -261,6 +261,11 @@ void MapViewState::updateMorale()
 	{
 		mMorale.journalMoraleChange({"Research & Welfare", mResearchEffects.moraleBonusPoints()});
 	}
+
+	if (mSpaceProgram.surveyMoraleBonus() > 0)
+	{
+		mMorale.journalMoraleChange({"Orbital Survey Satellites", mSpaceProgram.surveyMoraleBonus()});
+	}
 }
 
 
@@ -648,6 +653,12 @@ void MapViewState::updateResearch()
 			{
 				unlockStructure(technology, unlock.value);
 			}
+		}
+
+		if (techId == 6120)
+		{
+			mStructureTracker.addUnlockedSurfaceStructure(StructureID::MassDriver);
+			mStructureTracker.addUnlockedSurfaceStructure(StructureID::SolarPlant);
 		}
 	}
 

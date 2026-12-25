@@ -79,6 +79,7 @@ void MapViewState::initUi()
 
 	mGameOptionsDialog.hide();
 	mHelpDialog.hide();
+	mVictoryDialog.hide();
 
 	mAnnouncement.hide();
 	mMineOperationsWindow.hide();
@@ -197,6 +198,7 @@ void MapViewState::setupUiPositions(NAS2D::Vector<int> size)
 	mAnnouncement.position(centerPosition(mAnnouncement) - NAS2D::Vector{0, 100});
 	mGameOptionsDialog.position(centerPosition(mGameOptionsDialog) - NAS2D::Vector{0, 100});
 	mHelpDialog.position(centerPosition(mHelpDialog));
+	mVictoryDialog.position(centerPosition(mVictoryDialog) - NAS2D::Vector{0, 40});
 
 	mDiggerDirection.position(NAS2D::Point{centerPosition(mDiggerDirection).x, size.y / 2 - 125});
 
@@ -248,6 +250,7 @@ void MapViewState::unhideUi()
 
 	mGameOverDialog.enabled(true);
 	mGameOptionsDialog.enabled(true);
+	mVictoryDialog.enabled(true);
 }
 
 
@@ -329,7 +332,8 @@ bool MapViewState::modalUiElementDisplayed() const
 	return mGameOptionsDialog.visible() ||
 		mFileIoDialog.visible() ||
 		mGameOverDialog.visible() ||
-		mHelpDialog.visible();
+		mHelpDialog.visible() ||
+		mVictoryDialog.visible();
 }
 
 
@@ -409,6 +413,7 @@ void MapViewState::drawUI()
 	mFileIoDialog.update();
 	mGameOptionsDialog.update();
 	mHelpDialog.update();
+	mVictoryDialog.update();
 	mWindowStack.update();
 
 	if (!modalUiElementDisplayed()) { mToolTip.update(); }
@@ -604,6 +609,117 @@ void MapViewState::onGameOver()
 {
 	mFade.fadeOut(constants::FadeSpeed);
 	if (mQuitHandler) { mQuitHandler(); }
+}
+
+
+void MapViewState::onVictoryContinue()
+{
+	mVictoryDialog.hide();
+	updateModalActionButtons();
+}
+
+
+void MapViewState::onLaunchSatellite(SatelliteType type)
+{
+	if (mStructureManager.operationalCount(StructureID::MassDriver) <= 0)
+	{
+		playSoundEffect(SoundEffect::InvalidAction);
+		mNotificationArea.push({
+			"Launch Failed",
+			"An operational Mass Driver is required to launch satellites.",
+			{{-1, -1}, 0},
+			NotificationArea::NotificationType::Warning
+		});
+		return;
+	}
+
+	auto cost = SpaceProgram::satelliteCost(type);
+	if (!(cost <= mResourcesCount))
+	{
+		playSoundEffect(SoundEffect::InvalidAction);
+		mNotificationArea.push({
+			"Insufficient Resources",
+			"Not enough refined resources to launch " + std::string{SpaceProgram::satelliteName(type)} + ".",
+			{{-1, -1}, 0},
+			NotificationArea::NotificationType::Warning
+		});
+		return;
+	}
+
+	removeRefinedResources(cost);
+	mSpaceProgram.recordSatelliteLaunch(type);
+	mStructureManager.spaceProgram(mSpaceProgram);
+	mStructureManager.updateEnergy();
+	updatePlayerResources();
+	updateStructuresAvailability();
+	updateCommRangeOverlay();
+
+	playSoundEffect(SoundEffect::MassDriverLaunch);
+	mNotificationArea.push({
+		"Satellite Launched",
+		std::string{SpaceProgram::satelliteName(type)} + " successfully inserted into orbit! (" + std::to_string(mSpaceProgram.totalSatellites()) + " total in orbit)",
+		{{-1, -1}, 0},
+		NotificationArea::NotificationType::Success
+	});
+}
+
+
+void MapViewState::onLaunchOrbitalColonyPayload()
+{
+	const bool hasOperationalMassDriver = mStructureManager.operationalCount(StructureID::MassDriver) > 0;
+	if (!mSpaceProgram.canLaunchOrbitalPayload(hasOperationalMassDriver))
+	{
+		playSoundEffect(SoundEffect::InvalidAction);
+		mNotificationArea.push({
+			"Launch Blocked",
+			hasOperationalMassDriver ? "Launch at least one orbital satellite before firing the Colony Payload." : "An operational Mass Driver is required to fire the Orbital Colony Payload.",
+			{{-1, -1}, 0},
+			NotificationArea::NotificationType::Warning
+		});
+		return;
+	}
+
+	auto cost = SpaceProgram::orbitalColonyPayloadCost();
+	if (!(cost <= mResourcesCount))
+	{
+		playSoundEffect(SoundEffect::InvalidAction);
+		mNotificationArea.push({
+			"Insufficient Resources",
+			"Not enough refined resources to launch the Orbital Colony Payload.",
+			{{-1, -1}, 0},
+			NotificationArea::NotificationType::Warning
+		});
+		return;
+	}
+
+	removeRefinedResources(cost);
+	mSpaceProgram.recordOrbitalPayloadLaunch(mTurnCount);
+	mStructureManager.spaceProgram(mSpaceProgram);
+	updatePlayerResources();
+	updateStructuresAvailability();
+
+	playSoundEffect(SoundEffect::MassDriverLaunch);
+	mNotificationArea.push({
+		"Orbital Colony Victory!",
+		"The Mass Driver fired the Orbital Colony Payload on Turn " + std::to_string(mTurnCount) + "!",
+		{{-1, -1}, 0},
+		NotificationArea::NotificationType::Success
+	});
+
+	const std::string summary =
+		"Your colony has fired the electromagnetic Mass Driver and delivered\n"
+		"the Orbital Colony Payload into orbit on Turn " + std::to_string(mTurnCount) + "!\n\n"
+		"Population: " + std::to_string(mPopulationModel.getPopulations().size()) +
+		"   |   Morale: " + std::to_string(mMorale.currentMorale()) +
+		"   |   Total Launches: " + std::to_string(mSpaceProgram.totalLaunches) + "\n"
+		"Satellites in Orbit: " + std::to_string(mSpaceProgram.totalSatellites()) +
+		"  (Comm: " + std::to_string(mSpaceProgram.commSats) +
+		", Solar: " + std::to_string(mSpaceProgram.solarPowerSats) +
+		", Survey: " + std::to_string(mSpaceProgram.surveySats) + ")";
+
+	mVictoryDialog.setSummary(summary);
+	mVictoryDialog.show();
+	updateModalActionButtons();
 }
 
 

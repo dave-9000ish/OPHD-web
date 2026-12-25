@@ -14,6 +14,7 @@
 #include "../UI/GameOverDialog.h"
 #include "../UI/GameOptionsDialog.h"
 #include "../UI/HelpDialog.h"
+#include "../UI/VictoryDialog.h"
 #include "../UI/IconGrid.h"
 #include "../UI/MajorEventAnnouncement.h"
 #include "../UI/MapObjectPicker.h"
@@ -29,6 +30,7 @@
 #include "../UI/CheatMenu.h"
 
 #include <libOPHD/PlanetAttributes.h>
+#include <libOPHD/SpaceProgram.h>
 #include <libOPHD/StorableResources.h>
 
 #include <libOPHD/Map/MapCoordinate.h>
@@ -256,6 +258,9 @@ private:
 	void onOpenHelpDialog();
 	void onReturnToGame();
 	void onGameOver();
+	void onVictoryContinue();
+	void onLaunchSatellite(SatelliteType type);
+	void onLaunchOrbitalColonyPayload();
 
 	void onMapObjectSelectionChanged();
 	void onDiggerSelectionDialog(Direction direction, Tile& tile);
@@ -274,6 +279,7 @@ private:
 
 	ResearchTracker mResearchTracker;
 	ResearchEffects mResearchEffects{};
+	SpaceProgram mSpaceProgram{};
 	TechnologyCatalog mTechnologyReader;
 	bool mResearchLabsIdleNotified = false;
 
@@ -339,6 +345,7 @@ private:
 	GameOverDialog mGameOverDialog;
 	GameOptionsDialog mGameOptionsDialog;
 	HelpDialog mHelpDialog;
+	VictoryDialog mVictoryDialog;
 	MajorEventAnnouncement mAnnouncement;
 	MineOperationsWindow mMineOperationsWindow;
 	NotificationArea mNotificationArea;

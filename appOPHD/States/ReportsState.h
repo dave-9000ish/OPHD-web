@@ -12,6 +12,9 @@ class Structure;
 class OreHaulRoutes;
 class TechnologyCatalog;
 class ResearchTracker;
+enum class SatelliteType;
+struct SpaceProgram;
+struct StorableResources;
 
 namespace NAS2D
 {
@@ -32,6 +35,8 @@ public:
 	using TakeMeThereDelegate = NAS2D::Delegate<void(const Structure*)>;
 	using ShowReportsDelegate = NAS2D::Delegate<void()>;
 	using HideReportsDelegate = NAS2D::Delegate<void()>;
+	using LaunchSatelliteDelegate = NAS2D::Delegate<void(SatelliteType)>;
+	using LaunchPayloadDelegate = NAS2D::Delegate<void()>;
 
 public:
 	ReportsState(const StructureManager& structureManager, TakeMeThereDelegate takeMeThereHandler, ShowReportsDelegate showReportsHandler, HideReportsDelegate hideReportsHandler);
@@ -44,6 +49,13 @@ public:
 
 	void injectOreHaulRoutes(const OreHaulRoutes& oreHaulRoutes);
 	void injectTechnology(TechnologyCatalog&, ResearchTracker&);
+	void injectSpaceProgram(
+		const SpaceProgram& spaceProgram,
+		const StorableResources& resources,
+		const ResearchTracker& researchTracker,
+		LaunchSatelliteDelegate launchSatelliteHandler,
+		LaunchPayloadDelegate launchPayloadHandler
+	);
 
 	void clearLists();
 

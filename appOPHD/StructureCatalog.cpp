@@ -61,6 +61,7 @@ namespace
 		std::string{"Warehouse"},
 		std::string{"Recycling Facility"},
 		std::string{"Maintenance Facility"},
+		std::string{"Mass Driver"},
 	};
 
 	constexpr auto structureIdCount = static_cast<std::size_t>(StructureID::Count);
@@ -183,6 +184,36 @@ namespace
 void StructureCatalog::init(const std::string& filename)
 {
 	structureTypes = loadStructureTypes(filename);
+	structureTypes.push_back({
+		"Mass Driver",
+		"Spaceport",
+		"structures/mass_driver.sprite",
+		std::string{},
+		{120, 100, 80, 60}, // BuildCost
+		{2, 2, 1, 1}, // OperationalCost
+		{2, 2}, // Workers, Scientists
+		9, // TurnsToBuild
+		1500, // MaxAge
+		1900, // Priority
+		40, // EnergyRequired
+		0, // EnergyProduced
+		0, // SolarEnergyProduced
+		0, // RawOreStorageCapacity
+		0, // OreStorageCapacity
+		0, // FoodProduced
+		0, // FoodStorageCapacity
+		0, // ResidentialCapacity
+		0, // BioWasteStorageCapacity
+		0, // BioWasteProcessingCapacity
+		0, // RobotCommandCapacity
+		0, // CommRange
+		0, // PoliceRange
+		1, // IntegrityDecayRate
+		false, // IsSelfSustained
+		true, // IsRepairable
+		true, // IsChapRequired
+		true, // IsCrimeTarget
+	});
 	verifyStructureTypeOrder();
 	recycleValueTable = buildRecycleValueTable(defaultRecyclePercent);
 }
@@ -319,6 +350,7 @@ Structure* StructureCatalog::create(StructureID structureId, Tile& tile)
 		case StructureID::Chap:
 		case StructureID::Commercial:
 		case StructureID::FusionReactor:
+		case StructureID::MassDriver:
 		case StructureID::MedicalCenter:
 		case StructureID::Nursery:
 		case StructureID::Park:

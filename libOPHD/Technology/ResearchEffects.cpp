@@ -11,6 +11,7 @@
 namespace
 {
 	constexpr int AdministrationFacilityTechId = 5005;
+	constexpr int OrbitalMechanicsTechId = 6120;
 
 	int toPercent(float value)
 	{
@@ -272,6 +273,11 @@ std::string ResearchEffects::describeTechnologyEffects(const Technology& technol
 	{
 		lines.emplace_back("Upgrade: Lab Research Speed +10%");
 		lines.emplace_back("Upgrade: Factory Production Speed +10%");
+	}
+	if (technology.id == OrbitalMechanicsTechId)
+	{
+		lines.emplace_back("Unlocks Mass Driver (Surface Spaceport)");
+		lines.emplace_back("Unlocks Solar Powersat Receiver Array");
 	}
 
 	if (lines.empty())

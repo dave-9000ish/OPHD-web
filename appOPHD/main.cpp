@@ -71,6 +71,14 @@ int main(int argc, char *argv[])
 	{
 		auto& filesystem = NAS2D::Utility<NAS2D::Filesystem>::init<NAS2D::Filesystem>("OutpostHD", "LairWorks");
 		filesystem.mountReadWrite(filesystem.prefPath());
+		filesystem.mountSoftFail(NAS2D::RealPath{"assets"});
+		try
+		{
+			filesystem.mountSoftFail(filesystem.findInParents(NAS2D::RealPath{"assets"}, filesystem.basePath()));
+		}
+		catch (...)
+		{
+		}
 		filesystem.mountSoftFail(NAS2D::RealPath{"audio"});
 		try
 		{
