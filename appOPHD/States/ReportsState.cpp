@@ -6,6 +6,7 @@
 #include "../StructureManager.h"
 
 #include "../UI/Reports/Report.h"
+#include "../UI/Reports/ReportTheme.h"
 
 #include "../UI/Reports/FactoryReport.h"
 #include "../UI/Reports/MineReport.h"
@@ -151,23 +152,38 @@ namespace
 	}
 
 
-	void drawPanel(NAS2D::Renderer& renderer, Panel& panel, const NAS2D::Font& font)
+	void drawPanel(NAS2D::Renderer& renderer, Panel& panel, const NAS2D::Font& font, bool isExitPanel)
 	{
-		if (panel.highlighted())
+		if (isExitPanel)
 		{
-			renderer.drawBoxFilled(panel.tabArea, constants::HighlightColor);
+			if (panel.highlighted())
+			{
+				renderer.drawBoxFilled(panel.tabArea, NAS2D::Color{80, 28, 34});
+			}
+			const auto exitColor = panel.highlighted() ? NAS2D::Color{255, 145, 145} : reportTheme::TextSecondary;
+			renderer.drawImage(*panel.icon, panel.iconPosition, 1.0f, exitColor);
+			return;
 		}
 
-		auto drawColor = panel.selected() ? constants::PrimaryColor : constants::SecondaryColor;
-
+		auto drawColor = reportTheme::TextSecondary;
 		if (panel.selected())
 		{
-			renderer.drawBoxFilled(panel.tabArea, constants::PrimaryColorVariant);
+			renderer.drawBoxFilled(panel.tabArea, reportTheme::TabActiveBg);
+			renderer.drawBoxFilled(
+				NAS2D::Rectangle<int>{{panel.tabArea.position.x, panel.tabArea.endPoint().y - 3}, {panel.tabArea.size.x, 3}},
+				reportTheme::AccentCyan
+			);
+			drawColor = reportTheme::TextPrimary;
 
 			if (panel.report)
 			{
 				panel.report->update();
 			}
+		}
+		else if (panel.highlighted())
+		{
+			renderer.drawBoxFilled(panel.tabArea, reportTheme::TabHoverBg);
+			drawColor = NAS2D::Color{210, 224, 240};
 		}
 
 		renderer.drawText(font, panel.name, panel.textPosition, drawColor);
@@ -451,12 +467,13 @@ NAS2D::State* ReportsState::update()
 {
 	auto& renderer = NAS2D::Utility<NAS2D::Renderer>::get();
 
-	renderer.clearScreen(NAS2D::Color{35, 35, 35});
-	renderer.drawBoxFilled(NAS2D::Rectangle<int>{{0, 0}, {renderer.size().x, 48}}, NAS2D::Color::Black);
+	renderer.clearScreen(reportTheme::CanvasBg);
+	renderer.drawBoxFilled(NAS2D::Rectangle<int>{{0, 0}, {renderer.size().x, 48}}, reportTheme::TopBarBg);
+	renderer.drawLine(NAS2D::Point<int>{0, 47}, NAS2D::Point<int>{renderer.size().x, 47}, reportTheme::DividerColor);
 
-	for (Panel& panel : panels)
+	for (std::size_t i = 0; i < panels.size(); ++i)
 	{
-		drawPanel(renderer, panel, fontMain);
+		drawPanel(renderer, panels[i], fontMain, i == ExitPanelIndex);
 	}
 
 	return this;

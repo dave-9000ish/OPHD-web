@@ -26,13 +26,13 @@ struct ListBoxItemText
 	{
 		const NAS2D::Font& font;
 
-		NAS2D::Color borderColorNormal = NAS2D::Color{75, 75, 75};
-		NAS2D::Color borderColorActive = NAS2D::Color{0, 185, 0};
+		NAS2D::Color borderColorNormal = NAS2D::Color{48, 60, 78};
+		NAS2D::Color borderColorActive = NAS2D::Color{64, 204, 236};
 
-		NAS2D::Color itemBorderColorMouseHover = NAS2D::Color::DarkGreen;
+		NAS2D::Color itemBorderColorMouseHover = NAS2D::Color{64, 160, 195};
 
-		NAS2D::Color backgroundColorNormal = NAS2D::Color{0, 85, 0, 220};
-		NAS2D::Color backgroundColorSelected = NAS2D::Color{0, 100, 0, 231};
+		NAS2D::Color backgroundColorNormal = NAS2D::Color{20, 26, 35, 245};
+		NAS2D::Color backgroundColorSelected = NAS2D::Color{30, 52, 74, 245};
 
 		NAS2D::Color textColorNormal = NAS2D::Color::White;
 		NAS2D::Color textColorMouseHover = NAS2D::Color::White;

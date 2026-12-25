@@ -86,12 +86,12 @@ void ProductListBox::drawItem(NAS2D::Renderer& renderer, NAS2D::Rectangle<int> d
 	renderer.drawBox(drawArea.inset(1), itemBorderColor(index));
 
 	// Draw column breaks
-	renderer.drawLine(drawArea.position + NAS2D::Vector{firstStop, 2}, drawArea.position + NAS2D::Vector{firstStop, drawArea.size.y - 2}, constants::PrimaryColor);
-	renderer.drawLine(drawArea.position + NAS2D::Vector{secondStop, 2}, drawArea.position + NAS2D::Vector{secondStop, drawArea.size.y - 2}, constants::PrimaryColor);
+	renderer.drawLine(drawArea.position + NAS2D::Vector{firstStop, 2}, drawArea.position + NAS2D::Vector{firstStop, drawArea.size.y - 2}, NAS2D::Color{46, 58, 76});
+	renderer.drawLine(drawArea.position + NAS2D::Vector{secondStop, 2}, drawArea.position + NAS2D::Vector{secondStop, drawArea.size.y - 2}, NAS2D::Color{46, 58, 76});
 
 	// Draw item column contents
-	renderer.drawText(mFontBold, item.text, drawArea.position + NAS2D::Vector{5, 15 - mFontBold.height() / 2}, constants::PrimaryColor);
-	renderer.drawText(mFont, "Quantity: " + std::to_string(item.productCount), drawArea.position + NAS2D::Vector{firstStop + 5, 15 - mFontBold.height() / 2}, constants::PrimaryColor);
+	renderer.drawText(mFontBold, item.text, drawArea.position + NAS2D::Vector{8, 15 - mFontBold.height() / 2}, NAS2D::Color{235, 242, 250});
+	renderer.drawText(mFont, "Quantity: " + std::to_string(item.productCount), drawArea.position + NAS2D::Vector{firstStop + 8, 15 - mFontBold.height() / 2}, NAS2D::Color{165, 180, 200});
 	drawProgressBar(
 		item.capacityUsed,
 		item.capacityTotal,

@@ -293,17 +293,291 @@ def generate_victory_banner(out_path: Path) -> None:
     img.save(out_path, "PNG")
 
 
+def _new_portrait(accent: tuple[int, int, int] = (64, 204, 236)) -> tuple[Image.Image, ImageDraw.ImageDraw]:
+    """Create a 128x128 RGBA dark-slate framed sci-fi portrait canvas."""
+    s = 128
+    img = Image.new("RGBA", (s, s), (18, 24, 34, 255))
+    draw = ImageDraw.Draw(img)
+    # Subtle vertical background gradient
+    for y in range(s):
+        t = y / (s - 1)
+        r = int(14 + 16 * t)
+        g = int(19 + 20 * t)
+        b = int(28 + 26 * t)
+        draw.line([(0, y), (s - 1, y)], fill=(r, g, b, 255))
+    # Subtle horizontal tech grid
+    for y in range(16, s, 16):
+        draw.line([(0, y), (s - 1, y)], fill=(30, 40, 56, 120), width=1)
+    for x in range(16, s, 16):
+        draw.line([(x, 0), (x, s - 1)], fill=(30, 40, 56, 90), width=1)
+    # Top accent bar + border frame
+    draw.rectangle([0, 0, s - 1, 2], fill=(*accent, 255))
+    return img, draw
+
+
+def _finish_portrait(img: Image.Image, out_path: Path, accent: tuple[int, int, int] = (64, 204, 236)) -> None:
+    draw = ImageDraw.Draw(img)
+    draw.rectangle([0, 0, 127, 127], outline=(52, 68, 88, 255), width=1)
+    draw.rectangle([0, 0, 127, 2], fill=(*accent, 255))
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    img.save(out_path, "PNG")
+
+
+def _add_glow(img: Image.Image, shapes: list[tuple[tuple[int, int, int, int], tuple[int, int, int, int]]], radius: float = 4.0) -> Image.Image:
+    glow = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    gd = ImageDraw.Draw(glow)
+    for box, color in shapes:
+        gd.ellipse(box, fill=color)
+    glow = glow.filter(ImageFilter.GaussianBlur(radius=radius))
+    return Image.alpha_composite(img, glow)
+
+
+def generate_factory_seed(out_path: Path) -> None:
+    accent = (242, 188, 78)
+    img, draw = _new_portrait(accent)
+    # Floor platform
+    draw.polygon([(8, 108), (120, 108), (127, 127), (0, 127)], fill=(40, 48, 60, 255))
+    draw.line([(8, 108), (120, 108)], fill=(86, 102, 122, 255), width=2)
+    # Compact automated fabricator bay arch
+    draw.rectangle([20, 34, 108, 108], fill=(44, 54, 68, 255), outline=(74, 90, 110, 255), width=2)
+    draw.rectangle([30, 44, 98, 98], fill=(22, 28, 38, 255), outline=(58, 72, 90, 255))
+    # Overhead gantry rail
+    draw.rectangle([28, 44, 100, 51], fill=(82, 96, 114, 255))
+    # Robotic arm
+    draw.line([(64, 51), (50, 70)], fill=(176, 192, 208, 255), width=5)
+    draw.line([(50, 70), (72, 82)], fill=(142, 158, 178, 255), width=4)
+    draw.ellipse([46, 66, 54, 74], fill=(242, 188, 78, 255))
+    # Fabricated chassis on pedestal
+    draw.rectangle([52, 86, 86, 98], fill=(70, 84, 102, 255), outline=(120, 138, 158, 255))
+    draw.rectangle([60, 80, 78, 86], fill=(96, 114, 134, 255))
+    # Amber status beacon & side vents
+    draw.rectangle([24, 38, 32, 42], fill=(242, 188, 78, 255))
+    draw.rectangle([96, 38, 104, 42], fill=(64, 204, 236, 255))
+    for vy in (58, 66, 74, 82):
+        draw.line([(100, vy), (105, vy)], fill=(86, 102, 122, 255), width=2)
+    img = _add_glow(img, [((66, 76, 82, 90), (242, 188, 78, 150)), ((20, 34, 36, 48), (242, 188, 78, 110))], 4.0)
+    _finish_portrait(img, out_path, accent)
+
+
+def generate_factory_ag(out_path: Path) -> None:
+    accent = (64, 204, 236)
+    img, draw = _new_portrait(accent)
+    # Surface horizon and ground
+    draw.rectangle([0, 92, 127, 127], fill=(42, 48, 58, 255))
+    draw.line([(0, 92), (127, 92)], fill=(70, 86, 108, 255), width=1)
+    # Main industrial dome hall
+    draw.pieslice([14, 34, 114, 128], start=180, end=360, fill=(56, 70, 88, 255), outline=(104, 126, 150, 255), width=2)
+    # Dome ribs
+    draw.arc([34, 36, 94, 128], start=180, end=360, fill=(84, 102, 126, 255), width=1)
+    # Glowing cyan plasma forge bay window
+    draw.rectangle([38, 66, 90, 96], fill=(18, 28, 40, 255), outline=(88, 114, 140, 255), width=2)
+    draw.rectangle([48, 74, 80, 90], fill=(38, 182, 224, 255))
+    # Conveyor rail & crates
+    draw.rectangle([10, 98, 118, 105], fill=(70, 84, 100, 255))
+    for cx in (18, 36, 86, 102):
+        draw.rectangle([cx, 88, cx + 10, 98], fill=(116, 134, 154, 255), outline=(44, 54, 66, 255))
+    # Twin exhaust stacks
+    draw.rectangle([22, 26, 30, 56], fill=(64, 78, 94, 255), outline=(100, 118, 138, 255))
+    draw.rectangle([98, 26, 106, 56], fill=(64, 78, 94, 255), outline=(100, 118, 138, 255))
+    img = _add_glow(img, [((42, 68, 86, 96), (64, 204, 236, 150))], 5.0)
+    _finish_portrait(img, out_path, accent)
+
+
+def generate_factory_ug(out_path: Path) -> None:
+    accent = (242, 168, 72)
+    img, draw = _new_portrait(accent)
+    # Rock cavern walls
+    draw.polygon([(0, 0), (127, 0), (127, 46), (96, 22), (64, 16), (32, 22), (0, 46)], fill=(48, 44, 42, 255))
+    draw.polygon([(0, 46), (22, 34), (18, 104), (0, 108)], fill=(42, 38, 36, 255))
+    draw.polygon([(127, 46), (106, 34), (110, 104), (127, 108)], fill=(38, 34, 32, 255))
+    # Reinforced floor
+    draw.rectangle([0, 102, 127, 127], fill=(38, 44, 54, 255))
+    draw.line([(0, 102), (127, 102)], fill=(82, 96, 114, 255), width=2)
+    # Steel arch ribs
+    draw.arc([16, 22, 112, 126], start=180, end=360, fill=(96, 112, 130, 255), width=4)
+    # Overhead crane beam
+    draw.rectangle([22, 52, 106, 59], fill=(184, 138, 52, 255), outline=(92, 70, 28, 255))
+    draw.line([(64, 59), (64, 78)], fill=(180, 194, 210, 255), width=2)
+    # Robotic assembly frame on floor
+    draw.rectangle([42, 78, 86, 102], fill=(64, 76, 92, 255), outline=(112, 130, 150, 255), width=2)
+    draw.rectangle([50, 84, 78, 94], fill=(24, 32, 42, 255))
+    draw.ellipse([58, 86, 70, 92], fill=(242, 188, 78, 255))
+    # Warm work lights
+    img = _add_glow(img, [((36, 36, 52, 52), (255, 204, 110, 140)), ((76, 36, 92, 52), (255, 204, 110, 140)), ((56, 80, 72, 96), (242, 168, 72, 110))], 4.5)
+    _finish_portrait(img, out_path, accent)
+
+
+def generate_warehouse(out_path: Path) -> None:
+    accent = (82, 224, 146)
+    img, draw = _new_portrait(accent)
+    # Floor
+    draw.rectangle([0, 106, 127, 127], fill=(32, 40, 50, 255))
+    draw.line([(0, 106), (127, 106)], fill=(68, 84, 104, 255), width=2)
+    # Twin high-bay shelving racks
+    for rx in (14, 72):
+        draw.rectangle([rx, 24, rx + 42, 106], fill=(34, 42, 54, 255), outline=(74, 92, 114, 255), width=2)
+        for sy in (44, 64, 84):
+            draw.line([(rx, sy), (rx + 42, sy)], fill=(86, 104, 126, 255), width=2)
+    # Stacked cargo crates with LED tags
+    crates = [
+        (18, 28, 34, 43, (64, 108, 138)), (37, 30, 52, 43, (78, 96, 116)),
+        (18, 48, 36, 63, (88, 112, 132)), (39, 50, 52, 63, (58, 126, 110)),
+        (18, 68, 51, 83, (72, 88, 108)), (18, 88, 33, 105, (64, 108, 138)),
+        (36, 88, 52, 105, (92, 110, 128)),
+        (76, 28, 92, 43, (78, 96, 116)), (95, 29, 110, 43, (58, 126, 110)),
+        (76, 48, 108, 63, (64, 108, 138)), (76, 68, 93, 83, (88, 112, 132)),
+        (96, 70, 110, 83, (72, 88, 108)), (76, 88, 109, 105, (58, 126, 110)),
+    ]
+    for x1, y1, x2, y2, col in crates:
+        draw.rectangle([x1, y1, x2, y2], fill=(*col, 255), outline=(30, 38, 48, 255))
+        draw.rectangle([x2 - 4, y1 + 3, x2 - 2, y1 + 5], fill=(82, 224, 146, 255))
+    # Central automated lift column
+    draw.rectangle([61, 22, 67, 106], fill=(96, 112, 130, 255))
+    draw.rectangle([57, 62, 71, 68], fill=(82, 224, 146, 255))
+    img = _add_glow(img, [((56, 56, 72, 74), (82, 224, 146, 135))], 4.0)
+    _finish_portrait(img, out_path, accent)
+
+
+def generate_mine(out_path: Path) -> None:
+    accent = (242, 188, 78)
+    img, draw = _new_portrait(accent)
+    # Rocky terrain & dark mine shaft mouth
+    draw.rectangle([0, 92, 127, 127], fill=(64, 52, 44, 255))
+    draw.polygon([(40, 92), (88, 92), (96, 127), (32, 127)], fill=(14, 16, 22, 255))
+    draw.line([(0, 92), (127, 92)], fill=(104, 86, 72, 255), width=2)
+    # Steel drill derrick tower
+    draw.polygon([(46, 92), (64, 18), (82, 92)], outline=(146, 162, 180, 255), width=3)
+    for y, hw in ((36, 6), (52, 10), (68, 14), (82, 16)):
+        draw.line([(64 - hw, y), (64 + hw, y)], fill=(116, 132, 152, 255), width=2)
+        draw.line([(64 - hw, y), (64 + hw - 2, y + 12)], fill=(86, 100, 118, 255), width=1)
+    # Central bore drill shaft
+    draw.rectangle([61, 28, 67, 118], fill=(190, 204, 220, 255))
+    for dy in range(96, 118, 6):
+        draw.line([(59, dy), (69, dy + 3)], fill=(110, 124, 140, 255), width=2)
+    # Ore hopper on left
+    draw.polygon([(14, 68), (38, 68), (32, 92), (20, 92)], fill=(76, 88, 104, 255), outline=(128, 144, 164, 255))
+    draw.polygon([(18, 68), (26, 60), (35, 68)], fill=(168, 118, 66, 255))
+    # Floodlights
+    img = _add_glow(img, [((42, 82, 54, 94), (255, 212, 110, 160)), ((74, 82, 86, 94), (255, 212, 110, 160))], 4.5)
+    _finish_portrait(img, out_path, accent)
+
+
+def generate_lab_ug(out_path: Path) -> None:
+    accent = (64, 204, 236)
+    img, draw = _new_portrait(accent)
+    # Cleanroom floor & rear bulkhead
+    draw.rectangle([0, 96, 127, 127], fill=(28, 36, 48, 255))
+    draw.rectangle([10, 20, 118, 96], fill=(32, 42, 56, 255), outline=(66, 86, 110, 255), width=2)
+    # Holographic planet display in center
+    draw.ellipse([42, 32, 86, 76], fill=(24, 92, 132, 255), outline=(92, 224, 255, 255), width=2)
+    draw.arc([34, 48, 94, 62], start=0, end=360, fill=(132, 240, 255, 220), width=1)
+    # Pedestal & curved lab console
+    draw.rectangle([52, 78, 76, 96], fill=(58, 72, 90, 255), outline=(104, 124, 148, 255))
+    draw.polygon([(22, 96), (106, 96), (114, 114), (14, 114)], fill=(48, 60, 76, 255), outline=(88, 110, 134, 255))
+    # Console screens
+    draw.rectangle([28, 100, 48, 108], fill=(64, 204, 236, 255))
+    draw.rectangle([54, 100, 74, 108], fill=(82, 224, 146, 255))
+    draw.rectangle([80, 100, 100, 108], fill=(64, 204, 236, 255))
+    img = _add_glow(img, [((36, 26, 92, 82), (64, 204, 236, 125))], 6.0)
+    _finish_portrait(img, out_path, accent)
+
+
+def generate_product_maintenance_parts(out_path: Path) -> None:
+    accent = (82, 224, 146)
+    img, draw = _new_portrait(accent)
+    # Alloy backing plate
+    draw.rectangle([18, 18, 110, 110], fill=(28, 36, 48, 255), outline=(66, 84, 104, 255), width=2)
+    # Circuit module on bottom-left
+    draw.rectangle([26, 68, 66, 102], fill=(24, 78, 66, 255), outline=(82, 224, 146, 255), width=1)
+    for px in range(32, 62, 8):
+        draw.line([(px, 74), (px, 96)], fill=(120, 238, 176, 220), width=1)
+    draw.rectangle([38, 78, 54, 90], fill=(38, 46, 58, 255), outline=(140, 158, 176, 255))
+    # Large precision gear on upper-right
+    gx, gy = 76, 52
+    for i in range(8):
+        ang = i * math.pi / 4.0
+        tx = gx + math.cos(ang) * 23
+        ty = gy + math.sin(ang) * 23
+        draw.ellipse([tx - 5, ty - 5, tx + 5, ty + 5], fill=(160, 176, 194, 255))
+    draw.ellipse([gx - 20, gy - 20, gx + 20, gy + 20], fill=(138, 154, 174, 255), outline=(202, 216, 232, 255), width=2)
+    draw.ellipse([gx - 8, gy - 8, gx + 8, gy + 8], fill=(24, 30, 40, 255), outline=(82, 224, 146, 255), width=2)
+    # Smaller gear on upper-left
+    gx2, gy2 = 42, 46
+    draw.ellipse([gx2 - 12, gy2 - 12, gx2 + 12, gy2 + 12], fill=(116, 134, 154, 255), outline=(182, 198, 214, 255), width=2)
+    draw.ellipse([gx2 - 5, gy2 - 5, gx2 + 5, gy2 + 5], fill=(24, 30, 40, 255))
+    # Hydraulic wrench diagonal across bottom-right
+    draw.line([(72, 98), (100, 74)], fill=(214, 226, 240, 255), width=6)
+    draw.ellipse([94, 68, 108, 82], fill=(182, 196, 212, 255))
+    draw.ellipse([99, 73, 106, 80], fill=(28, 36, 48, 255))
+    _finish_portrait(img, out_path, accent)
+
+
+def generate_product_roboexplorer(out_path: Path) -> None:
+    accent = (64, 204, 236)
+    img, draw = _new_portrait(accent)
+    # Ground plane
+    draw.rectangle([0, 96, 127, 127], fill=(42, 46, 56, 255))
+    draw.line([(0, 96), (127, 96)], fill=(78, 92, 110, 255), width=1)
+    # Solar wing panels
+    draw.polygon([(20, 62), (56, 54), (62, 68), (26, 76)], fill=(32, 74, 126, 255), outline=(96, 168, 228, 255))
+    # Rover chassis
+    draw.rectangle([38, 66, 94, 84], fill=(182, 194, 208, 255), outline=(72, 86, 104, 255), width=2)
+    draw.rectangle([48, 70, 82, 78], fill=(48, 60, 74, 255))
+    # Camera mast
+    draw.line([(84, 66), (88, 36)], fill=(154, 168, 184, 255), width=4)
+    draw.rectangle([78, 28, 100, 40], fill=(198, 210, 224, 255), outline=(72, 86, 104, 255))
+    draw.ellipse([91, 31, 97, 37], fill=(64, 204, 236, 255))
+    # Dish antenna
+    draw.arc([34, 42, 56, 62], start=180, end=330, fill=(210, 222, 236, 255), width=3)
+    # 6 wheels (3 visible side profile)
+    for wx in (40, 66, 92):
+        draw.ellipse([wx - 9, 80, wx + 9, 98], fill=(32, 36, 44, 255), outline=(120, 134, 152, 255), width=2)
+        draw.ellipse([wx - 4, 85, wx + 4, 93], fill=(94, 110, 128, 255))
+    img = _add_glow(img, [((86, 26, 102, 42), (64, 204, 236, 150))], 4.0)
+    _finish_portrait(img, out_path, accent)
+
+
+def generate_ni_fallback(out_path: Path) -> None:
+    accent = (64, 204, 236)
+    img, draw = _new_portrait(accent)
+    # Clean Outpost colony hexagonal emblem
+    cx, cy, r = 64, 64, 34
+    pts = [(cx + math.cos(i * math.pi / 3 - math.pi / 6) * r, cy + math.sin(i * math.pi / 3 - math.pi / 6) * r) for i in range(6)]
+    draw.polygon(pts, fill=(28, 38, 52, 255), outline=(64, 204, 236, 255), width=2)
+    r2 = 22
+    pts2 = [(cx + math.cos(i * math.pi / 3 - math.pi / 6) * r2, cy + math.sin(i * math.pi / 3 - math.pi / 6) * r2) for i in range(6)]
+    draw.polygon(pts2, outline=(82, 128, 162, 255), width=1)
+    draw.ellipse([cx - 8, cy - 8, cx + 8, cy + 8], fill=(64, 204, 236, 255))
+    img = _add_glow(img, [((cx - 14, cy - 14, cx + 14, cy + 14), (64, 204, 236, 110))], 4.0)
+    _finish_portrait(img, out_path, accent)
+
+
 def main() -> None:
     repo_root = Path(__file__).resolve().parent.parent
     md_png = repo_root / "assets" / "structures" / "mass_driver.png"
     md_sprite = repo_root / "assets" / "structures" / "mass_driver.sprite"
     banner_png = repo_root / "assets" / "ui" / "interface" / "victory_banner.png"
+    ui_dir = repo_root / "assets" / "ui" / "interface"
 
     generate_mass_driver_png(md_png)
     generate_mass_driver_sprite(md_sprite)
     generate_victory_banner(banner_png)
 
-    for p in (md_png, md_sprite, banner_png):
+    portraits = [
+        (generate_factory_seed, ui_dir / "factory_seed.png"),
+        (generate_factory_ag, ui_dir / "factory_ag.png"),
+        (generate_factory_ug, ui_dir / "factory_ug.png"),
+        (generate_warehouse, ui_dir / "warehouse.png"),
+        (generate_mine, ui_dir / "mine.png"),
+        (generate_lab_ug, ui_dir / "lab_ug.png"),
+        (generate_product_maintenance_parts, ui_dir / "product_maintenance_parts.png"),
+        (generate_product_roboexplorer, ui_dir / "product_roboexplorer.png"),
+        (generate_ni_fallback, ui_dir / "ni.png"),
+    ]
+    for fn, path in portraits:
+        fn(path)
+
+    for p in (md_png, md_sprite, banner_png, *(path for _, path in portraits)):
         print(f"Generated {p.relative_to(repo_root)} ({p.stat().st_size} bytes)")
 
 

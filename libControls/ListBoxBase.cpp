@@ -210,19 +210,19 @@ void ListBoxBase::onMouseWheel(NAS2D::Vector<int> scrollAmount)
 
 NAS2D::Color ListBoxBase::borderColor() const
 {
-	return hasFocus() ? NAS2D::Color{0, 185, 0} : NAS2D::Color{75, 75, 75};
+	return hasFocus() ? NAS2D::Color{64, 204, 236} : NAS2D::Color{48, 60, 78};
 }
 
 
 NAS2D::Color ListBoxBase::itemBorderColor(std::size_t /*index*/) const
 {
-	return {0, 185, 0};
+	return {52, 66, 86};
 }
 
 
 NAS2D::Color ListBoxBase::emptyAreaColor() const
 {
-	return NAS2D::Color::Black;
+	return NAS2D::Color{18, 23, 31};
 }
 
 
@@ -272,10 +272,14 @@ void ListBoxBase::drawItemCell(NAS2D::Renderer& renderer, NAS2D::Rectangle<int> 
 	const auto borderColor = itemBorderColor(index);
 
 	// Draw background color
-	const auto backgroundColor = (index == mHighlightIndex) ? NAS2D::Color{0, 36, 0} : NAS2D::Color::Black;
+	const auto backgroundColor = (index == mHighlightIndex) ? NAS2D::Color{28, 39, 54} : NAS2D::Color{20, 26, 35};
 	renderer.drawBoxFilled(drawArea, backgroundColor);
 	// Selected highlight
-	if (index == mSelectedIndex) { renderer.drawBoxFilled(drawArea, borderColor.alphaFade(75)); }
+	if (index == mSelectedIndex)
+	{
+		renderer.drawBoxFilled(drawArea, borderColor.alphaFade(65));
+		renderer.drawBoxFilled(NAS2D::Rectangle<int>{drawArea.position, {3, drawArea.size.y}}, borderColor);
+	}
 
 	drawItem(renderer, drawArea, index);
 }

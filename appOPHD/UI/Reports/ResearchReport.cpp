@@ -1,5 +1,6 @@
 #include "ResearchReport.h"
 
+#include "ReportTheme.h"
 #include "../ProgressBar.h"
 
 #include "../../CacheImage.h"
@@ -57,10 +58,10 @@ namespace
 	constexpr NAS2D::Vector<int> CategorySelectorPadding{2, 2};
 	constexpr NAS2D::Vector<int> SectionPadding{10, 10};
 
-	const NAS2D::Color StatusActiveColor{110, 255, 165};
-	const NAS2D::Color StatusAvailableColor{255, 255, 255};
-	const NAS2D::Color StatusLockedColor{140, 145, 150};
-	const NAS2D::Color StatusCompletedColor{110, 215, 125};
+	const NAS2D::Color StatusActiveColor{64, 204, 236};
+	const NAS2D::Color StatusAvailableColor{235, 242, 250};
+	const NAS2D::Color StatusLockedColor{115, 130, 150};
+	const NAS2D::Color StatusCompletedColor{82, 224, 146};
 
 
 	int statusSortRank(ResearchTopicListItem::Status status)
@@ -150,7 +151,7 @@ namespace
 	{
 		const NAS2D::Point<int> lineStartPoint{area.crossYPoint() + NAS2D::Vector<int>{0, SectionPadding.y}};
 		const NAS2D::Point<int> lineEndPoint{area.endPoint() + NAS2D::Vector<int>{0, SectionPadding.y}};
-		renderer.drawLine(lineStartPoint, lineEndPoint, constants::PrimaryTextColor);
+		renderer.drawLine(lineStartPoint, lineEndPoint, reportTheme::DividerColor);
 	}
 
 
@@ -188,7 +189,7 @@ namespace
 
 		const auto& tech = catalog.technologyFromId(*activeId);
 		const int progress = topicProgress(tracker, tech.id);
-		return line + tech.name + " (" + std::to_string(progress) + "/" + std::to_string(tech.cost) + ")";
+		return line + reportTheme::cleanTechDisplayName(tech.name) + " (" + std::to_string(progress) + "/" + std::to_string(tech.cost) + ")";
 	}
 }
 
@@ -210,12 +211,12 @@ void ResearchTopicListItem::draw(NAS2D::Renderer& renderer, NAS2D::Rectangle<int
 	const int textY = drawRect.position.y + (drawRect.size.y - theme.font.height()) / 2;
 
 	// Left status dot
-	const NAS2D::Rectangle<int> dotRect{{drawRect.position.x + 6, drawRect.position.y + (drawRect.size.y - 6) / 2}, {6, 6}};
+	const NAS2D::Rectangle<int> dotRect{{drawRect.position.x + 8, drawRect.position.y + (drawRect.size.y - 6) / 2}, {6, 6}};
 	renderer.drawBoxFilled(dotRect, color);
 
 	// Left topic title
-	const NAS2D::Point<int> textPos{dotRect.endPoint().x + 6, textY};
-	renderer.drawTextShadow(theme.font, text, textPos, {1, 1}, color, NAS2D::Color::Black);
+	const NAS2D::Point<int> textPos{dotRect.endPoint().x + 8, textY};
+	renderer.drawText(theme.font, text, textPos, color);
 
 	// Right-aligned badge: lab tag + progress/status
 	const std::string labTag = (labType == LabType::Hot) ? "[Hot] " : "[Std] ";
@@ -240,14 +241,14 @@ void ResearchTopicListItem::draw(NAS2D::Renderer& renderer, NAS2D::Rectangle<int
 
 	const std::string badge = labTag + statusTag;
 	const int badgeWidth = theme.font.width(badge);
-	const NAS2D::Point<int> badgePos{drawRect.endPoint().x - badgeWidth - 6, textY};
+	const NAS2D::Point<int> badgePos{drawRect.endPoint().x - badgeWidth - 8, textY};
 	const auto badgeColor = (status == Status::Active)
 		? StatusActiveColor
 		: (status == Status::Completed)
 			? StatusCompletedColor
 			: (status == Status::Locked)
 				? StatusLockedColor
-				: NAS2D::Color{185, 225, 195};
+				: reportTheme::TextSecondary;
 	renderer.drawText(theme.font, badge, badgePos, badgeColor);
 }
 
@@ -275,7 +276,7 @@ ResearchReport::ResearchReport(const StructureManager& structureManager, TakeMeT
 	imageCategoryIcons{getImage("categoryicons.png")},
 	imageTopicIcons{getImage("topicicons.png")},
 	lstResearchTopics{{getFontMedium()}, {this, &ResearchReport::handleTopicChanged}},
-	txtTopicDescription{getFontMedium(), constants::PrimaryTextColor},
+	txtTopicDescription{getFontMedium(), reportTheme::TextPrimary},
 	btnStartResearch{constants::ResearchReportStartResearch, StartResearchButtonSize, {this, &ResearchReport::onStartResearch}},
 	btnFilterAll{"All", FilterButtonSize, {this, &ResearchReport::onFilterAll}},
 	btnFilterAvailable{"Available", FilterButtonSize, {this, &ResearchReport::onFilterAvailable}},
@@ -680,7 +681,7 @@ void ResearchReport::fillResearchTopicsList()
 		}
 
 		itemsToAdd.push_back(ResearchTopicListItem{
-			topic.name,
+			reportTheme::cleanTechDisplayName(topic.name),
 			topic.id,
 			status,
 			topic.labType,
@@ -703,20 +704,6 @@ void ResearchReport::resetResearchDetails()
 	lstResearchTopics.clear();
 	txtTopicDescription.text("");
 	btnStartResearch.visible(false);
-
-	if (mResearchTracker && mTechCatalog)
-	{
-		const auto bonuses = computeResearchEffects(*mTechCatalog, *mResearchTracker).activeBonusSummaries();
-		if (!bonuses.empty())
-		{
-			std::string summary = "Active Colony Research Bonuses:";
-			for (const auto& line : bonuses)
-			{
-				summary += "\n- " + line;
-			}
-			txtTopicDescription.text(summary);
-		}
-	}
 }
 
 
@@ -746,7 +733,7 @@ void ResearchReport::handleTopicChanged()
 		for (const int reqId : technology.requiredTechnologies)
 		{
 			const bool done = mResearchTracker->isCompleted(reqId);
-			description += "\n- " + mTechCatalog->technologyFromId(reqId).name + (done ? " [Done]" : " [Needed]");
+			description += "\n- " + reportTheme::cleanTechDisplayName(mTechCatalog->technologyFromId(reqId).name) + (done ? " [Done]" : " [Needed]");
 		}
 	}
 
@@ -834,11 +821,13 @@ void ResearchReport::drawCategories(NAS2D::Renderer& renderer) const
 
 		if (panel.selected)
 		{
-			renderer.drawBoxFilled(panelRect, constants::PrimaryColorVariant);
+			renderer.drawBoxFilled(panelRect, reportTheme::TabActiveBg);
+			renderer.drawBox(panelRect, reportTheme::AccentCyan);
 		}
 		else if (&panel == mMouseHighlightPanel)
 		{
-			renderer.drawBoxFilled(panelRect, constants::HighlightColor);
+			renderer.drawBoxFilled(panelRect, reportTheme::TabHoverBg);
+			renderer.drawBox(panelRect, reportTheme::CardBorder);
 		}
 
 		renderer.drawSubImage(imageCategoryIcons, panel.rect.position, panel.imageSlice);
@@ -869,9 +858,9 @@ void ResearchReport::drawCategories(NAS2D::Renderer& renderer) const
 					{panel.rect.endPoint().x - badgeSize.x, panel.rect.endPoint().y - badgeSize.y},
 					badgeSize
 				};
-				renderer.drawBoxFilled(badgeRect, NAS2D::Color{10, 20, 12, 220});
-				renderer.drawBox(badgeRect, NAS2D::Color{50, 120, 60});
-				renderer.drawText(badgeFont, badgeText, badgeRect.position + NAS2D::Vector<int>{3, 1}, NAS2D::Color::White);
+				renderer.drawBoxFilled(badgeRect, NAS2D::Color{16, 22, 32, 235});
+				renderer.drawBox(badgeRect, panel.selected ? reportTheme::AccentCyan : NAS2D::Color{64, 140, 170});
+				renderer.drawText(badgeFont, badgeText, badgeRect.position + NAS2D::Vector<int>{3, 1}, reportTheme::TextPrimary);
 			}
 
 			if (hasActive)
@@ -886,7 +875,7 @@ void ResearchReport::drawCategories(NAS2D::Renderer& renderer) const
 
 void ResearchReport::drawCategoryHeader(NAS2D::Renderer& renderer) const
 {
-	renderer.drawText(fontBigBold, mSelectedCategory->name, mCategoryHeaderTextPosition, constants::PrimaryTextColor);
+	renderer.drawText(fontBigBold, mSelectedCategory->name, mCategoryHeaderTextPosition, reportTheme::TextPrimary);
 }
 
 
@@ -897,11 +886,17 @@ void ResearchReport::drawActiveLabsStrip(NAS2D::Renderer& renderer) const
 		return;
 	}
 
+	const int cardW = std::max(240, lstResearchTopics.size().x);
+	const int cardH = fontMedium.height() * 2 + 14;
+	const NAS2D::Rectangle<int> stripRect{{mActiveLabsStripPosition.x - 10, mActiveLabsStripPosition.y - 5}, {cardW, cardH}};
+	reportTheme::drawPanelBox(renderer, stripRect);
+	renderer.drawBoxFilled(NAS2D::Rectangle<int>{stripRect.position, {3, stripRect.size.y}}, reportTheme::AccentCyan);
+
 	const auto stdLine = formatActiveLabSummary("Standard Labs", mLabsAvailable.standard, LabType::Standard, *mTechCatalog, *mResearchTracker);
 	const auto hotLine = formatActiveLabSummary("Hot Labs", mLabsAvailable.hot, LabType::Hot, *mTechCatalog, *mResearchTracker);
 
-	const auto stdColor = mResearchTracker->activeResearch(LabType::Standard) ? StatusActiveColor : NAS2D::Color{180, 190, 180};
-	const auto hotColor = mResearchTracker->activeResearch(LabType::Hot) ? StatusActiveColor : NAS2D::Color{180, 190, 180};
+	const auto stdColor = mResearchTracker->activeResearch(LabType::Standard) ? StatusActiveColor : reportTheme::TextSecondary;
+	const auto hotColor = mResearchTracker->activeResearch(LabType::Hot) ? StatusActiveColor : reportTheme::TextSecondary;
 
 	renderer.drawText(fontMedium, stdLine, mActiveLabsStripPosition, stdColor);
 	renderer.drawText(fontMedium, hotLine, mActiveLabsStripPosition + NAS2D::Vector<int>{0, fontMedium.height() + 2}, hotColor);
@@ -912,7 +907,7 @@ void ResearchReport::drawVerticalSectionSpacer(NAS2D::Renderer& renderer, const 
 {
 	const NAS2D::Point<int> start{startX, area().position.y + SectionPadding.y};
 	const NAS2D::Point<int> end{startX, area().position.y + area().size.y - SectionPadding.y};
-	renderer.drawLine(start, end, constants::PrimaryColor);
+	renderer.drawLine(start, end, reportTheme::DividerColor);
 }
 
 
@@ -923,7 +918,7 @@ void ResearchReport::drawTopicLabRequirements(NAS2D::Renderer& renderer) const
 	const auto labCount = isHotLab ? mLabsAvailable.hot : mLabsAvailable.standard;
 
 	renderer.drawSubImage(imageUiIcons, mLabIconPosition, labIconRect);
-	renderer.drawText(fontMedium, labsOperationalText(labCount), mLabTextPosition, constants::PrimaryTextColor);
+	renderer.drawText(fontMedium, labsOperationalText(labCount), mLabTextPosition, reportTheme::TextSecondary);
 }
 
 
@@ -931,7 +926,7 @@ void ResearchReport::drawTopicHeaderPanel(NAS2D::Renderer& renderer) const
 {
 	if (!lstResearchTopics.isItemSelected()) { return; }
 
-	renderer.drawText(fontBigBold, constants::ResearchReportTopicDetails, mTopicDetailsHeaderArea.startPoint(), constants::PrimaryTextColor);
+	renderer.drawText(fontBigBold, constants::ResearchReportTopicDetails, mTopicDetailsHeaderArea.startPoint(), reportTheme::TextPrimary);
 
 	drawTopicLabRequirements(renderer);
 	drawDetailsHeaderSeparator(renderer, mTopicDetailsHeaderArea);
@@ -940,7 +935,69 @@ void ResearchReport::drawTopicHeaderPanel(NAS2D::Renderer& renderer) const
 
 void ResearchReport::drawTopicDetailsPanel(NAS2D::Renderer& renderer) const
 {
-	if (!lstResearchTopics.isItemSelected()) { return; }
+	if (!lstResearchTopics.isItemSelected())
+	{
+		if (!mTechCatalog || !mResearchTracker)
+		{
+			return;
+		}
+
+		const int cardX = (area().size.x / 3) * 2 + 16;
+		const int cardW = area().endPoint().x - cardX - 16;
+		const int cardY = area().position.y + 16;
+		const int cardH = std::max(280, area().size.y - 32);
+		const NAS2D::Rectangle<int> overviewRect{{cardX, cardY}, {cardW, cardH}};
+		reportTheme::drawCard(renderer, overviewRect, reportTheme::AccentCyan);
+
+		int totalTechs = 0;
+		int completedTechs = 0;
+		for (const auto& category : mTechCatalog->categories())
+		{
+			for (const auto& tech : mTechCatalog->technologiesInCategory(category.name))
+			{
+				++totalTechs;
+				if (mResearchTracker->isCompleted(tech.id)) { ++completedTechs; }
+			}
+		}
+
+		renderer.drawText(fontBigBold, "Colony Research Overview", NAS2D::Point<int>{cardX + 18, cardY + 18}, reportTheme::TextPrimary);
+		renderer.drawText(
+			fontMedium,
+			"Completed: " + std::to_string(completedTechs) + " / " + std::to_string(totalTechs) + " technologies",
+			NAS2D::Point<int>{cardX + 18, cardY + 60},
+			reportTheme::TextSecondary
+		);
+		drawProgressBar(completedTechs, std::max(1, totalTechs), NAS2D::Rectangle<int>{{cardX + 18, cardY + 86}, {cardW - 36, 18}});
+
+		renderer.drawLine(NAS2D::Point<int>{cardX + 18, cardY + 122}, NAS2D::Point<int>{cardX + cardW - 18, cardY + 122}, reportTheme::DividerColor);
+		renderer.drawText(fontMediumBold, "Active Colony Bonuses", NAS2D::Point<int>{cardX + 18, cardY + 136}, reportTheme::AccentCyan);
+
+		const auto bonuses = computeResearchEffects(*mTechCatalog, *mResearchTracker).activeBonusSummaries();
+		int bonusY = cardY + 164;
+		if (bonuses.empty())
+		{
+			renderer.drawText(fontMedium, "No research bonuses active yet.", NAS2D::Point<int>{cardX + 18, bonusY}, reportTheme::TextMuted);
+		}
+		else
+		{
+			const std::size_t maxLines = std::min<std::size_t>(bonuses.size(), 10);
+			for (std::size_t i = 0; i < maxLines; ++i)
+			{
+				renderer.drawText(fontMedium, "- " + bonuses[i], NAS2D::Point<int>{cardX + 18, bonusY}, reportTheme::StatusGood);
+				bonusY += fontMedium.height() + 4;
+			}
+		}
+
+		renderer.drawLine(NAS2D::Point<int>{cardX + 18, cardY + cardH - 56}, NAS2D::Point<int>{cardX + cardW - 18, cardY + cardH - 56}, reportTheme::DividerColor);
+		renderer.drawText(fontMedium, "Select any research topic on the left to", NAS2D::Point<int>{cardX + 18, cardY + cardH - 44}, reportTheme::TextMuted);
+		renderer.drawText(fontMedium, "inspect prerequisites, effects, and start research.", NAS2D::Point<int>{cardX + 18, cardY + cardH - 24}, reportTheme::TextMuted);
+		return;
+	}
+
+	const int detailCardX = (area().size.x / 3) * 2 + 12;
+	const int detailCardW = area().endPoint().x - detailCardX - 12;
+	const NAS2D::Rectangle<int> detailCardRect{{detailCardX, mTopicDetailsIconPosition.y - 10}, {detailCardW, area().endPoint().y - mTopicDetailsIconPosition.y - 6}};
+	reportTheme::drawPanelBox(renderer, detailCardRect);
 
 	renderer.drawSubImage(imageTopicIcons, mTopicDetailsIconPosition, {mTopicDetailsIconUV, TopicIconSize});
 
@@ -961,7 +1018,7 @@ void ResearchReport::drawTopicDetailsPanel(NAS2D::Renderer& renderer) const
 		progressTextPosition.x += TopicInProgressIconRect.size.x + SectionPadding.x / 2;
 	}
 
-	renderer.drawText(fontMedium, progressText, progressTextPosition, constants::PrimaryTextColor);
+	renderer.drawText(fontMedium, progressText, progressTextPosition, reportTheme::TextPrimary);
 	drawProgressBar(progress, technology.cost, mTopicProgressBarArea);
 }
 

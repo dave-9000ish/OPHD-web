@@ -1,7 +1,7 @@
 #include "SpaceportsReport.h"
 
+#include "ReportTheme.h"
 #include "../../CacheFont.h"
-#include "../../Constants/UiConstants.h"
 #include "../../StructureManager.h"
 #include "../../MapObjects/Structure.h"
 
@@ -53,12 +53,12 @@ SpaceportsReport::SpaceportsReport(const StructureManager& structureManager, Tak
 	btnLaunchSurveySat{"Launch Survey Satellite", {210, 28}, {this, &SpaceportsReport::onLaunchSurveySat}},
 	btnLaunchPayload{"FIRE MASS DRIVER - Launch Orbital Payload", {390, 38}, {this, &SpaceportsReport::onLaunchOrbitalPayload}}
 {
-	add(lstSpaceports, {10, 62});
-	add(btnTakeMeThere, {10, 420});
-	add(btnLaunchCommsat, {360, 148});
-	add(btnLaunchSolarSat, {360, 224});
-	add(btnLaunchSurveySat, {360, 300});
-	add(btnLaunchPayload, {360, 405});
+	add(lstSpaceports, {16, 94});
+	add(btnTakeMeThere, {16, 420});
+	add(btnLaunchCommsat, {386, 152});
+	add(btnLaunchSolarSat, {386, 226});
+	add(btnLaunchSurveySat, {386, 300});
+	add(btnLaunchPayload, {386, 412});
 }
 
 
@@ -227,12 +227,12 @@ void SpaceportsReport::update()
 	{
 		const auto origin = area().startPoint();
 		const bool orbitalUnlocked = hasTech(mResearchTracker, 6120);
-		renderer.drawText(font, "No Mass Drivers constructed yet.", NAS2D::Point<int>{origin.x + 28, origin.y + 112}, NAS2D::Color{200, 210, 220});
+		renderer.drawText(font, "No Mass Drivers constructed yet.", NAS2D::Point<int>{origin.x + 28, origin.y + 112}, reportTheme::TextSecondary);
 		renderer.drawText(
 			font,
 			orbitalUnlocked ? "Build one from the surface menu." : "Research Orbital Mechanics first.",
 			NAS2D::Point<int>{origin.x + 28, origin.y + 134},
-			NAS2D::Color{220, 190, 100}
+			reportTheme::StatusWarn
 		);
 	}
 }
@@ -249,11 +249,11 @@ void SpaceportsReport::onResize()
 
 	btnTakeMeThere.position(origin + NAS2D::Vector{16, 94 + listHeight + 10});
 
-	const int rightX = origin.x + 368;
-	btnLaunchCommsat.position({rightX, origin.y + 150});
-	btnLaunchSolarSat.position({rightX, origin.y + 226});
-	btnLaunchSurveySat.position({rightX, origin.y + 302});
-	btnLaunchPayload.position({rightX, origin.y + 408});
+	const int rightX = origin.x + 386;
+	btnLaunchCommsat.position({rightX, origin.y + 162});
+	btnLaunchSolarSat.position({rightX, origin.y + 236});
+	btnLaunchSurveySat.position({rightX, origin.y + 310});
+	btnLaunchPayload.position({rightX, origin.y + 426});
 }
 
 
@@ -262,45 +262,57 @@ void SpaceportsReport::draw(NAS2D::Renderer& renderer) const
 	const auto origin = area().startPoint();
 	const int operationalCount = mStructureManager.operationalCount(StructureID::MassDriver);
 
-	renderer.drawText(fontBigBold, "Space Ports & Mass Driver Control", origin + NAS2D::Vector{16, 12}, constants::PrimaryTextColor);
-	renderer.drawLine(origin + NAS2D::Vector{16, 54}, origin + NAS2D::Vector{area().size.x - 16, 54}, constants::PrimaryColorVariant);
+	renderer.drawText(fontBigBold, "Space Ports & Mass Driver Control", NAS2D::Point<int>{origin.x + 16, origin.y + 12}, reportTheme::TextPrimary);
+	renderer.drawLine(NAS2D::Point<int>{origin.x + 16, origin.y + 54}, NAS2D::Point<int>{area().endPoint().x - 16, origin.y + 54}, reportTheme::DividerColor);
 
 	// Left column header
-	renderer.drawText(fontMediumBold, "Mass Drivers", NAS2D::Point<int>{origin.x + 16, origin.y + 66}, constants::PrimaryTextColor);
+	renderer.drawText(fontMediumBold, "Mass Drivers", NAS2D::Point<int>{origin.x + 16, origin.y + 68}, reportTheme::TextPrimary);
+	renderer.drawLine(
+		NAS2D::Point<int>{origin.x + 352, origin.y + 66},
+		NAS2D::Point<int>{origin.x + 352, area().endPoint().y - 16},
+		reportTheme::DividerColor
+	);
 
-	// Right column - Launch Control
-	const int rightX = origin.x + 368;
+	// Right column cards
+	const int cardX = origin.x + 368;
+	const int cardW = area().endPoint().x - cardX - 16;
+	const int rightX = origin.x + 386;
+
+	// Card 1: Orbital Satellite Launches
+	const NAS2D::Rectangle<int> satCardRect{{cardX, origin.y + 68}, {cardW, 286}};
+	reportTheme::drawCard(renderer, satCardRect, operationalCount > 0 ? reportTheme::StatusGood : reportTheme::StatusWarn);
+
 	const std::string mdStatus = operationalCount > 0
 		? "Mass Driver Status: OPERATIONAL (" + std::to_string(operationalCount) + " online)"
 		: "Mass Driver Status: OFFLINE (requires operational Mass Driver)";
-	renderer.drawText(fontMediumBold, mdStatus, NAS2D::Point<int>{rightX, origin.y + 68}, operationalCount > 0 ? NAS2D::Color{110, 235, 145} : NAS2D::Color{235, 175, 95});
-
-	renderer.drawText(fontMediumBold, "Orbital Satellite Launches", NAS2D::Point<int>{rightX, origin.y + 102}, constants::PrimaryTextColor);
+	renderer.drawText(fontMediumBold, mdStatus, NAS2D::Point<int>{rightX, origin.y + 82}, operationalCount > 0 ? reportTheme::StatusGood : reportTheme::StatusWarn);
+	renderer.drawText(fontMediumBold, "Orbital Satellite Launches", NAS2D::Point<int>{rightX, origin.y + 112}, reportTheme::TextPrimary);
 
 	// Satellite 1: Commsat
-	renderer.drawText(fontBold, "Commsat - Cost: " + formatCost(SpaceProgram::satelliteCost(SatelliteType::Commsat)), NAS2D::Point<int>{rightX, origin.y + 128}, NAS2D::Color::White);
-	renderer.drawText(font, std::string{SpaceProgram::satelliteDescription(SatelliteType::Commsat)}, NAS2D::Point<int>{rightX + 224, origin.y + 157}, NAS2D::Color{190, 205, 220});
+	renderer.drawText(fontBold, "Commsat - Cost: " + formatCost(SpaceProgram::satelliteCost(SatelliteType::Commsat)), NAS2D::Point<int>{rightX, origin.y + 140}, reportTheme::TextPrimary);
+	renderer.drawText(font, std::string{SpaceProgram::satelliteDescription(SatelliteType::Commsat)}, NAS2D::Point<int>{rightX + 224, origin.y + 169}, reportTheme::TextSecondary);
 
 	// Satellite 2: Solar PowerSat
-	renderer.drawText(fontBold, "Solar PowerSat - Cost: " + formatCost(SpaceProgram::satelliteCost(SatelliteType::SolarPowerSat)), NAS2D::Point<int>{rightX, origin.y + 204}, NAS2D::Color::White);
-	renderer.drawText(font, std::string{SpaceProgram::satelliteDescription(SatelliteType::SolarPowerSat)}, NAS2D::Point<int>{rightX + 224, origin.y + 233}, NAS2D::Color{190, 205, 220});
+	renderer.drawText(fontBold, "Solar PowerSat - Cost: " + formatCost(SpaceProgram::satelliteCost(SatelliteType::SolarPowerSat)), NAS2D::Point<int>{rightX, origin.y + 214}, reportTheme::TextPrimary);
+	renderer.drawText(font, std::string{SpaceProgram::satelliteDescription(SatelliteType::SolarPowerSat)}, NAS2D::Point<int>{rightX + 224, origin.y + 243}, reportTheme::TextSecondary);
 
 	// Satellite 3: Survey Satellite
-	renderer.drawText(fontBold, "Survey Satellite - Cost: " + formatCost(SpaceProgram::satelliteCost(SatelliteType::SurveySat)), NAS2D::Point<int>{rightX, origin.y + 280}, NAS2D::Color::White);
-	renderer.drawText(font, std::string{SpaceProgram::satelliteDescription(SatelliteType::SurveySat)}, NAS2D::Point<int>{rightX + 224, origin.y + 309}, NAS2D::Color{190, 205, 220});
+	renderer.drawText(fontBold, "Survey Satellite - Cost: " + formatCost(SpaceProgram::satelliteCost(SatelliteType::SurveySat)), NAS2D::Point<int>{rightX, origin.y + 288}, reportTheme::TextPrimary);
+	renderer.drawText(font, std::string{SpaceProgram::satelliteDescription(SatelliteType::SurveySat)}, NAS2D::Point<int>{rightX + 224, origin.y + 317}, reportTheme::TextSecondary);
 
-	// Victory payload launch section
-	renderer.drawLine(NAS2D::Point<int>{rightX, origin.y + 346}, NAS2D::Point<int>{area().endPoint().x - 20, origin.y + 346}, constants::PrimaryColorVariant);
-	renderer.drawText(fontMediumBold, "Final Mission: Orbital Colony Payload", NAS2D::Point<int>{rightX, origin.y + 358}, constants::PrimaryTextColor);
-	renderer.drawText(font, "Cost: " + formatCost(SpaceProgram::orbitalColonyPayloadCost()) + "   |   Requires: 1+ operational Mass Driver & 1+ satellite in orbit", NAS2D::Point<int>{rightX, origin.y + 384}, NAS2D::Color{205, 215, 225});
+	// Card 2: Victory payload launch section
+	const NAS2D::Rectangle<int> payloadCardRect{{cardX, origin.y + 368}, {cardW, 134}};
+	reportTheme::drawCard(renderer, payloadCardRect, reportTheme::AccentCyan);
+	renderer.drawText(fontMediumBold, "Final Mission: Orbital Colony Payload", NAS2D::Point<int>{rightX, origin.y + 382}, reportTheme::TextPrimary);
+	renderer.drawText(font, "Cost: " + formatCost(SpaceProgram::orbitalColonyPayloadCost()) + "   |   Requires: 1+ operational Mass Driver & 1+ satellite in orbit", NAS2D::Point<int>{rightX, origin.y + 404}, reportTheme::TextSecondary);
 
 	if (mSpaceProgram && mSpaceProgram->victoryAchieved)
 	{
 		renderer.drawText(
 			fontMediumBold,
 			"VICTORY ACHIEVED on Turn " + std::to_string(mSpaceProgram->victoryTurn) + "! Total launches: " + std::to_string(mSpaceProgram->totalLaunches),
-			NAS2D::Point<int>{rightX, origin.y + 458},
-			NAS2D::Color{110, 240, 155}
+			NAS2D::Point<int>{rightX, origin.y + 474},
+			reportTheme::StatusGood
 		);
 	}
 	else if (mSpaceProgram)
@@ -308,8 +320,8 @@ void SpaceportsReport::draw(NAS2D::Renderer& renderer) const
 		renderer.drawText(
 			font,
 			"Total launches completed: " + std::to_string(mSpaceProgram->totalLaunches) + "  |  Satellites in orbit: " + std::to_string(mSpaceProgram->totalSatellites()),
-			NAS2D::Point<int>{rightX, origin.y + 458},
-			NAS2D::Color{185, 200, 215}
+			NAS2D::Point<int>{rightX, origin.y + 474},
+			reportTheme::TextSecondary
 		);
 	}
 }

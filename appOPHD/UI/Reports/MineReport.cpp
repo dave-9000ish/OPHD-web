@@ -1,5 +1,6 @@
 #include "MineReport.h"
 
+#include "ReportTheme.h"
 #include "../TextRender.h"
 #include "../ProgressBar.h"
 
@@ -146,15 +147,26 @@ void MineReport::onResize()
 {
 	Control::onResize();
 
+	const auto origin = area().startPoint();
 	const auto centerX = area().center().x;
-	lstMineFacilities.size({centerX - 20, area().crossYPoint().y - lstMineFacilities.position().y - 10});
+	const int leftWidth = centerX - origin.x - 24;
 
-	const auto buttonPositionX = area().size.x - 150;
-	btnIdle.position({buttonPositionX, btnIdle.position().y});
-	btnDigNewLevel.position({buttonPositionX, btnDigNewLevel.position().y});
-	btnTakeMeThere.position({buttonPositionX, btnTakeMeThere.position().y});
-	btnAddTruck.position({buttonPositionX, btnAddTruck.position().y});
-	btnRemoveTruck.position({buttonPositionX, btnRemoveTruck.position().y});
+	int buttonX = origin.x + 16;
+	for (auto button : {&btnShowAll, &btnShowActive, &btnShowIdle, &btnShowExhausted, &btnShowDisabled})
+	{
+		button->position({buttonX, origin.y + 14});
+		buttonX += button->size().x + constants::MarginTight;
+	}
+
+	lstMineFacilities.position({origin.x + 16, origin.y + 148});
+	lstMineFacilities.size({leftWidth, area().endPoint().y - (origin.y + 148) - 16});
+
+	const auto buttonPositionX = area().endPoint().x - 172;
+	btnIdle.position({buttonPositionX, origin.y + 30});
+	btnDigNewLevel.position({buttonPositionX, origin.y + 66});
+	btnTakeMeThere.position({buttonPositionX, origin.y + 102});
+	btnAddTruck.position({buttonPositionX, origin.y + 138});
+	btnRemoveTruck.position({buttonPositionX, origin.y + 174});
 }
 
 
@@ -205,6 +217,19 @@ void MineReport::onShowActive()
 {
 	onFilterButtonClicked();
 	btnShowActive.toggle(true);
+
+	lstMineFacilities.clear();
+	for (auto* mineFacility : mStructureManager.getStructures<MineFacility>())
+	{
+		if (mineFacility->operational() && !mineFacility->isIdle())
+		{
+			lstMineFacilities.addItem(mineFacility);
+			lstMineFacilities.last()->text = getStructureDescription(*mineFacility);
+		}
+	}
+	if (!lstMineFacilities.isEmpty()) { lstMineFacilities.selectedIndex(0); }
+	mSelectedFacility = dynamic_cast<MineFacility*>(lstMineFacilities.selectedStructure());
+	onManagementButtonsVisibilityChange();
 }
 
 
@@ -212,6 +237,19 @@ void MineReport::onShowIdle()
 {
 	onFilterButtonClicked();
 	btnShowIdle.toggle(true);
+
+	lstMineFacilities.clear();
+	for (auto* mineFacility : mStructureManager.getStructures<MineFacility>())
+	{
+		if (mineFacility->isIdle())
+		{
+			lstMineFacilities.addItem(mineFacility);
+			lstMineFacilities.last()->text = getStructureDescription(*mineFacility);
+		}
+	}
+	if (!lstMineFacilities.isEmpty()) { lstMineFacilities.selectedIndex(0); }
+	mSelectedFacility = dynamic_cast<MineFacility*>(lstMineFacilities.selectedStructure());
+	onManagementButtonsVisibilityChange();
 }
 
 
@@ -219,6 +257,19 @@ void MineReport::onShowExhausted()
 {
 	onFilterButtonClicked();
 	btnShowExhausted.toggle(true);
+
+	lstMineFacilities.clear();
+	for (auto* mineFacility : mStructureManager.getStructures<MineFacility>())
+	{
+		if (mineFacility->oreDeposit().availableResources().isEmpty())
+		{
+			lstMineFacilities.addItem(mineFacility);
+			lstMineFacilities.last()->text = getStructureDescription(*mineFacility);
+		}
+	}
+	if (!lstMineFacilities.isEmpty()) { lstMineFacilities.selectedIndex(0); }
+	mSelectedFacility = dynamic_cast<MineFacility*>(lstMineFacilities.selectedStructure());
+	onManagementButtonsVisibilityChange();
 }
 
 
@@ -226,6 +277,19 @@ void MineReport::onShowDisabled()
 {
 	onFilterButtonClicked();
 	btnShowDisabled.toggle(true);
+
+	lstMineFacilities.clear();
+	for (auto* mineFacility : mStructureManager.getStructures<MineFacility>())
+	{
+		if (mineFacility->disabled() || mineFacility->destroyed())
+		{
+			lstMineFacilities.addItem(mineFacility);
+			lstMineFacilities.last()->text = getStructureDescription(*mineFacility);
+		}
+	}
+	if (!lstMineFacilities.isEmpty()) { lstMineFacilities.selectedIndex(0); }
+	mSelectedFacility = dynamic_cast<MineFacility*>(lstMineFacilities.selectedStructure());
+	onManagementButtonsVisibilityChange();
 }
 
 
@@ -305,22 +369,36 @@ void MineReport::onRemoveTruck()
 
 void MineReport::drawMineFacilityPane(NAS2D::Renderer& renderer, const NAS2D::Point<int>& origin) const
 {
-	renderer.drawImage(mineFacilityImage, origin);
-	const auto text = mSelectedFacility ? getStructureDescription(*mSelectedFacility) : "";
-	renderer.drawText(fontBigBold, text, origin + NAS2D::Vector{0, -33}, constants::PrimaryTextColor);
+	const int cardW = area().endPoint().x - origin.x - 16;
+	const auto& mineFacility = *mSelectedFacility;
+	const auto stateColor = mineFacility.disabled() || mineFacility.destroyed()
+		? reportTheme::StatusDanger
+		: mineFacility.isIdle()
+			? reportTheme::StatusWarn
+			: reportTheme::StatusGood;
 
-	drawStatusPane(renderer, origin + NAS2D::Vector{138, 0});
+	reportTheme::drawCard(renderer, {{origin.x, origin.y}, {cardW, 236}}, stateColor);
+
+	const auto text = getStructureDescription(mineFacility);
+	renderer.drawText(fontBigBold, text, NAS2D::Point<int>{origin.x + 16, origin.y + 10}, reportTheme::TextPrimary);
+	renderer.drawImage(mineFacilityImage, NAS2D::Point<int>{origin.x + 16, origin.y + 58});
+
+	drawStatusPane(renderer, NAS2D::Point<int>{origin.x + 162, origin.y + 56});
 }
 
 
 void MineReport::drawStatusPane(NAS2D::Renderer& renderer, const NAS2D::Point<int>& origin) const
 {
-	renderer.drawText(fontMediumBold, "Status", origin, constants::PrimaryTextColor);
+	renderer.drawText(fontMediumBold, "Status", origin, reportTheme::AccentCyan);
 
 	const auto& mineFacility = *mSelectedFacility;
-	const bool isStatusHighlighted = mineFacility.disabled() || mineFacility.destroyed();
+	const auto stateColor = mineFacility.disabled() || mineFacility.destroyed()
+		? reportTheme::StatusDanger
+		: mineFacility.isIdle()
+			? reportTheme::StatusWarn
+			: reportTheme::StatusGood;
 	const auto statusPosition = origin + NAS2D::Vector{0, fontMediumBold.height() + constants::MarginTight};
-	renderer.drawText(fontMedium, mineFacility.stateDescription(), statusPosition, (isStatusHighlighted ? NAS2D::Color::Red : constants::PrimaryTextColor));
+	renderer.drawText(fontMediumBold, mineFacility.stateDescription(), statusPosition, stateColor);
 
 	if (mineFacility.destroyed() || mineFacility.underConstruction())
 	{
@@ -328,25 +406,25 @@ void MineReport::drawStatusPane(NAS2D::Renderer& renderer, const NAS2D::Point<in
 	}
 
 	const auto titleSpacing = NAS2D::Vector{0, fontMediumBold.height() + constants::MarginTight};
-	const auto trucksOrigin = origin + NAS2D::Vector{0, fontMediumBold.height() + fontMedium.height() + constants::MarginTight * 2};
-	renderer.drawText(fontMediumBold, "Trucks", trucksOrigin, constants::PrimaryTextColor);
+	const auto trucksOrigin = origin + NAS2D::Vector{0, fontMediumBold.height() + fontMedium.height() + constants::MarginTight * 2 + 4};
+	renderer.drawText(fontMediumBold, "Trucks", trucksOrigin, reportTheme::AccentCyan);
 
 	const auto truckValueOrigin = trucksOrigin + titleSpacing;
 	const auto valueSpacing = NAS2D::Vector{0, font.height() + constants::MarginTight};
-	const auto labelWidth = btnAddTruck.position().x - trucksOrigin.x - 10;
+	const auto labelWidth = std::max(150, btnAddTruck.position().x - trucksOrigin.x - 16);
 	drawLabelAndValueRightJustify(
 		truckValueOrigin,
 		labelWidth,
 		"Assigned to Facility",
 		std::to_string(mineFacility.assignedTrucks()),
-		constants::PrimaryTextColor
+		reportTheme::TextPrimary
 	);
 	drawLabelAndValueRightJustify(
 		truckValueOrigin + valueSpacing,
 		labelWidth,
 		"Available in Storage",
 		std::to_string(mAvailableTrucks),
-		constants::PrimaryTextColor
+		reportTheme::TextSecondary
 	);
 
 	if (!mineFacility.isOperable())
@@ -354,8 +432,8 @@ void MineReport::drawStatusPane(NAS2D::Renderer& renderer, const NAS2D::Point<in
 		return;
 	}
 
-	const auto routeOrigin = truckValueOrigin + valueSpacing * 2;
-	renderer.drawText(fontMediumBold, "Route", routeOrigin, constants::PrimaryTextColor);
+	const auto routeOrigin = truckValueOrigin + valueSpacing * 2 + NAS2D::Vector{0, 6};
+	renderer.drawText(fontMediumBold, "Haul Route", routeOrigin, reportTheme::AccentCyan);
 
 	bool routeAvailable = mOreHaulRoutes->hasRoute(*mSelectedFacility);
 
@@ -365,7 +443,7 @@ void MineReport::drawStatusPane(NAS2D::Renderer& renderer, const NAS2D::Point<in
 		labelWidth,
 		"Available",
 		routeAvailable ? "Yes" : "No",
-		routeAvailable ? constants::PrimaryTextColor : NAS2D::Color::Red
+		routeAvailable ? reportTheme::StatusGood : reportTheme::StatusDanger
 	);
 
 	if (!routeAvailable)
@@ -379,7 +457,7 @@ void MineReport::drawStatusPane(NAS2D::Renderer& renderer, const NAS2D::Point<in
 		labelWidth,
 		"Cost",
 		std::to_string(routeCost),
-		constants::PrimaryTextColor
+		reportTheme::TextSecondary
 	);
 
 	const auto oreHaulCapacity = mOreHaulRoutes->getOreHaulCapacity(*mSelectedFacility);
@@ -388,19 +466,23 @@ void MineReport::drawStatusPane(NAS2D::Renderer& renderer, const NAS2D::Point<in
 		labelWidth,
 		"Total Haul Capacity",
 		std::to_string(oreHaulCapacity * 4),
-		constants::PrimaryTextColor
+		reportTheme::TextPrimary
 	);
 }
 
 
 void MineReport::drawOreProductionPane(NAS2D::Renderer& renderer, const NAS2D::Point<int>& origin) const
 {
-	renderer.drawText(fontMediumBold, "Ore Production", origin, constants::PrimaryTextColor);
-	const auto panelWidth = renderer.size().x - origin.x - 10;
-	drawLabelRightJustify(origin, panelWidth, fontMediumBold, "Haul Capacity", constants::PrimaryTextColor);
-	const auto lineOffset = NAS2D::Vector{0, fontMediumBold.height() + 1};
-	const auto lineOrigin = origin + lineOffset;
-	renderer.drawLine(lineOrigin, lineOrigin + NAS2D::Vector{panelWidth, 0}, constants::PrimaryTextColor, 1);
+	const int cardW = area().endPoint().x - origin.x - 16;
+	const int cardH = std::max(240, area().endPoint().y - origin.y - 16);
+	reportTheme::drawCard(renderer, {{origin.x, origin.y}, {cardW, cardH}}, reportTheme::AccentCyan);
+
+	const int innerX = origin.x + 16;
+	const int panelWidth = cardW - 32;
+	renderer.drawText(fontMediumBold, "Ore Vein Reserves", NAS2D::Point<int>{innerX, origin.y + 14}, reportTheme::TextPrimary);
+	drawLabelRightJustify(NAS2D::Point<int>{innerX, origin.y + 14}, panelWidth, fontMediumBold, "Haul Capacity", reportTheme::AccentCyan);
+	const auto lineY = origin.y + 18 + fontMediumBold.height();
+	renderer.drawLine(NAS2D::Point<int>{innerX, lineY}, NAS2D::Point<int>{innerX + panelWidth, lineY}, reportTheme::DividerColor, 1);
 
 	const auto& oreDeposit = mSelectedFacility->oreDeposit();
 	const auto oreAvailable = oreDeposit.availableResources();
@@ -408,19 +490,20 @@ void MineReport::drawOreProductionPane(NAS2D::Renderer& renderer, const NAS2D::P
 
 	const auto oreHaulCapacity = mOreHaulRoutes->getOreHaulCapacity(*mSelectedFacility);
 
-	auto resourceOffset = lineOffset + NAS2D::Vector{0, 1 + constants::Margin + 2};
-	const auto progressBarSize = NAS2D::Vector{renderer.size().x - origin.x - 10, std::max(25, fontBold.height() + constants::MarginTight * 2)};
+	int rowY = lineY + 14;
+	const int barH = std::max(24, fontBold.height() + constants::MarginTight * 2);
+	const auto progressBarSize = NAS2D::Vector<int>{panelWidth, barH};
 	for (size_t i = 0; i < 4; ++i)
 	{
-		const auto resourcePosition = origin + resourceOffset;
+		const NAS2D::Point<int> resourcePosition{innerX, rowY};
 		renderer.drawSubImage(uiIcons, resourcePosition, ResourceImageRectsOre[i]);
 		const auto resourceNameOffset = NAS2D::Vector{ResourceImageRectsOre[i].size.x + constants::MarginTight + 2, 0};
-		renderer.drawText(fontBold, "Mine " + ResourceNamesOre[i], resourcePosition + resourceNameOffset, constants::PrimaryTextColor);
-		drawLabelRightJustify(resourcePosition, panelWidth, font, std::to_string(oreHaulCapacity), constants::PrimaryTextColor);
+		renderer.drawText(fontBold, ResourceNamesOre[i], resourcePosition + resourceNameOffset, reportTheme::TextPrimary);
+		drawLabelRightJustify(resourcePosition, panelWidth, font, std::to_string(oreHaulCapacity), reportTheme::TextSecondary);
 
 		const auto resourceNameHeight = std::max(ResourceImageRectsOre[i].size.y, fontBold.height());
-		const auto progressBarPosition = resourcePosition + NAS2D::Vector{0, resourceNameHeight + constants::MarginTight + 2};
-		const auto progressBarArea = NAS2D::Rectangle{progressBarPosition, progressBarSize};
+		const NAS2D::Point<int> progressBarPosition{innerX, rowY + resourceNameHeight + constants::MarginTight + 2};
+		const NAS2D::Rectangle<int> progressBarArea{progressBarPosition, progressBarSize};
 		drawProgressBar(
 			oreAvailable.resources[i],
 			oreTotalYield.resources[i],
@@ -429,30 +512,84 @@ void MineReport::drawOreProductionPane(NAS2D::Renderer& renderer, const NAS2D::P
 
 		const std::string str = std::to_string(oreAvailable.resources[i]) + " of " + std::to_string(oreTotalYield.resources[i]) + " Remaining";
 		const auto strOffset = (progressBarSize - fontBold.size(str)) / 2;
-		renderer.drawText(fontBold, str, progressBarPosition + strOffset);
+		renderer.drawText(fontBold, str, progressBarPosition + strOffset, reportTheme::TextPrimary);
 
-		resourceOffset.y += resourceNameHeight + progressBarSize.y + constants::Margin + 23;
+		rowY += resourceNameHeight + barH + 22;
 	}
 }
 
 
 void MineReport::update()
 {
-	ControlContainer::update();
 	auto& renderer = NAS2D::Utility<NAS2D::Renderer>::get();
 	draw(renderer);
+	ControlContainer::update();
+
+	if (lstMineFacilities.isEmpty())
+	{
+		const auto origin = area().startPoint();
+		renderer.drawText(
+			fontMedium,
+			"No matching mine facilities.",
+			NAS2D::Point<int>{origin.x + 28, origin.y + 162},
+			reportTheme::TextMuted
+		);
+	}
 }
 
 
 void MineReport::draw(NAS2D::Renderer& renderer) const
 {
-	const auto startPoint = NAS2D::Point{area().center().x , area().position.y + 10};
+	const auto origin = area().startPoint();
+	const int centerX = area().center().x;
+	const int leftWidth = centerX - origin.x - 24;
 
-	renderer.drawLine(startPoint, startPoint + NAS2D::Vector{0, area().size.y - 20}, constants::PrimaryTextColor);
+	// Left-column Mining Overview KPI Card
+	const auto mines = mStructureManager.getStructures<MineFacility>();
+	int activeCount = 0;
+	int idleCount = 0;
+	for (const auto* m : mines)
+	{
+		if (m->operational() && !m->isIdle()) { ++activeCount; }
+		else if (m->isIdle()) { ++idleCount; }
+	}
+	const NAS2D::Rectangle<int> kpiCard{{origin.x + 16, origin.y + 52}, {leftWidth, 84}};
+	reportTheme::drawCard(renderer, kpiCard, reportTheme::StatusWarn);
+	const int tileW = (leftWidth - 40) / 3;
+	reportTheme::drawKpiTile(renderer, {{kpiCard.position.x + 12, kpiCard.position.y + 14}, {tileW, 56}}, font, fontMediumBold, "TOTAL MINES", std::to_string(mines.size()), reportTheme::TextPrimary);
+	reportTheme::drawKpiTile(renderer, {{kpiCard.position.x + 20 + tileW, kpiCard.position.y + 14}, {tileW, 56}}, font, fontMediumBold, "ACTIVE / IDLE", std::to_string(activeCount) + " / " + std::to_string(idleCount), reportTheme::StatusGood);
+	reportTheme::drawKpiTile(renderer, {{kpiCard.position.x + 28 + tileW * 2, kpiCard.position.y + 14}, {tileW, 56}}, font, fontMediumBold, "AVAIL. TRUCKS", std::to_string(mAvailableTrucks), reportTheme::AccentCyan);
+
+	renderer.drawLine(
+		NAS2D::Point<int>{centerX, origin.y + 12},
+		NAS2D::Point<int>{centerX, area().endPoint().y - 12},
+		reportTheme::DividerColor
+	);
 
 	if (mSelectedFacility)
 	{
-		drawMineFacilityPane(renderer, startPoint + NAS2D::Vector{10, 30});
-		drawOreProductionPane(renderer, startPoint + NAS2D::Vector{10, 260});
+		drawMineFacilityPane(renderer, NAS2D::Point<int>{centerX + 16, origin.y + 14});
+		drawOreProductionPane(renderer, NAS2D::Point<int>{centerX + 16, origin.y + 266});
+	}
+	else
+	{
+		const int rightX = centerX + 16;
+		const int rightW = area().endPoint().x - rightX - 16;
+		reportTheme::drawEmptyStateCard(
+			renderer,
+			{{rightX, origin.y + 14}, {rightW, area().size.y - 30}},
+			fontBigBold,
+			fontMedium,
+			mines.empty() ? "No Mine Facilities" : "No Matching Mines",
+			{
+				mines.empty()
+					? "Deploy a RoboMiner onto a surface ore deposit inside Comm Range."
+					: "Try switching filter tabs on the left to view other mines.",
+				"- Trucks automatically haul ore from each Mine to the nearest Smelter.",
+				"- Keep an unobstructed surface path around your Smelter and Mine.",
+				"- Toggle the Truck Route overlay on the map to verify active haul paths.",
+			},
+			reportTheme::StatusWarn
+		);
 	}
 }

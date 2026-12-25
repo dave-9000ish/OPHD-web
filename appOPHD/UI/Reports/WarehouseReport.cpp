@@ -1,5 +1,6 @@
 #include "WarehouseReport.h"
 
+#include "ReportTheme.h"
 #include "../ProgressBar.h"
 
 #include "../../CacheImage.h"
@@ -233,13 +234,30 @@ void WarehouseReport::onResize()
 {
 	Control::onResize();
 
-	lstStructures.size({(mRect.size.x / 2) - 20, mRect.position.y + mRect.size.y - lstStructures.position().y - 10});
-	lstProducts.area({
-		{NAS2D::Utility<NAS2D::Renderer>::get().center().x + 10, lstProducts.position().y},
-		{(mRect.size.x / 2) - 20, mRect.size.y - 184}
-	});
+	const auto origin = area().startPoint();
+	const int centerX = area().center().x;
+	const int leftWidth = centerX - origin.x - 24;
 
-	btnTakeMeThere.position({NAS2D::Utility<NAS2D::Renderer>::get().size().x - 150, position().y + 35});
+	auto buttonX = origin.x + 16;
+	for (auto button : {&btnShowAll, &btnFull, &btnVacancy, &btnEmpty, &btnDisabled})
+	{
+		button->position({buttonX, origin.y + 14});
+		buttonX += button->size().x + constants::MarginTight;
+	}
+
+	lstStructures.position({origin.x + 16, origin.y + 168});
+	lstStructures.size({leftWidth, area().endPoint().y - (origin.y + 168) - 16});
+
+	const int rightX = centerX + 16;
+	const int rightW = area().endPoint().x - rightX - 16;
+	btnTakeMeThere.position({area().endPoint().x - btnTakeMeThere.size().x - 32, origin.y + 32});
+
+	const int prodCardY = origin.y + 196;
+	const int prodCardH = std::max(180, area().endPoint().y - prodCardY - 16);
+	lstProducts.area({
+		{rightX + 16, prodCardY + 46},
+		{std::max(180, rightW - 32), std::max(120, prodCardH - 62)}
+	});
 }
 
 
@@ -336,55 +354,111 @@ void WarehouseReport::onStructureSelectionChange()
 
 void WarehouseReport::drawLeftPanel(NAS2D::Renderer& renderer) const
 {
-	const auto textLineSpacing = infoSectionHeight / 3;
-	const auto textOrigin = position() + infoSectionOffset;
-	renderer.drawText(fontMediumBold, "Warehouse Count", textOrigin, constants::PrimaryTextColor);
-	renderer.drawText(fontMediumBold, "Total Storage", textOrigin + NAS2D::Vector{0, textLineSpacing}, constants::PrimaryTextColor);
-	renderer.drawText(fontMediumBold, "Capacity Used", textOrigin + NAS2D::Vector{0, textLineSpacing * 2}, constants::PrimaryTextColor);
+	const auto origin = area().startPoint();
+	const int centerX = area().center().x;
+	const int leftWidth = centerX - origin.x - 24;
 
-	const auto valueOrigin = textOrigin + NAS2D::Vector{mRect.size.x / 2 - 20, fontMediumBold.height() - fontMedium.height()};
-	const auto warehouseCountText = std::to_string(warehouseCount);
-	const auto warehouseCapacityText = std::to_string(warehouseCapacityTotal);
-	const auto countTextWidth = fontMedium.width(warehouseCountText);
-	const auto capacityTextWidth = fontMedium.width(warehouseCapacityText);
-	renderer.drawText(fontMedium, warehouseCountText, valueOrigin + NAS2D::Vector{-countTextWidth, 0}, constants::PrimaryTextColor);
-	renderer.drawText(fontMedium, warehouseCapacityText, valueOrigin + NAS2D::Vector{-capacityTextWidth, textLineSpacing}, constants::PrimaryTextColor);
+	const NAS2D::Rectangle<int> summaryCard{{origin.x + 16, origin.y + 52}, {leftWidth, 104}};
+	reportTheme::drawCard(renderer, summaryCard, reportTheme::StatusGood);
 
-	const auto capacityUsedTextWidth = fontMediumBold.width("Capacity Used");
-	const auto capacityBarPosition = textOrigin + NAS2D::Vector{capacityUsedTextWidth + 10, 3 + textLineSpacing * 2};
-	const auto capacityBarSize = NAS2D::Vector{valueOrigin.x - capacityBarPosition.x, 20};
-	drawProgressBar(
-		warehouseCapacityUsed,
-		warehouseCapacityTotal,
-		{capacityBarPosition, capacityBarSize}
-	);
+	const int tileW = (leftWidth - 40) / 3;
+	const int freeSpace = std::max(0, warehouseCapacityTotal - warehouseCapacityUsed);
+	const auto& smallFont = Control::getDefaultFont();
+	reportTheme::drawKpiTile(renderer, {{summaryCard.position.x + 12, summaryCard.position.y + 10}, {tileW, 50}}, smallFont, fontMediumBold, "WAREHOUSES", std::to_string(warehouseCount), reportTheme::TextPrimary);
+	reportTheme::drawKpiTile(renderer, {{summaryCard.position.x + 20 + tileW, summaryCard.position.y + 10}, {tileW, 50}}, smallFont, fontMediumBold, "TOTAL CAPACITY", std::to_string(warehouseCapacityTotal), reportTheme::AccentCyan);
+	reportTheme::drawKpiTile(renderer, {{summaryCard.position.x + 28 + tileW * 2, summaryCard.position.y + 10}, {tileW, 50}}, smallFont, fontMediumBold, "FREE SPACE", std::to_string(freeSpace), freeSpace > 0 ? reportTheme::StatusGood : reportTheme::StatusWarn);
+
+	const NAS2D::Rectangle<int> barRect{{summaryCard.position.x + 12, summaryCard.position.y + 70}, {leftWidth - 24, 22}};
+	drawProgressBar(warehouseCapacityUsed, warehouseCapacityTotal, barRect);
+	const std::string usageText = "Used: " + std::to_string(warehouseCapacityUsed) + " / " + std::to_string(warehouseCapacityTotal);
+	const auto textX = barRect.position.x + (barRect.size.x - smallFont.width(usageText)) / 2;
+	const auto textY = barRect.position.y + (barRect.size.y - smallFont.height()) / 2;
+	renderer.drawText(smallFont, usageText, NAS2D::Point<int>{textX, textY}, reportTheme::TextPrimary);
 }
 
 
 void WarehouseReport::drawRightPanel(NAS2D::Renderer& renderer) const
 {
-	const auto* warehouse = selectedWarehouse();
-	if (!warehouse) { return; }
+	const auto origin = area().startPoint();
+	const int rightX = area().center().x + 16;
+	const int rightW = area().endPoint().x - rightX - 16;
 
-	const auto position = NAS2D::Point{renderer.center().x + 10, this->position().y};
-	renderer.drawText(fontBigBold, warehouse->name(), position + NAS2D::Vector{0, 2}, constants::PrimaryTextColor);
-	renderer.drawImage(imageWarehouse, position + NAS2D::Vector{0, 35});
+	const auto* warehouse = selectedWarehouse();
+	if (!warehouse)
+	{
+		reportTheme::drawEmptyStateCard(
+			renderer,
+			{{rightX, origin.y + 14}, {rightW, area().size.y - 30}},
+			fontBigBold,
+			fontMedium,
+			warehouseCount == 0 ? "No Warehouses Constructed" : "No Warehouse Selected",
+			{
+				warehouseCount == 0
+					? "Build a Warehouse on the surface to store factory output."
+					: "Select a Warehouse from the list on the left to inspect its cargo.",
+				"- Warehouses store Trucks, Clothing, Medicine, and Maintenance Parts.",
+				"- Overflow robots are also held here when Robot Command is full.",
+				"- Keep at least one operational Warehouse to avoid stalling factories.",
+			},
+			reportTheme::StatusGood
+		);
+		return;
+	}
+
+	const auto stateColor = warehouse->disabled() || warehouse->destroyed()
+		? reportTheme::StatusDanger
+		: warehouse->operational()
+			? reportTheme::StatusGood
+			: reportTheme::StatusWarn;
+
+	const NAS2D::Rectangle<int> detailCard{{rightX, origin.y + 14}, {rightW, 166}};
+	reportTheme::drawCard(renderer, detailCard, stateColor);
+
+	renderer.drawImage(imageWarehouse, NAS2D::Point<int>{detailCard.position.x + 16, detailCard.position.y + 20});
+	const int infoX = detailCard.position.x + 162;
+	renderer.drawText(fontBigBold, warehouse->name(), NAS2D::Point<int>{infoX, detailCard.position.y + 16}, reportTheme::TextPrimary);
+	renderer.drawText(fontMediumBold, "Status: " + warehouse->stateDescription(), NAS2D::Point<int>{infoX, detailCard.position.y + 58}, stateColor);
+
+	const int used = warehouse->products().capacity() - warehouse->products().availableStorage();
+	const int cap = warehouse->products().capacity();
+	renderer.drawText(fontMedium, "Capacity: " + std::to_string(used) + " / " + std::to_string(cap), NAS2D::Point<int>{infoX, detailCard.position.y + 92}, reportTheme::TextSecondary);
+	drawProgressBar(used, cap, NAS2D::Rectangle<int>{{infoX, detailCard.position.y + 118}, {std::max(140, detailCard.endPoint().x - infoX - 20), 22}});
+
+	const int prodCardY = origin.y + 196;
+	const int prodCardH = std::max(180, area().endPoint().y - prodCardY - 16);
+	const NAS2D::Rectangle<int> prodCard{{rightX, prodCardY}, {rightW, prodCardH}};
+	reportTheme::drawCard(renderer, prodCard, reportTheme::AccentCyan);
+	renderer.drawText(fontMediumBold, "Stored Inventory", NAS2D::Point<int>{prodCard.position.x + 16, prodCard.position.y + 14}, reportTheme::TextPrimary);
 }
 
 
 void WarehouseReport::update()
 {
-	ControlContainer::update();
 	auto& renderer = NAS2D::Utility<NAS2D::Renderer>::get();
 	draw(renderer);
+	ControlContainer::update();
+
+	const auto* warehouse = selectedWarehouse();
+	if (warehouse && warehouse->products().empty())
+	{
+		renderer.drawText(
+			fontMedium,
+			"Warehouse is currently empty.",
+			NAS2D::Point<int>{lstProducts.position().x + 14, lstProducts.position().y + 14},
+			reportTheme::TextMuted
+		);
+	}
 }
 
 
 void WarehouseReport::draw(NAS2D::Renderer& renderer) const
 {
-	// Left Panel
 	drawLeftPanel(renderer);
-	const auto position = NAS2D::Point{renderer.center().x, this->position().y};
-	renderer.drawLine(position + NAS2D::Vector{0, 10}, position + NAS2D::Vector{0, mRect.size.y - 10}, constants::PrimaryColor);
+	const int centerX = area().center().x;
+	renderer.drawLine(
+		NAS2D::Point<int>{centerX, area().position.y + 12},
+		NAS2D::Point<int>{centerX, area().endPoint().y - 12},
+		reportTheme::DividerColor
+	);
 	drawRightPanel(renderer);
 }

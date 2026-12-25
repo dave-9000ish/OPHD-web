@@ -1,5 +1,6 @@
 #include "FactoryReport.h"
 
+#include "ReportTheme.h"
 #include "../ProgressBar.h"
 
 #include "../TextRender.h"
@@ -80,10 +81,10 @@ FactoryReport::FactoryReport(const StructureManager& structureManager, TakeMeThe
 	cboFilterByProduct{{this, &FactoryReport::onProductFilterSelectionChange}},
 	lstFactoryList{{this, &FactoryReport::onListSelectionChange}},
 	lstProducts{{this, &FactoryReport::onProductSelectionChange}},
-	mTxtProductDescription{constants::PrimaryTextColor},
+	mTxtProductDescription{reportTheme::TextPrimary},
 	selectedProductType{ProductType::PRODUCT_NONE}
 {
-	add(lstFactoryList, {10, viewFilterOriginRow2.y + viewFilterButtonSize.y + 10});
+	add(lstFactoryList, {16, 152});
 
 	add(btnShowAll, viewFilterOriginRow1);
 	btnShowAll.type(Button::Type::Toggle);
@@ -267,26 +268,46 @@ void FactoryReport::onResize()
 {
 	Control::onResize();
 
-	const auto comboEndPoint = cboFilterByProduct.area().endPoint();
+	const auto origin = area().startPoint();
+	const int leftWidth = 446;
+	const auto dividerX = origin.x + 474;
 
-	lstFactoryList.size({comboEndPoint.x - 10, mRect.position.y + mRect.size.y - lstFactoryList.position().y - 10});
+	btnShowAll.position({origin.x + 16, origin.y + 14});
+	btnShowSurface.position({origin.x + 16 + viewFilterSpacing.x, origin.y + 14});
+	btnShowUnderground.position({origin.x + 16 + viewFilterSpacing.x * 2, origin.y + 14});
+
+	btnShowActive.position({origin.x + 16, origin.y + 14 + viewFilterButtonSize.y + constants::MarginTight});
+	btnShowIdle.position({origin.x + 16 + viewFilterSpacing.x, origin.y + 14 + viewFilterButtonSize.y + constants::MarginTight});
+	btnShowDisabled.position({origin.x + 16 + viewFilterSpacing.x * 2, origin.y + 14 + viewFilterButtonSize.y + constants::MarginTight});
+
+	cboFilterByProduct.position({origin.x + 334, origin.y + 14 + viewFilterButtonSize.y + constants::MarginTight});
+	cboFilterByProduct.size({128, viewFilterButtonSize.y});
+
+	lstFactoryList.position({origin.x + 16, origin.y + 144});
+	lstFactoryList.size({leftWidth, area().size.y - 160});
 
 	detailPanelRect = {
-		{ comboEndPoint.x + 20, area().position.y + 10},
-		{area().size.x - comboEndPoint.x - 30, area().position.y + mRect.size.y - 69}
+		{dividerX + 16, origin.y + 14},
+		{area().endPoint().x - dividerX - 32, area().size.y - 28}
 	};
 
-	int positionX = mRect.size.x - 150;
-	btnIdle.position({positionX, btnIdle.position().y});
-	btnClearProduction.position({positionX, btnClearProduction.position().y});
-	btnTakeMeThere.position({positionX, btnTakeMeThere.position().y});
+	const int actionX = detailPanelRect.endPoint().x - mainButtonSize.x - 16;
+	btnIdle.position({actionX, detailPanelRect.position.y + 44});
+	btnClearProduction.position({actionX, detailPanelRect.position.y + 82});
+	btnTakeMeThere.position({actionX, detailPanelRect.position.y + 120});
 
-	btnApply.position({positionX, mRect.size.y + 8});
+	const int prodCardY = detailPanelRect.position.y + 204;
+	const int prodCardH = std::max(240, detailPanelRect.endPoint().y - prodCardY);
+	const int prodListW = std::max(180, (detailPanelRect.size.x - 48) / 3);
+	lstProducts.position({detailPanelRect.position.x + 16, prodCardY + 46});
+	lstProducts.size({prodListW, std::max(160, prodCardH - 64)});
 
-	lstProducts.size({detailPanelRect.size.x / 3, detailPanelRect.size.y - 219});
+	const int descX = lstProducts.area().endPoint().x + 16 + 140;
+	mTxtProductDescription.position({descX, prodCardY + 48});
+	mTxtProductDescription.width(std::max(120, detailPanelRect.endPoint().x - descX - 18));
+	mTxtProductDescription.height(132);
 
-	mTxtProductDescription.position(lstProducts.area().crossXPoint() + NAS2D::Vector{158, 0});
-	mTxtProductDescription.width(mRect.size.x - mTxtProductDescription.position().x - 10);
+	btnApply.position({detailPanelRect.endPoint().x - mainButtonSize.x - 18, prodCardY + prodCardH - mainButtonSize.y - 16});
 }
 
 
@@ -448,20 +469,25 @@ void FactoryReport::onProductFilterSelectionChange()
 
 void FactoryReport::drawDetailPane(NAS2D::Renderer& renderer) const
 {
-	const auto startPoint = detailPanelRect.position;
-	renderer.drawImage(*factoryImage, startPoint + NAS2D::Vector{0, 25});
-	renderer.drawText(fontBigBold, selectedFactory->name(), startPoint + NAS2D::Vector{0, -8}, constants::PrimaryTextColor);
+	const NAS2D::Rectangle<int> headerCard{detailPanelRect.position, {detailPanelRect.size.x, 188}};
+	const auto stateColor = selectedFactory->destroyed() || selectedFactory->disabled()
+		? reportTheme::StatusDanger
+		: (selectedFactory->isIdle() || selectedFactory->underConstruction())
+			? reportTheme::StatusWarn
+			: reportTheme::StatusGood;
+	reportTheme::drawCard(renderer, headerCard, stateColor);
 
-	auto statusPosition = startPoint + NAS2D::Vector{138, 20};
-	renderer.drawText(fontMediumBold, "Status", statusPosition, constants::PrimaryTextColor);
+	const auto startPoint = headerCard.position;
+	renderer.drawImage(*factoryImage, NAS2D::Point<int>{startPoint.x + 16, startPoint.y + 42});
+	renderer.drawText(fontBigBold, selectedFactory->name(), NAS2D::Point<int>{startPoint.x + 16, startPoint.y + 8}, reportTheme::TextPrimary);
 
-	bool isStatusHighlighted = selectedFactory->disabled() || selectedFactory->destroyed();
-	statusPosition.x += fontMediumBold.width("Status") + 20;
-	renderer.drawText(fontMedium, selectedFactory->stateDescription(), statusPosition, (isStatusHighlighted ? NAS2D::Color::Red : constants::PrimaryTextColor));
+	const auto infoX = startPoint.x + 164;
+	renderer.drawText(fontMediumBold, "Status:", NAS2D::Point<int>{infoX, startPoint.y + 44}, reportTheme::TextSecondary);
+	renderer.drawText(fontMediumBold, selectedFactory->stateDescription(), NAS2D::Point<int>{infoX + fontMediumBold.width("Status:") + 10, startPoint.y + 44}, stateColor);
 
-	renderer.drawText(fontMediumBold, "Resources Required", startPoint + NAS2D::Vector{138, 60}, constants::PrimaryTextColor);
+	renderer.drawText(fontMediumBold, "Resources Required", NAS2D::Point<int>{infoX, startPoint.y + 76}, reportTheme::AccentCyan);
 
-	const auto labelWidth = fontMediumBold.width("Resources Required");
+	const auto labelWidth = fontMediumBold.width("Resources Required") + 16;
 
 	// MINERAL RESOURCES
 	const ProductionCost& productionCost = productCost(selectedFactory->productType());
@@ -471,11 +497,11 @@ void FactoryReport::drawDetailPane(NAS2D::Renderer& renderer) const
 		std::pair{ResourceNamesRefined[2], productionCost.resourceCost.resources[2]},
 		std::pair{ResourceNamesRefined[3], productionCost.resourceCost.resources[3]},
 	};
-	auto position = startPoint + NAS2D::Vector{138, 80};
+	auto pos = NAS2D::Point<int>{infoX, startPoint.y + 100};
 	for (auto [title, value] : requiredResources)
 	{
-		drawLabelAndValueLeftJustify(position, labelWidth, title, std::to_string(value), constants::PrimaryTextColor);
-		position.y += 15;
+		drawLabelAndValueLeftJustify(pos, labelWidth, title, std::to_string(value), reportTheme::TextSecondary);
+		pos.y += 16;
 	}
 
 	// POPULATION
@@ -483,53 +509,64 @@ void FactoryReport::drawDetailPane(NAS2D::Renderer& renderer) const
 	const auto workersRequired = selectedFactory->populationRequirements().workers;
 	bool isPopulationRequirementHighlighted = workersAvailable != workersRequired;
 	auto text = std::to_string(workersAvailable) + " / " + std::to_string(workersRequired);
-	drawLabelAndValueLeftJustify(position, labelWidth, "Workers", text, (isPopulationRequirementHighlighted ? NAS2D::Color::Red : constants::PrimaryTextColor));
+	drawLabelAndValueLeftJustify(pos, labelWidth, "Workers", text, (isPopulationRequirementHighlighted ? reportTheme::StatusDanger : reportTheme::StatusGood));
 }
 
 
 void FactoryReport::drawProductPane(NAS2D::Renderer& renderer) const
 {
-	const auto originLeft = detailPanelRect.position + NAS2D::Vector{0, 180};
-	renderer.drawText(fontBigBold, "Production", originLeft, constants::PrimaryTextColor);
+	const int prodCardY = detailPanelRect.position.y + 204;
+	const int prodCardH = std::max(240, detailPanelRect.endPoint().y - prodCardY);
+	const NAS2D::Rectangle<int> prodCard{{detailPanelRect.position.x, prodCardY}, {detailPanelRect.size.x, prodCardH}};
+	reportTheme::drawCard(renderer, prodCard, reportTheme::AccentCyan);
 
-	const auto originRight = originLeft + NAS2D::Vector{lstProducts.size().x + 20, 0};
+	renderer.drawText(fontMediumBold, "Available Products", NAS2D::Point<int>{prodCard.position.x + 16, prodCard.position.y + 16}, reportTheme::TextPrimary);
+
+	const int rightX = lstProducts.area().endPoint().x + 16;
+	const int rightW = prodCard.endPoint().x - rightX - 18;
 
 	if (selectedProductType != ProductType::PRODUCT_NONE)
 	{
-		const auto productImagePosition = NAS2D::Point{originRight.x, lstProducts.position().y};
-		renderer.drawText(fontBigBold, ProductCatalog::get(selectedProductType).name, originRight, constants::PrimaryTextColor);
-		renderer.drawImage(productImage(selectedProductType), productImagePosition);
-		mTxtProductDescription.draw(renderer);
+		renderer.drawText(fontBigBold, ProductCatalog::get(selectedProductType).name, NAS2D::Point<int>{rightX, prodCard.position.y + 10}, reportTheme::TextPrimary);
+		renderer.drawImage(productImage(selectedProductType), NAS2D::Point<int>{rightX, prodCard.position.y + 48});
 	}
 
-	if (selectedFactory->productType() == ProductType::PRODUCT_NONE) { return; }
+	if (selectedFactory->productType() == ProductType::PRODUCT_NONE)
+	{
+		return;
+	}
 
-	const auto progressTextPosition = originRight + NAS2D::Vector{0, mRect.size.y - originRight.y - 115};
-	const auto buildingProductNamePosition = progressTextPosition + NAS2D::Vector{0, 35};
-	renderer.drawText(fontBigBold, "Progress", progressTextPosition, constants::PrimaryTextColor);
-	renderer.drawText(fontMedium, "Building " + ProductCatalog::get(selectedFactory->productType()).name, buildingProductNamePosition, constants::PrimaryTextColor);
+	const int progY = prodCard.endPoint().y - 118;
+	const NAS2D::Rectangle<int> progBox{{rightX, progY}, {std::max(180, rightW), 102}};
+	reportTheme::drawPanelBox(renderer, progBox);
 
-	const auto progressBarPosition = buildingProductNamePosition + NAS2D::Vector{0, fontMedium.height()};
-	const auto progressBarSize = NAS2D::Vector{mRect.size.x - originRight.x - 10, 30};
+	const auto buildingName = "Building: " + ProductCatalog::get(selectedFactory->productType()).name;
+	renderer.drawText(fontMediumBold, "Production Progress", NAS2D::Point<int>{progBox.position.x + 12, progBox.position.y + 8}, reportTheme::AccentCyan);
+	renderer.drawText(fontMedium, buildingName, NAS2D::Point<int>{progBox.position.x + 12, progBox.position.y + 30}, reportTheme::TextPrimary);
+
+	const auto progressBarSize = NAS2D::Vector<int>{std::max(120, progBox.size.x - 24), 22};
+	const NAS2D::Rectangle<int> progressBarArea{{progBox.position.x + 12, progBox.position.y + 52}, progressBarSize};
 	drawProgressBar(
 		selectedFactory->productionTurnsCompleted(),
 		selectedFactory->productionTurnsToComplete(),
-		{progressBarPosition, progressBarSize}
+		progressBarArea
 	);
 
-	const auto text = std::to_string(selectedFactory->productionTurnsCompleted()) + " / " + std::to_string(selectedFactory->productionTurnsToComplete());
-	const auto turnsTitlePosition = progressBarPosition + NAS2D::Vector{0, 36};
-	const auto turnsTextPosition = NAS2D::Point{mRect.size.x - fontMedium.width(text) - 10, turnsTitlePosition.y};
-	renderer.drawText(fontMediumBold, "Turns", turnsTitlePosition, constants::PrimaryTextColor);
-	renderer.drawText(fontMedium, text, turnsTextPosition, constants::PrimaryTextColor);
+	const auto text = "Turns: " + std::to_string(selectedFactory->productionTurnsCompleted()) + " / " + std::to_string(selectedFactory->productionTurnsToComplete());
+	renderer.drawText(font, text, NAS2D::Point<int>{progBox.position.x + 12, progBox.position.y + 80}, reportTheme::TextSecondary);
 }
 
 
 void FactoryReport::update()
 {
-	ControlContainer::update();
 	auto& renderer = NAS2D::Utility<NAS2D::Renderer>::get();
 	draw(renderer);
+	ControlContainer::update();
+
+	if (selectedFactory && selectedProductType != ProductType::PRODUCT_NONE)
+	{
+		mTxtProductDescription.draw(renderer);
+	}
 }
 
 
@@ -537,14 +574,55 @@ void FactoryReport::draw(NAS2D::Renderer& renderer) const
 {
 	if (!visible()) { return; }
 
-	const auto positionX = cboFilterByProduct.area().position.x + cboFilterByProduct.area().size.x;
-	renderer.drawLine(NAS2D::Point{positionX + 10, mRect.position.y + 10}, NAS2D::Point{positionX + 10, mRect.position.y + mRect.size.y - 10}, constants::PrimaryTextColor);
-	const auto textPosition = cboFilterByProduct.position() + NAS2D::Vector{0, -font.height() - constants::MarginTight};
-	renderer.drawText(font, "Filter by Product", textPosition, constants::PrimaryTextColor);
+	const auto origin = area().startPoint();
+	const int dividerX = origin.x + 474;
+
+	renderer.drawLine(
+		NAS2D::Point<int>{dividerX, origin.y + 12},
+		NAS2D::Point<int>{dividerX, area().endPoint().y - 12},
+		reportTheme::DividerColor
+	);
+	renderer.drawText(font, "Filter by Product", NAS2D::Point<int>{cboFilterByProduct.position().x, cboFilterByProduct.position().y - font.height() - constants::MarginTight}, reportTheme::TextSecondary);
+
+	// Left-column 3-tile KPI strip
+	const auto allFactories = mStructureManager.getStructures<Factory>();
+	int activeCount = 0;
+	int idleOrOffCount = 0;
+	for (const auto* f : allFactories)
+	{
+		if (f->operational() && !f->isIdle()) { ++activeCount; }
+		else { ++idleOrOffCount; }
+	}
+	const int tileY = origin.y + 80;
+	const int tileW = (446 - 16) / 3;
+	const int tileH = 52;
+	reportTheme::drawKpiTile(renderer, {{origin.x + 16, tileY}, {tileW, tileH}}, font, fontMediumBold, "TOTAL FACTORIES", std::to_string(allFactories.size()), reportTheme::TextPrimary);
+	reportTheme::drawKpiTile(renderer, {{origin.x + 24 + tileW, tileY}, {tileW, tileH}}, font, fontMediumBold, "ACTIVE", std::to_string(activeCount), reportTheme::StatusGood);
+	reportTheme::drawKpiTile(renderer, {{origin.x + 32 + tileW * 2, tileY}, {tileW, tileH}}, font, fontMediumBold, "IDLE / OFF", std::to_string(idleOrOffCount), idleOrOffCount > 0 ? reportTheme::StatusWarn : reportTheme::TextSecondary);
 
 	if (selectedFactory)
 	{
 		drawDetailPane(renderer);
 		drawProductPane(renderer);
+	}
+	else
+	{
+		reportTheme::drawEmptyStateCard(
+			renderer,
+			detailPanelRect,
+			fontBigBold,
+			fontMedium,
+			"No Factory Selected",
+			{
+				lstFactoryList.isEmpty()
+					? "No factories match the current filter."
+					: "Select a factory on the left to inspect production.",
+				"- Factories manufacture Robots, Trucks, Clothing, Medicine, and Parts.",
+				"- Finished non-robot products require an operational Warehouse with space.",
+				"- Overflow robots are stored in Warehouses until Robot Command slots open.",
+				"- Select a factory on the left or change filters to inspect production.",
+			},
+			reportTheme::AccentCyan
+		);
 	}
 }

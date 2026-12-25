@@ -1,7 +1,7 @@
 #include "SatellitesReport.h"
 
+#include "ReportTheme.h"
 #include "../../CacheFont.h"
-#include "../../Constants/UiConstants.h"
 #include "../../StructureManager.h"
 
 #include <libOPHD/EnumStructureID.h>
@@ -27,14 +27,12 @@ namespace
 		return false;
 	}
 
-	void drawCard(NAS2D::Renderer& renderer, const NAS2D::Rectangle<int>& rect, const NAS2D::Font& titleFont, const NAS2D::Font& bodyFont, const std::string& title, const std::string& countLine, const std::string& bonusLine, const NAS2D::Color& accent)
+	void drawSatCard(NAS2D::Renderer& renderer, const NAS2D::Rectangle<int>& rect, const NAS2D::Font& titleFont, const NAS2D::Font& bodyFont, const std::string& title, const std::string& countLine, const std::string& bonusLine, const NAS2D::Color& accent)
 	{
-		renderer.drawBoxFilled(rect, NAS2D::Color{24, 30, 38, 235});
-		renderer.drawBox(rect, accent);
-		renderer.drawBoxFilled(NAS2D::Rectangle<int>{rect.position, {rect.size.x, 4}}, accent);
-		renderer.drawText(titleFont, title, rect.position + NAS2D::Vector{14, 16}, NAS2D::Color::White);
-		renderer.drawText(bodyFont, countLine, rect.position + NAS2D::Vector{14, 46}, accent);
-		renderer.drawText(bodyFont, bonusLine, rect.position + NAS2D::Vector{14, 72}, NAS2D::Color{200, 212, 224});
+		reportTheme::drawCard(renderer, rect, accent);
+		renderer.drawText(titleFont, title, NAS2D::Point<int>{rect.position.x + 14, rect.position.y + 16}, reportTheme::TextPrimary);
+		renderer.drawText(bodyFont, countLine, NAS2D::Point<int>{rect.position.x + 14, rect.position.y + 46}, accent);
+		renderer.drawText(bodyFont, bonusLine, NAS2D::Point<int>{rect.position.x + 14, rect.position.y + 72}, reportTheme::TextSecondary);
 	}
 }
 
@@ -105,8 +103,8 @@ void SatellitesReport::onResize()
 void SatellitesReport::draw(NAS2D::Renderer& renderer) const
 {
 	const auto origin = area().startPoint();
-	renderer.drawText(fontBigBold, "Orbital Satellite Network", origin + NAS2D::Vector{16, 12}, constants::PrimaryTextColor);
-	renderer.drawLine(origin + NAS2D::Vector{16, 54}, origin + NAS2D::Vector{area().size.x - 16, 54}, constants::PrimaryColorVariant);
+	renderer.drawText(fontBigBold, "Orbital Satellite Network", NAS2D::Point<int>{origin.x + 16, origin.y + 12}, reportTheme::TextPrimary);
+	renderer.drawLine(NAS2D::Point<int>{origin.x + 16, origin.y + 54}, NAS2D::Point<int>{area().endPoint().x - 16, origin.y + 54}, reportTheme::DividerColor);
 
 	const int commSats = mSpaceProgram ? mSpaceProgram->commSats : 0;
 	const int solarSats = mSpaceProgram ? mSpaceProgram->solarPowerSats : 0;
@@ -121,7 +119,7 @@ void SatellitesReport::draw(NAS2D::Renderer& renderer) const
 	const int cardY = origin.y + 74;
 	const int cardHeight = 112;
 
-	drawCard(
+	drawSatCard(
 		renderer,
 		{{origin.x + 16, cardY}, {cardWidth, cardHeight}},
 		fontMediumBold,
@@ -129,10 +127,10 @@ void SatellitesReport::draw(NAS2D::Renderer& renderer) const
 		"Commsats",
 		"In Orbit: " + std::to_string(commSats),
 		commSats > 0 ? "Global planetary comms: ACTIVE" : "Launch 1 for global comm range",
-		commSats > 0 ? NAS2D::Color{85, 220, 255} : NAS2D::Color{110, 126, 145}
+		commSats > 0 ? reportTheme::AccentCyan : reportTheme::TextMuted
 	);
 
-	drawCard(
+	drawSatCard(
 		renderer,
 		{{origin.x + 32 + cardWidth, cardY}, {cardWidth, cardHeight}},
 		fontMediumBold,
@@ -140,10 +138,10 @@ void SatellitesReport::draw(NAS2D::Renderer& renderer) const
 		"Solar PowerSats",
 		"In Orbit: " + std::to_string(solarSats) + "  |  Receivers: " + std::to_string(receivers),
 		"Orbital Energy Bonus: +" + std::to_string(energyBonus),
-		solarSats > 0 ? NAS2D::Color{245, 200, 80} : NAS2D::Color{110, 126, 145}
+		solarSats > 0 ? reportTheme::StatusWarn : reportTheme::TextMuted
 	);
 
-	drawCard(
+	drawSatCard(
 		renderer,
 		{{origin.x + 48 + cardWidth * 2, cardY}, {cardWidth, cardHeight}},
 		fontMediumBold,
@@ -151,13 +149,21 @@ void SatellitesReport::draw(NAS2D::Renderer& renderer) const
 		"Survey Satellites",
 		"In Orbit: " + std::to_string(surveySats),
 		"Colony Morale Bonus: +" + std::to_string(moraleBonus) + " (cap +15)",
-		surveySats > 0 ? NAS2D::Color{110, 235, 145} : NAS2D::Color{110, 126, 145}
+		surveySats > 0 ? reportTheme::StatusGood : reportTheme::TextMuted
 	);
 
-	// Space Program Checklist
-	const int checkY = cardY + cardHeight + 36;
-	renderer.drawText(fontMediumBold, "Space Program Milestones", NAS2D::Point<int>{origin.x + 16, checkY}, constants::PrimaryTextColor);
-	renderer.drawText(fontBold, "Total Satellites in Orbit: " + std::to_string(totalSats) + "   |   Total Launches: " + std::to_string(totalLaunches), NAS2D::Point<int>{origin.x + 16, checkY + 26}, NAS2D::Color::White);
+	// Space Program Milestones Card
+	const int checkY = cardY + cardHeight + 24;
+	const NAS2D::Rectangle<int> milestoneRect{{origin.x + 16, checkY}, {area().size.x - 32, 210}};
+	reportTheme::drawCard(renderer, milestoneRect, reportTheme::AccentCyan);
+
+	renderer.drawText(fontMediumBold, "Space Program Milestones", NAS2D::Point<int>{origin.x + 34, checkY + 18}, reportTheme::TextPrimary);
+	renderer.drawText(
+		fontBold,
+		"Total Satellites in Orbit: " + std::to_string(totalSats) + "   |   Total Launches: " + std::to_string(totalLaunches),
+		NAS2D::Point<int>{origin.x + 34, checkY + 46},
+		reportTheme::AccentCyan
+	);
 
 	const bool step1 = hasTech(mResearchTracker, 6120);
 	const bool step2 = mStructureManager.operationalCount(StructureID::MassDriver) > 0;
@@ -169,8 +175,8 @@ void SatellitesReport::draw(NAS2D::Renderer& renderer) const
 		renderer.drawText(
 			fontMedium,
 			prefix + label,
-			NAS2D::Point<int>{origin.x + 24, checkY + 66 + row * 30},
-			done ? NAS2D::Color{110, 235, 145} : NAS2D::Color{185, 195, 208}
+			NAS2D::Point<int>{origin.x + 38, checkY + 82 + row * 30},
+			done ? reportTheme::StatusGood : reportTheme::TextSecondary
 		);
 	};
 
