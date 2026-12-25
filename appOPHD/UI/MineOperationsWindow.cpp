@@ -10,6 +10,7 @@
 #include "../TruckAvailability.h"
 #include "../MapObjects/Structures/MineFacility.h"
 
+#include <libOPHD/EnumIdleReason.h>
 #include <libOPHD/MapObjects/OreDeposit.h>
 
 #include <libControls/LoadRectangleSkin.h>
@@ -30,7 +31,7 @@ MineOperationsWindow::MineOperationsWindow() :
 	Window{constants::WindowMineOperations},
 	mFont{Control::getDefaultFont()},
 	mFontBold{Control::getDefaultFontBold()},
-	mUiIcon{getImage("ui/interface/mine.png")},
+	mUiIcon{getImage("ui/interface/product_robominer.png")},
 	mIcons{getImage("ui/icons.png")},
 	mPanel{loadRectangleSkin("ui/skin/textbox_normal")},
 	btnIdle{"Idle", {this, &MineOperationsWindow::onIdle}},
@@ -137,10 +138,28 @@ void MineOperationsWindow::drawClientArea(NAS2D::Renderer& renderer) const
 	const auto& mineYield = oreDepositYieldEnumToString(mFacility->oreDeposit().yield());
 	drawLabelAndValue(origin + NAS2D::Vector{148, 30}, "Mine Yield: ", mineYield);
 
-	const std::string statusString =
+	std::string statusString =
 		mFacility->extending() ? "Digging New Level" :
 		mFacility->oreDeposit().isExhausted() ? "Exhausted" :
 		mFacility->stateDescription();
+
+	if (!mFacility->extending() && !mFacility->oreDeposit().isExhausted() && mFacility->isIdle())
+	{
+		switch (mFacility->idleReason())
+		{
+		case IdleReason::InternalStorageFull:
+			statusString = "Idle (Storage Full)";
+			break;
+		case IdleReason::MineExhausted:
+			statusString = "Idle (Exhausted)";
+			break;
+		case IdleReason::PlayerSet:
+			statusString = "Idle (Paused)";
+			break;
+		default:
+			break;
+		}
+	}
 
 	drawLabelAndValue(origin + NAS2D::Vector{148, 45}, "Status: ", statusString);
 
@@ -148,6 +167,10 @@ void MineOperationsWindow::drawClientArea(NAS2D::Renderer& renderer) const
 	{
 		const auto extensionTimeRemaining = std::to_string(mFacility->digTimeRemaining());
 		drawLabelAndValue(origin + NAS2D::Vector{148, 60}, "Turns Remaining: ", extensionTimeRemaining);
+	}
+	else if (mFacility->isIdle() && mFacility->idleReason() == IdleReason::InternalStorageFull)
+	{
+		renderer.drawText(mFont, "No smelter route or smelter full", origin + NAS2D::Vector{148, 60}, NAS2D::Color{255, 200, 0});
 	}
 
 	const auto mineDepth = std::to_string(mFacility->oreDeposit().digDepth());

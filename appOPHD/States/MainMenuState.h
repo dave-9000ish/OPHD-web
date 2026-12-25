@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../UI/FileIo.h"
+#include "../UI/HelpDialog.h"
 
 #include <libControls/Label.h>
 
@@ -56,4 +57,5 @@ private:
 	NAS2D::State* mReturnState = this;
 	NAS2D::Fade mFade;
 	FileIo mFileIoDialog;
+	HelpDialog mHelpDialog;
 };

@@ -187,6 +187,7 @@ MapViewState::MapViewState(GameState& gameState, SavedGameFile& saveGameFile, Ev
 	mGameOptionsDialog{
 		{this, &MapViewState::onOpenSaveGameDialog},
 		{this, &MapViewState::onOpenLoadGameDialog},
+		{this, &MapViewState::onOpenHelpDialog},
 		{this, &MapViewState::onGameOver},
 		{this, &MapViewState::onReturnToGame},
 	},
@@ -233,6 +234,7 @@ MapViewState::MapViewState(GameState& gameState, const PlanetAttributes& planetA
 	mGameOptionsDialog{
 		{this, &MapViewState::onOpenSaveGameDialog},
 		{this, &MapViewState::onOpenLoadGameDialog},
+		{this, &MapViewState::onOpenHelpDialog},
 		{this, &MapViewState::onGameOver},
 		{this, &MapViewState::onReturnToGame},
 	},
@@ -495,6 +497,10 @@ void MapViewState::onKeyDown(NAS2D::KeyCode key, NAS2D::KeyModifier mod, bool /*
 		case NAS2D::KeyCode::F3:
 			mFileIoDialog.showOpen(constants::SaveGamePath);
 			updateModalActionButtons();
+			break;
+
+		case NAS2D::KeyCode::H:
+			onOpenHelpDialog();
 			break;
 
 		case NAS2D::KeyCode::Escape:

@@ -78,6 +78,7 @@ void MapViewState::initUi()
 	mGameOverDialog.hide();
 
 	mGameOptionsDialog.hide();
+	mHelpDialog.hide();
 
 	mAnnouncement.hide();
 	mMineOperationsWindow.hide();
@@ -195,6 +196,7 @@ void MapViewState::setupUiPositions(NAS2D::Vector<int> size)
 	mGameOverDialog.position(centerPosition(mGameOverDialog) - NAS2D::Vector{0, 100});
 	mAnnouncement.position(centerPosition(mAnnouncement) - NAS2D::Vector{0, 100});
 	mGameOptionsDialog.position(centerPosition(mGameOptionsDialog) - NAS2D::Vector{0, 100});
+	mHelpDialog.position(centerPosition(mHelpDialog));
 
 	mDiggerDirection.position(NAS2D::Point{centerPosition(mDiggerDirection).x, size.y / 2 - 125});
 
@@ -326,7 +328,8 @@ bool MapViewState::modalUiElementDisplayed() const
 {
 	return mGameOptionsDialog.visible() ||
 		mFileIoDialog.visible() ||
-		mGameOverDialog.visible();
+		mGameOverDialog.visible() ||
+		mHelpDialog.visible();
 }
 
 
@@ -405,6 +408,7 @@ void MapViewState::drawUI()
 	// Windows
 	mFileIoDialog.update();
 	mGameOptionsDialog.update();
+	mHelpDialog.update();
 	mWindowStack.update();
 
 	if (!modalUiElementDisplayed()) { mToolTip.update(); }
@@ -571,6 +575,14 @@ void MapViewState::onOpenLoadGameDialog()
 {
 	mGameOptionsDialog.hide();
 	mFileIoDialog.showOpen(constants::SaveGamePath);
+	updateModalActionButtons();
+}
+
+
+void MapViewState::onOpenHelpDialog()
+{
+	mGameOptionsDialog.hide();
+	mHelpDialog.show();
 	updateModalActionButtons();
 }
 

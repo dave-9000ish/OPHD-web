@@ -20,11 +20,13 @@ namespace
 GameOptionsDialog::GameOptionsDialog(
 	ClickHandler saveClickHandler,
 	ClickHandler loadClickHandler,
+	ClickHandler helpClickHandler,
 	ClickHandler exitClickHandler,
 	ClickHandler continueClickHandler
 ) :
 	Window{constants::WindowSystemTitle},
 	mContinueClickHandler{continueClickHandler},
+	mHelpClickHandler{helpClickHandler},
 	btnSave{"Save Game", saveClickHandler},
 	btnLoad{"Load Game", loadClickHandler},
 	btnHelp{"Help", {this, &GameOptionsDialog::onHelp}},
@@ -74,5 +76,10 @@ void GameOptionsDialog::onEnableChange()
 
 void GameOptionsDialog::onHelp()
 {
+	if (mHelpClickHandler)
+	{
+		mHelpClickHandler();
+		return;
+	}
 	shellOpenPath("https://wiki.outpost2.net/doku.php?id=outposthd:how_to_play");
 }

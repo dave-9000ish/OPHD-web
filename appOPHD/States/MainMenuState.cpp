@@ -29,7 +29,6 @@ MainMenuState::MainMenuState() :
 	mFade{{this, &MainMenuState::onFadeComplete}},
 	mFileIoDialog{{this, &MainMenuState::onLoadGame}}
 {
-	buttons[2].enabled(false);
 }
 
 
@@ -60,6 +59,7 @@ void MainMenuState::initialize()
 
 	mFileIoDialog.anchored(false);
 	mFileIoDialog.hide();
+	mHelpDialog.hide();
 
 	lblVersion.font(&Control::getDefaultFont());
 	lblVersion.color(NAS2D::Color::White);
@@ -93,6 +93,7 @@ void MainMenuState::positionButtons()
 	}
 
 	mFileIoDialog.position(center - mFileIoDialog.size() / 2);
+	mHelpDialog.position(center - mHelpDialog.size() / 2);
 
 	lblVersion.position(NAS2D::Point{0, 0} + renderer.size() - lblVersion.size());
 }
@@ -119,8 +120,6 @@ void MainMenuState::enableButtons()
 	{
 		button.enabled(true);
 	}
-
-	buttons[2].enabled(false);
 }
 
 
@@ -182,7 +181,7 @@ void MainMenuState::onFadeComplete()
  */
 void MainMenuState::onNewGame()
 {
-	if (mFileIoDialog.visible()) { return; }
+	if (mFileIoDialog.visible() || mHelpDialog.visible()) { return; }
 
 	disableButtons();
 
@@ -198,7 +197,7 @@ void MainMenuState::onNewGame()
  */
 void MainMenuState::onContinueGame()
 {
-	if (mFileIoDialog.visible()) { return; }
+	if (mFileIoDialog.visible() || mHelpDialog.visible()) { return; }
 	mFileIoDialog.showOpen(constants::SaveGamePath);
 }
 
@@ -208,7 +207,7 @@ void MainMenuState::onContinueGame()
  */
 void MainMenuState::onOptions()
 {
-	if (mFileIoDialog.visible()) { return; }
+	if (mFileIoDialog.visible() || mHelpDialog.visible()) { return; }
 }
 
 
@@ -217,8 +216,8 @@ void MainMenuState::onOptions()
  */
 void MainMenuState::onHelp()
 {
-	if (mFileIoDialog.visible()) { return; }
-	shellOpenPath("https://wiki.outpost2.net/doku.php?id=outposthd:how_to_play");
+	if (mFileIoDialog.visible() || mHelpDialog.visible()) { return; }
+	mHelpDialog.show();
 }
 
 
@@ -227,7 +226,7 @@ void MainMenuState::onHelp()
  */
 void MainMenuState::onQuit()
 {
-	if (mFileIoDialog.visible()) { return; }
+	if (mFileIoDialog.visible() || mHelpDialog.visible()) { return; }
 
 	disableButtons();
 	NAS2D::postQuitEvent();
@@ -245,7 +244,7 @@ NAS2D::State* MainMenuState::update()
 
 	renderer.drawImage(mBgImage, renderer.center() - mBgImage.size() / 2);
 
-	if (!mFileIoDialog.visible())
+	if (!mFileIoDialog.visible() && !mHelpDialog.visible())
 	{
 		const auto padding = NAS2D::Vector{5, 5};
 		const auto menuRect = NAS2D::Rectangle<int>::Create(buttons.front().area().position - padding, buttons.back().area().endPoint() + padding);
@@ -261,6 +260,11 @@ NAS2D::State* MainMenuState::update()
 	if (mFileIoDialog.visible())
 	{
 		mFileIoDialog.update();
+	}
+
+	if (mHelpDialog.visible())
+	{
+		mHelpDialog.update();
 	}
 
 	lblVersion.update();

@@ -104,7 +104,7 @@ void OreHaulRoutes::transportOreFromMines()
 			auto& smelter = *route.path.back()->structure();
 			auto& mineFacility = dynamic_cast<MineFacility&>(*route.path.front()->structure());
 
-			if (!smelter.operational()) { break; }
+			if (!smelter.operational()) { continue; }
 
 			const int oreHaulCapacity = getOreHaulCapacity(mineFacility);
 			const auto movementCap = StorableResources{oreHaulCapacity, oreHaulCapacity, oreHaulCapacity, oreHaulCapacity};

@@ -13,6 +13,7 @@
 #include "../UI/FactoryProduction.h"
 #include "../UI/GameOverDialog.h"
 #include "../UI/GameOptionsDialog.h"
+#include "../UI/HelpDialog.h"
 #include "../UI/IconGrid.h"
 #include "../UI/MajorEventAnnouncement.h"
 #include "../UI/MapObjectPicker.h"
@@ -252,6 +253,7 @@ private:
 
 	void onOpenSaveGameDialog();
 	void onOpenLoadGameDialog();
+	void onOpenHelpDialog();
 	void onReturnToGame();
 	void onGameOver();
 
@@ -336,6 +338,7 @@ private:
 	FileIo& mFileIoDialog;
 	GameOverDialog mGameOverDialog;
 	GameOptionsDialog mGameOptionsDialog;
+	HelpDialog mHelpDialog;
 	MajorEventAnnouncement mAnnouncement;
 	MineOperationsWindow mMineOperationsWindow;
 	NotificationArea mNotificationArea;

@@ -1,0 +1,183 @@
+#include "HelpDialog.h"
+
+#include "../CacheFont.h"
+#include "../Constants/UiConstants.h"
+
+#include <NAS2D/EnumKeyCode.h>
+#include <NAS2D/EventHandler.h>
+#include <NAS2D/Utility.h>
+
+#include <array>
+#include <string>
+
+
+namespace
+{
+	struct HelpTopic
+	{
+		const char* title;
+		const char* body;
+	};
+
+	constexpr std::array HelpTopics{
+		HelpTopic{
+			"Getting Started",
+			"1. Place the SEED Lander on a flat surface tile near an ore deposit.\n"
+			"   Keep at least 4 tiles from the map edges and leave adjacent tiles clear.\n\n"
+			"2. Click the Next Turn button (or press Enter) to deploy your initial\n"
+			"   colony: Command Center, SEED Power, SEED Factory, and SEED Smelter.\n\n"
+			"3. Deploy your RoboMiner onto a nearby ore deposit inside Comm Range\n"
+			"   (light blue circle on the minimap) to start producing ore.\n\n"
+			"4. Land your Cargo and Colonist Landers before the colony ship de-orbits.\n"
+			"   Watch the 'Orbit: N turns' countdown next to the turn counter.\n\n"
+			"5. Early on, bulldozing spent Landers recovers useful refined materials."
+		},
+		HelpTopic{
+			"Mining & Minerals",
+			"Note: The old red 'Not Implemented' icon on the Mine window was only a\n"
+			"placeholder portrait. Mining IS implemented!\n\n"
+			"How the ore chain works:\n"
+			"- Deploy a RoboMiner onto a surface ore deposit inside Comm Range to\n"
+			"  build a Mine Facility.\n"
+			"- Trucks automatically haul raw ore from each Mine Facility to the\n"
+			"  nearest operational Smelter (or SEED Smelter).\n"
+			"- Trucks REQUIRE an unobstructed surface path! Do NOT surround your\n"
+			"  SEED Smelter with tubes, buildings, landers, or robots.\n"
+			"- Toggle the Truck Route overlay (2nd icon on the bottom-right column)\n"
+			"  to verify an active haul route exists between your mine and smelter.\n"
+			"- If a mine has no route, its internal raw-ore buffer fills up and it\n"
+			"  switches to Idle (Storage Full) even with hundreds of ore remaining.\n"
+			"- Smelters refine 20 raw ore at a time into Common/Rare Metals and\n"
+			"  Minerals, which transfer automatically to Storage Tanks (or the CC).\n\n"
+			"Scaling up:\n"
+			"- Build Roads along haul paths to speed up truck trips.\n"
+			"- Manufacture extra Trucks in a Factory, store them in an operational\n"
+			"  Warehouse, then click 'Add Truck' in the Mine Operations window.\n"
+			"- When a mine depth runs dry, click 'Dig New Level' to go deeper."
+		},
+		HelpTopic{
+			"Power, Food & CHAP",
+			"- CHAP Facility: Provides air and life support required by most colony\n"
+			"  structures. Without an operational CHAP, connected buildings disable.\n\n"
+			"- Power: Solar Panel Arrays and SEED Power supply surface energy; build\n"
+			"  more power before expanding. Research unlocks the Fusion Reactor.\n\n"
+			"- Food: Agricultural Domes produce and store food for your colonists.\n"
+			"  Food is transferred to Command Centers as backup storage.\n\n"
+			"- Residential & Morale: Build Residences underground (connected by Air\n"
+			"  Shafts and Tubes). Parks, Recreation Centers, Commercial buildings,\n"
+			"  and research bonuses keep morale high and drive population growth."
+		},
+		HelpTopic{
+			"Robots & Factories",
+			"- RoboDozer: Clears/bulldozes rough terrain and demolishes structures or\n"
+			"  exhausted mines to reclaim materials.\n"
+			"- RoboDigger: Excavates underground caverns and digs Air Shafts down.\n"
+			"- RoboMiner: Builds a Mine Facility on a surface ore deposit (consumed).\n\n"
+			"Robot Command & Warehouses:\n"
+			"- You start with 3 robot command slots. Build Robot Command Centers\n"
+			"  to command more active robots.\n"
+			"- Finished non-robot products (Trucks, Clothing, Medicine) require an\n"
+			"  operational Warehouse with free space.\n"
+			"- If Robot Command capacity is full when a robot finishes, it is now\n"
+			"  moved to an operational Warehouse and auto-deployed when slots open."
+		},
+		HelpTopic{
+			"Research & Upgrades",
+			"- Build a Laboratory (underground) for Standard research and a Hot\n"
+			"  Laboratory (surface) for Hot research.\n"
+			"- Open Reports (F1) -> Research tab to pick active topics.\n"
+			"- Use the All / Available / Completed filter buttons to browse the\n"
+			"  full tech tree, see prerequisites ([Done]/[Needed]), and inspect\n"
+			"  each topic's exact Effects before researching.\n"
+			"- Researched modifiers (maintenance cost, recycling return, decay,\n"
+			"  breakdown risk, build cost, morale, fertility, mortality) and Mk II\n"
+			"  upgrades (Comm Tower range, Solar/Smelter output, Robot Command\n"
+			"  capacity, Lab/Factory speed) apply automatically across your colony."
+		},
+		HelpTopic{
+			"Controls & Shortcuts",
+			"Camera & Depth:\n"
+			"- W / A / S / D or Arrow keys: Pan map (hold Shift to move 5 tiles)\n"
+			"- 0: Surface   1-4: Underground levels 1-4\n"
+			"- Page Up / Page Down: Move up/down one depth level\n"
+			"- Home / End: Jump to surface / max depth\n"
+			"- Left-click an Air Shaft: Jump to connected level (Shift+click = up)\n\n"
+			"Actions & Windows:\n"
+			"- Enter: End turn (auto-saves to autosave.xml if enabled in config.xml)\n"
+			"- Right-click (or Middle-click): Inspect tile / structure / robot\n"
+			"- Double-click a structure: Open its matching Report panel\n"
+			"- Escape: Cancel placement / close windows\n"
+			"- F1: Reports   F2: Save Game   F3: Load Game   H: Colony Guide & FAQ"
+		},
+	};
+}
+
+
+HelpDialog::HelpDialog() :
+	Window{"OutpostHD - Colony Guide & FAQ"},
+	lstTopics{{this, &HelpDialog::onTopicSelected}},
+	txtContent{getFontMedium(), constants::PrimaryTextColor},
+	btnClose{"Close", {80, 24}, {this, &HelpDialog::onClose}}
+{
+	size({720, 460});
+
+	lstTopics.size({185, 390});
+	for (std::size_t i = 0; i < HelpTopics.size(); ++i)
+	{
+		lstTopics.add(HelpTopics[i].title, static_cast<int>(i));
+	}
+	add(lstTopics, {constants::Margin, sWindowTitleBarHeight + constants::Margin});
+
+	txtContent.size({mRect.size.x - lstTopics.size().x - constants::Margin * 3, 390});
+	add(txtContent, {lstTopics.size().x + constants::Margin * 2, sWindowTitleBarHeight + constants::Margin});
+
+	add(btnClose, {mRect.size.x - btnClose.size().x - constants::Margin, mRect.size.y - btnClose.size().y - constants::Margin});
+
+	anchored(true);
+	lstTopics.selectedIndex(0);
+	onTopicSelected();
+
+	NAS2D::Utility<NAS2D::EventHandler>::get().keyDown().connect({this, &HelpDialog::onKeyDown});
+}
+
+
+HelpDialog::~HelpDialog()
+{
+	NAS2D::Utility<NAS2D::EventHandler>::get().keyDown().disconnect({this, &HelpDialog::onKeyDown});
+}
+
+
+void HelpDialog::onKeyDown(NAS2D::KeyCode key, NAS2D::KeyModifier /*mod*/, bool /*repeat*/)
+{
+	if (!visible())
+	{
+		return;
+	}
+
+	if (key == NAS2D::KeyCode::Escape || key == NAS2D::KeyCode::H)
+	{
+		onClose();
+	}
+}
+
+
+void HelpDialog::onTopicSelected()
+{
+	if (!lstTopics.isItemSelected())
+	{
+		txtContent.text("");
+		return;
+	}
+
+	const auto index = static_cast<std::size_t>(lstTopics.selected().userData);
+	if (index < HelpTopics.size())
+	{
+		txtContent.text(HelpTopics[index].body);
+	}
+}
+
+
+void HelpDialog::onClose()
+{
+	hide();
+}

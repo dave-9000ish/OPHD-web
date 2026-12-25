@@ -310,6 +310,18 @@ void MapViewState::transportResourcesToStorage()
 void MapViewState::updateResources()
 {
 	mOreHaulRoutes->updateRoutes();
+	for (const auto* mine : mStructureManager.getStructures<MineFacility>())
+	{
+		if (mine->isOperable() && !mine->forceIdle() && !mine->extending() && !mOreHaulRoutes->hasRoute(*mine))
+		{
+			mNotificationArea.push({
+				"Mine Route Blocked",
+				"A Mine Facility has no unblocked surface route to a Smelter. Keep tiles around Smelters clear of tubes/buildings and check the Truck Route overlay.",
+				mine->xyz(),
+				NotificationArea::NotificationType::Warning
+			});
+		}
+	}
 	mOreHaulRoutes->transportOreFromMines();
 	transportResourcesToStorage();
 	updatePlayerResources();

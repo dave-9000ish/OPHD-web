@@ -21,6 +21,7 @@ public:
 	GameOptionsDialog(
 		ClickHandler saveClickHandler,
 		ClickHandler loadClickHandler,
+		ClickHandler helpClickHandler,
 		ClickHandler exitClickHandler,
 		ClickHandler continueClickHandler
 	);
@@ -34,6 +35,7 @@ protected:
 
 private:
 	ClickHandler mContinueClickHandler;
+	ClickHandler mHelpClickHandler;
 	Button btnSave;
 	Button btnLoad;
 	Button btnHelp;
