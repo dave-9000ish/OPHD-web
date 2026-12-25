@@ -172,6 +172,10 @@ namespace
 		if (unlock.value == "placeholder_factory_production_upgrade") { return "Upgrade: Factory Production Speed +25%"; }
 		if (unlock.value == "placeholder_faster_robots" || unlock.value == "placeholder_robots_work_faster") { return "Upgrade: Robot Lifespan +40 turns"; }
 		if (unlock.value == "RID_EXPLORER_BOT") { return "Unlocks Explorer Bot design"; }
+		if (unlock.value == "solar_storm") { return "Event Defense: Solar Storm prediction & shielding"; }
+		if (unlock.value == "meteors") { return "Event Defense: Meteor Shower tracking & mitigation"; }
+		if (unlock.value == "plague") { return "Event Defense: Outbreak warning & quarantine"; }
+		if (unlock.value == "no_more_plagues_placeholder") { return "Event Defense: Permanent Plague immunity"; }
 		if (unlock.value == "Nursery") { return "Enhances Nursery support"; }
 		if (unlock.value == "RobotCommand") { return "Enhances Robot Command integration"; }
 		return {};

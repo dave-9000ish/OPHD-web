@@ -141,7 +141,7 @@ void MapViewState::updatePopulation()
 			mStructureManager.operationalCount(StructureClass::University),
 			mStructureManager.operationalCount(StructureClass::Nursery),
 			mStructureManager.operationalCount(StructureClass::MedicalCenter),
-			mResearchEffects.populationFertilityBonus,
+			mResearchEffects.populationFertilityBonus + mColonyEvents.totalFertilityModifier(),
 			mResearchEffects.populationMortalityReduction
 		});
 
@@ -265,6 +265,14 @@ void MapViewState::updateMorale()
 	if (mSpaceProgram.surveyMoraleBonus() > 0)
 	{
 		mMorale.journalMoraleChange({"Orbital Survey Satellites", mSpaceProgram.surveyMoraleBonus()});
+	}
+
+	for (const auto& modifier : mColonyEvents.modifiers())
+	{
+		if (modifier.moraleDelta != 0)
+		{
+			mMorale.journalMoraleChange({modifier.label + " (" + std::to_string(modifier.turnsRemaining) + "t)", modifier.moraleDelta});
+		}
 	}
 }
 
@@ -617,6 +625,7 @@ void MapViewState::updateResearchProgress()
 
 void MapViewState::notifyResearchCompleted(const Technology& technology)
 {
+	mColonyEvents.addModifier({"Research Breakthrough", 3, 0.0f, 5});
 	playSoundEffect(SoundEffect::ResearchComplete);
 	mNotificationArea.push({
 		"Research Completed",
@@ -668,6 +677,107 @@ void MapViewState::updateResearch()
 	}
 
 	// remove obsolete structures from available structure list
+}
+
+
+void MapViewState::updateColonyEvents()
+{
+	std::vector<int> completedIds;
+	completedIds.reserve(mResearchTracker.completedResearch().size());
+	for (const auto id : mResearchTracker.completedResearch())
+	{
+		completedIds.push_back(id);
+	}
+	const auto countermeasures = ColonyEvents::countermeasuresFromTechIds(completedIds);
+	const uint32_t roll = static_cast<uint32_t>(mTurnCount) * 2654435761u + static_cast<uint32_t>(mPopulationModel.getPopulations().size()) * 97u + static_cast<uint32_t>(mStructureManager.count()) * 31u;
+	const auto outcome = mColonyEvents.evaluateTurn(mTurnCount, roll, countermeasures);
+
+	if (outcome.triggered == ColonyEventType::None)
+	{
+		return;
+	}
+
+	if (outcome.isWarning)
+	{
+		playSoundEffect(SoundEffect::AlertWarning);
+		mNotificationArea.push({
+			outcome.title,
+			outcome.message,
+			{{-1, -1}, 0},
+			NotificationArea::NotificationType::Warning
+		});
+		return;
+	}
+
+	const auto applyDamage = [&](bool surfaceOnly, int damage)
+	{
+		if (damage <= 0) { return; }
+		std::vector<Structure*> candidates;
+		for (auto* s : mStructureManager.allStructures())
+		{
+			if (!s || s->destroyed() || s->isCommand() || s->isLander()) { continue; }
+			const bool isSurface = (s->xyz().z == 0);
+			if (surfaceOnly == isSurface)
+			{
+				candidates.push_back(s);
+			}
+		}
+		if (candidates.empty()) { return; }
+		const std::size_t hits = std::min<std::size_t>(2, candidates.size());
+		for (std::size_t i = 0; i < hits; ++i)
+		{
+			const auto idx = (static_cast<std::size_t>(roll) + i * 7u) % candidates.size();
+			auto* target = candidates[idx];
+			const int floorIntegrity = outcome.mitigated ? 15 : 5;
+			target->integrity(std::max(floorIntegrity, target->integrity() - damage));
+		}
+	};
+
+	if (outcome.surfaceDamage > 0)
+	{
+		applyDamage(true, outcome.surfaceDamage);
+	}
+	if (outcome.undergroundDamage > 0)
+	{
+		applyDamage(false, outcome.undergroundDamage);
+	}
+
+	if (outcome.bonusResources > 0)
+	{
+		addRefinedResources({outcome.bonusResources, outcome.bonusResources, outcome.bonusResources / 2, outcome.bonusResources / 2});
+		updatePlayerResources();
+	}
+
+	if (outcome.bonusResearch > 0)
+	{
+		for (const auto labType : {LabType::Standard, LabType::Hot})
+		{
+			if (const auto activeId = mResearchTracker.activeResearch(labType))
+			{
+				const auto& technology = mTechnologyReader.technologyFromId(*activeId);
+				if (mResearchTracker.addProgress(technology, outcome.bonusResearch))
+				{
+					notifyResearchCompleted(technology);
+				}
+				break;
+			}
+		}
+	}
+
+	const bool positive = (outcome.bonusResearch > 0 || outcome.bonusResources > 0 || outcome.prevented);
+	const auto notifType = positive
+		? NotificationArea::NotificationType::Success
+		: outcome.mitigated
+			? NotificationArea::NotificationType::Warning
+			: NotificationArea::NotificationType::Critical;
+
+	playSoundEffect(positive ? SoundEffect::ResearchComplete : (outcome.mitigated ? SoundEffect::AlertWarning : SoundEffect::AlertCritical));
+	mNotificationArea.push({
+		outcome.title,
+		outcome.message,
+		{{-1, -1}, 0},
+		notifType
+	});
 }
 
 
@@ -853,6 +963,7 @@ void MapViewState::nextTurn()
 
 	updateResearchProgress();
 	updateResearch();
+	updateColonyEvents();
 
 	if (!mColonyShip.crashed())
 	{

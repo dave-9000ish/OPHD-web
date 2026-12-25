@@ -29,6 +29,7 @@
 #include "../UI/RobotDeploymentSummary.h"
 #include "../UI/CheatMenu.h"
 
+#include <libOPHD/ColonyEvents.h>
 #include <libOPHD/PlanetAttributes.h>
 #include <libOPHD/SpaceProgram.h>
 #include <libOPHD/StorableResources.h>
@@ -189,6 +190,7 @@ private:
 	void notifyResearchCompleted(const Technology& technology);
 	void notifyResearchLabsIdle();
 	void updateResearch();
+	void updateColonyEvents();
 	void unlockStructure(const Technology& technology, const std::string& structureName);
 
 	// TURN LOGIC
@@ -281,6 +283,7 @@ private:
 
 	ResearchTracker mResearchTracker;
 	ResearchEffects mResearchEffects{};
+	ColonyEvents mColonyEvents{};
 	SpaceProgram mSpaceProgram{};
 	TechnologyCatalog mTechnologyReader;
 	bool mResearchLabsIdleNotified = false;

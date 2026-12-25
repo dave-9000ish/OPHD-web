@@ -114,6 +114,7 @@ void MapViewState::onDeployColonistLander()
 	playSoundEffect(SoundEffect::LanderDeploy);
 	if (mTurnNumberOfLanding > mTurnCount) {
 		mTurnNumberOfLanding = mTurnCount;
+		mColonyEvents.addModifier({"Survived the Voyage", 4, 0.15f, 15});
 	}
 	mPopulationModel.addPopulation({0, 10, 20, 20, 0});
 }

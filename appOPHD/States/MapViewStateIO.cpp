@@ -206,6 +206,31 @@ void MapViewState::save(SavedGameFile& savedGameFile)
 			{"victory_turn", mSpaceProgram.victoryTurn},
 		}}
 	));
+	{
+		auto* colonyEventsElement = NAS2D::dictionaryToAttributes(
+			"colony_events",
+			NAS2D::Dictionary{{
+				{"cooldown", mColonyEvents.cooldownTurns()},
+				{"last_turn", mColonyEvents.lastEventTurn()},
+				{"survived", mColonyEvents.eventsSurvived()},
+				{"pending_type", static_cast<int>(mColonyEvents.pendingEvent().type)},
+				{"pending_turns", mColonyEvents.pendingEvent().turnsUntilImpact},
+			}}
+		);
+		for (const auto& modifier : mColonyEvents.modifiers())
+		{
+			colonyEventsElement->linkEndChild(NAS2D::dictionaryToAttributes(
+				"modifier",
+				NAS2D::Dictionary{{
+					{"label", modifier.label},
+					{"morale", modifier.moraleDelta},
+					{"fertility", modifier.fertilityDelta},
+					{"turns", modifier.turnsRemaining},
+				}}
+			));
+		}
+		root->linkEndChild(colonyEventsElement);
+	}
 	root->linkEndChild(NAS2D::dictionaryToAttributes("turns", NAS2D::Dictionary{{{"count", mTurnCount}}}));
 
 	const auto& population = mPopulationModel.getPopulations();
@@ -320,6 +345,36 @@ void MapViewState::load(SavedGameFile& savedGameFile)
 		mSpaceProgram.victoryTurn = spDict.get<int>("victory_turn", 0);
 	}
 	mStructureManager.spaceProgram(mSpaceProgram);
+
+	mColonyEvents = ColonyEvents{};
+	if (auto* colonyEventsElement = root->firstChildElement("colony_events"))
+	{
+		const auto evDict = NAS2D::attributesToDictionary(*colonyEventsElement);
+		PendingColonyEvent pending{};
+		pending.type = static_cast<ColonyEventType>(evDict.get<int>("pending_type", 0));
+		pending.turnsUntilImpact = evDict.get<int>("pending_turns", 0);
+		pending.warned = (pending.type != ColonyEventType::None);
+
+		std::vector<TransientModifier> modifiers;
+		for (auto* modEl = colonyEventsElement->firstChildElement("modifier"); modEl != nullptr; modEl = modEl->nextSiblingElement("modifier"))
+		{
+			const auto modDict = NAS2D::attributesToDictionary(*modEl);
+			modifiers.push_back(TransientModifier{
+				modDict.get("label", std::string{}),
+				modDict.get<int>("morale", 0),
+				modDict.get<float>("fertility", 0.0f),
+				modDict.get<int>("turns", 0),
+			});
+		}
+
+		mColonyEvents.restoreState(
+			evDict.get<int>("cooldown", 18),
+			evDict.get<int>("last_turn", 0),
+			evDict.get<int>("survived", 0),
+			pending,
+			std::move(modifiers)
+		);
+	}
 
 	mResourceBreakdownPanel.previousResources() = readResources(*root, "prev_resources");
 	readPopulation(root->firstChildElement("population"));

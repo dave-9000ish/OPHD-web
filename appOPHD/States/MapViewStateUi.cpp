@@ -655,6 +655,7 @@ void MapViewState::onLaunchSatellite(SatelliteType type)
 
 	removeRefinedResources(cost);
 	mSpaceProgram.recordSatelliteLaunch(type);
+	mColonyEvents.addModifier({"Orbital Milestone", 5, 0.0f, 10});
 	mStructureManager.spaceProgram(mSpaceProgram);
 	mStructureManager.updateEnergy();
 	updatePlayerResources();
