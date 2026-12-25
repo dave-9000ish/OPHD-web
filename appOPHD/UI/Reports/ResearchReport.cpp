@@ -30,10 +30,10 @@
 #include <NAS2D/Resource/Font.h>
 #include <NAS2D/Resource/Image.h>
 
-
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <string>
 #include <vector>
 
 
@@ -43,49 +43,101 @@ namespace
 	constexpr NAS2D::Vector<int> CategoryIconSize{64, 64};
 	constexpr NAS2D::Vector<int> TopicIconSize{128, 128};
 	constexpr NAS2D::Vector<int> StartResearchButtonSize{140, 30};
+	constexpr NAS2D::Vector<int> FilterButtonSize{92, 22};
 	constexpr auto TopicProgressBarHeight = 20;
 	constexpr auto MarginSize = 10;
 
 	constexpr NAS2D::Rectangle<int> HotLabIconRect = {{32, 224}, LabTypeIconSize};
 	constexpr NAS2D::Rectangle<int> StandardLabIconRect = {{0, 224}, LabTypeIconSize};
 
+	constexpr NAS2D::Rectangle<int> TopicCompleteIconRect = {{0, 192}, {24, 24}};
 	constexpr NAS2D::Rectangle<int> TopicInProgressIconRect = {{24, 192}, {24, 24}};
 	constexpr uint64_t TopicInProgressIconSpinPeriod = 2500;
-
-	// Will be used in future change sets
-	//constexpr NAS2D::Rectangle<int> TopicCompleteIconRect = {{0, 192}, {24, 24}};
 
 	constexpr NAS2D::Vector<int> CategorySelectorPadding{2, 2};
 	constexpr NAS2D::Vector<int> SectionPadding{10, 10};
 
-	std::vector<ListBoxItemText> availableTopics(const std::string& categoryName, const TechnologyCatalog& catalog, const ResearchTracker& tracker)
-	{
-		std::vector<ListBoxItemText> itemsToAdd;
-		for (const auto& topic : catalog.technologiesInCategory(categoryName))
-		{
-			if (!tracker.isCompleted(topic.id) && tracker.prerequisitesMet(topic))
-			{
-				itemsToAdd.emplace_back(ListBoxItemText{topic.name, topic.id});
-			}
-		}
+	const NAS2D::Color StatusActiveColor{110, 255, 165};
+	const NAS2D::Color StatusAvailableColor{255, 255, 255};
+	const NAS2D::Color StatusLockedColor{140, 145, 150};
+	const NAS2D::Color StatusCompletedColor{110, 215, 125};
 
-		return itemsToAdd;
+
+	int statusSortRank(ResearchTopicListItem::Status status)
+	{
+		switch (status)
+		{
+		case ResearchTopicListItem::Status::Active:
+			return 0;
+		case ResearchTopicListItem::Status::Available:
+			return 1;
+		case ResearchTopicListItem::Status::Locked:
+			return 2;
+		case ResearchTopicListItem::Status::Completed:
+			return 3;
+		}
+		return 4;
 	}
+
+
+	NAS2D::Color statusColor(ResearchTopicListItem::Status status)
+	{
+		switch (status)
+		{
+		case ResearchTopicListItem::Status::Active:
+			return StatusActiveColor;
+		case ResearchTopicListItem::Status::Available:
+			return StatusAvailableColor;
+		case ResearchTopicListItem::Status::Locked:
+			return StatusLockedColor;
+		case ResearchTopicListItem::Status::Completed:
+			return StatusCompletedColor;
+		}
+		return StatusAvailableColor;
+	}
+
+
+	bool isActiveResearch(const ResearchTracker& tracker, const Technology& technology)
+	{
+		return tracker.activeResearch(technology.labType) == technology.id;
+	}
+
+
+	int topicProgress(const ResearchTracker& tracker, int techId)
+	{
+		return tracker.isInProgress(techId) ? tracker.researchProgress(techId).progress : 0;
+	}
+
+
+	ResearchTopicListItem::Status topicStatus(const ResearchTracker& tracker, const Technology& technology)
+	{
+		if (tracker.isCompleted(technology.id))
+		{
+			return ResearchTopicListItem::Status::Completed;
+		}
+		if (isActiveResearch(tracker, technology))
+		{
+			return ResearchTopicListItem::Status::Active;
+		}
+		if (tracker.prerequisitesMet(technology))
+		{
+			return ResearchTopicListItem::Status::Available;
+		}
+		return ResearchTopicListItem::Status::Locked;
+	}
+
 
 	std::string labsOperationalText(int labCount)
 	{
 		return std::to_string(labCount) + (labCount == 1 ? " lab operational" : " labs operational");
 	}
 
+
 	LabType labType(const Structure& structure)
 	{
 		return structure.structureId() == StructureID::HotLaboratory ? LabType::Hot : LabType::Standard;
 	}
 
-	bool isActiveResearch(const ResearchTracker& tracker, const Technology& technology)
-	{
-		return tracker.activeResearch(technology.labType) == technology.id;
-	}
 
 	NAS2D::Angle topicInProgressIconRotation()
 	{
@@ -93,10 +145,6 @@ namespace
 		return NAS2D::Angle::degrees(360.0f * static_cast<float>(elapsed) / static_cast<float>(TopicInProgressIconSpinPeriod));
 	}
 
-	int topicProgress(const ResearchTracker& tracker, int techId)
-	{
-		return tracker.isInProgress(techId) ? tracker.researchProgress(techId).progress : 0;
-	}
 
 	void drawDetailsHeaderSeparator(NAS2D::Renderer& renderer, const NAS2D::Rectangle<int>& area)
 	{
@@ -104,6 +152,7 @@ namespace
 		const NAS2D::Point<int> lineEndPoint{area.endPoint() + NAS2D::Vector<int>{0, SectionPadding.y}};
 		renderer.drawLine(lineStartPoint, lineEndPoint, constants::PrimaryTextColor);
 	}
+
 
 	NAS2D::Rectangle<int> getCategorySlice(const int imageWidth, const int iconIndex)
 	{
@@ -117,6 +166,7 @@ namespace
 		return {sliceStartPosition, CategoryIconSize};
 	}
 
+
 	NAS2D::Point<int> getIconTextureCoords(const Technology& tech, const int textureWidth)
 	{
 		const auto columns = textureWidth / TopicIconSize.x;
@@ -125,6 +175,92 @@ namespace
 			(tech.iconIndex % columns) * TopicIconSize.x,
 			(tech.iconIndex / columns) * TopicIconSize.y};
 	}
+
+
+	std::string formatActiveLabSummary(const std::string& label, int labCount, LabType type, const TechnologyCatalog& catalog, const ResearchTracker& tracker)
+	{
+		std::string line = label + " (" + std::to_string(labCount) + "): ";
+		const auto activeId = tracker.activeResearch(type);
+		if (!activeId)
+		{
+			return line + "Idle";
+		}
+
+		const auto& tech = catalog.technologyFromId(*activeId);
+		const int progress = topicProgress(tracker, tech.id);
+		return line + tech.name + " (" + std::to_string(progress) + "/" + std::to_string(tech.cost) + ")";
+	}
+}
+
+
+int ResearchTopicListItem::ListBoxTheme::itemHeight() const
+{
+	return font.height() + 8;
+}
+
+
+void ResearchTopicListItem::draw(NAS2D::Renderer& renderer, NAS2D::Rectangle<int> drawRect, const ListBoxTheme& theme, bool isSelected, bool isHighlighted) const
+{
+	if (isHighlighted || isSelected)
+	{
+		renderer.drawBox(drawRect, isSelected ? StatusActiveColor : theme.itemBorderColorMouseHover);
+	}
+
+	const auto color = statusColor(status);
+	const int textY = drawRect.position.y + (drawRect.size.y - theme.font.height()) / 2;
+
+	// Left status dot
+	const NAS2D::Rectangle<int> dotRect{{drawRect.position.x + 6, drawRect.position.y + (drawRect.size.y - 6) / 2}, {6, 6}};
+	renderer.drawBoxFilled(dotRect, color);
+
+	// Left topic title
+	const NAS2D::Point<int> textPos{dotRect.endPoint().x + 6, textY};
+	renderer.drawTextShadow(theme.font, text, textPos, {1, 1}, color, NAS2D::Color::Black);
+
+	// Right-aligned badge: lab tag + progress/status
+	const std::string labTag = (labType == LabType::Hot) ? "[Hot] " : "[Std] ";
+	std::string statusTag;
+	switch (status)
+	{
+	case Status::Active:
+		statusTag = "ACTIVE " + std::to_string(progress) + "/" + std::to_string(cost);
+		break;
+	case Status::Completed:
+		statusTag = "Done";
+		break;
+	case Status::Locked:
+		statusTag = "Locked";
+		break;
+	case Status::Available:
+		statusTag = (progress > 0)
+			? (std::to_string(progress) + "/" + std::to_string(cost))
+			: (std::to_string(cost) + " pts");
+		break;
+	}
+
+	const std::string badge = labTag + statusTag;
+	const int badgeWidth = theme.font.width(badge);
+	const NAS2D::Point<int> badgePos{drawRect.endPoint().x - badgeWidth - 6, textY};
+	const auto badgeColor = (status == Status::Active)
+		? StatusActiveColor
+		: (status == Status::Completed)
+			? StatusCompletedColor
+			: (status == Status::Locked)
+				? StatusLockedColor
+				: NAS2D::Color{185, 225, 195};
+	renderer.drawText(theme.font, badge, badgePos, badgeColor);
+}
+
+
+bool ResearchTopicListItem::operator<(const ResearchTopicListItem& other) const
+{
+	const int lhsRank = statusSortRank(status);
+	const int rhsRank = statusSortRank(other.status);
+	if (lhsRank != rhsRank)
+	{
+		return lhsRank < rhsRank;
+	}
+	return text < other.text;
 }
 
 
@@ -138,19 +274,28 @@ ResearchReport::ResearchReport(const StructureManager& structureManager, TakeMeT
 	imageUiIcons{getImage("ui/icons.png")},
 	imageCategoryIcons{getImage("categoryicons.png")},
 	imageTopicIcons{getImage("topicicons.png")},
-	lstResearchTopics{{this, &ResearchReport::handleTopicChanged}},
+	lstResearchTopics{{getFontMedium()}, {this, &ResearchReport::handleTopicChanged}},
 	txtTopicDescription{getFontMedium(), constants::PrimaryTextColor},
-	btnStartResearch{constants::ResearchReportStartResearch, StartResearchButtonSize, {this, &ResearchReport::onStartResearch}}
+	btnStartResearch{constants::ResearchReportStartResearch, StartResearchButtonSize, {this, &ResearchReport::onStartResearch}},
+	btnFilterAll{"All", FilterButtonSize, {this, &ResearchReport::onFilterAll}},
+	btnFilterAvailable{"Available", FilterButtonSize, {this, &ResearchReport::onFilterAvailable}},
+	btnFilterCompleted{"Completed", FilterButtonSize, {this, &ResearchReport::onFilterCompleted}}
 {
 	auto& eventHandler = NAS2D::Utility<NAS2D::EventHandler>::get();
 	eventHandler.mouseButtonDown().connect({this, &ResearchReport::onMouseDown});
 	eventHandler.mouseMotion().connect({this, &ResearchReport::onMouseMove});
 
+	btnFilterAll.type(Button::Type::Toggle);
+	btnFilterAvailable.type(Button::Type::Toggle);
+	btnFilterCompleted.type(Button::Type::Toggle);
+	btnFilterAll.toggle(true);
+
 	add(lstResearchTopics, {});
-
 	add(txtTopicDescription, {});
-
 	add(btnStartResearch, {});
+	add(btnFilterAll, {});
+	add(btnFilterAvailable, {});
+	add(btnFilterCompleted, {});
 
 	mToolTip.add(mTooltipInProgress, constants::ToolTipActiveResearch);
 }
@@ -185,6 +330,14 @@ void ResearchReport::selectStructure(Structure& structure)
 		return;
 	}
 
+	if (mTopicFilter == TopicFilter::Completed)
+	{
+		mTopicFilter = TopicFilter::All;
+		btnFilterAll.toggle(true);
+		btnFilterAvailable.toggle(false);
+		btnFilterCompleted.toggle(false);
+	}
+
 	selectCategory(*category);
 	lstResearchTopics.selectIf([techId = *activeTechId](const auto& item) { return item.userData == techId; });
 }
@@ -212,11 +365,14 @@ void ResearchReport::refresh()
 
 	checkForLabAvailability();
 
-	resetCategorySelection();
+	const auto selectedTechId = lstResearchTopics.isItemSelected() ? lstResearchTopics.selected().userData : -1;
 	resetResearchDetails();
 	fillResearchTopicsList();
 
-	txtTopicDescription.text("");
+	if (selectedTechId >= 0)
+	{
+		lstResearchTopics.selectIf([selectedTechId](const auto& item) { return item.userData == selectedTechId; });
+	}
 
 	updateLayout();
 }
@@ -232,9 +388,14 @@ void ResearchReport::updateLayout()
 	mTooltipLabType.area({mLabIconPosition, LabTypeIconSize});
 
 	mCategoryHeaderTextPosition = {area().position + NAS2D::Vector<int>{SectionPadding.x * 3 + CategoryIconSize.x, SectionPadding.y}};
+	mActiveLabsStripPosition = {mCategoryHeaderTextPosition.x, mCategoryHeaderTextPosition.y + fontBigBold.height() + 4};
+
+	const int filterRowY = mActiveLabsStripPosition.y + fontMedium.height() * 2 + 8;
+	btnFilterAll.position({mCategoryHeaderTextPosition.x, filterRowY});
+	btnFilterAvailable.position({btnFilterAll.area().endPoint().x + 6, filterRowY});
+	btnFilterCompleted.position({btnFilterAvailable.area().endPoint().x + 6, filterRowY});
 
 	lstResearchTopics.area(mResearchTopicArea);
-
 	txtTopicDescription.area(mTopicDetailsArea);
 
 	btnStartResearch.position(mTopicDetailsIconPosition + NAS2D::Vector<int>{TopicIconSize.x + SectionPadding.x, 0});
@@ -350,6 +511,42 @@ void ResearchReport::selectCategory(CategoryPanel& category)
 }
 
 
+void ResearchReport::setTopicFilter(TopicFilter filter)
+{
+	mTopicFilter = filter;
+	btnFilterAll.toggle(filter == TopicFilter::All);
+	btnFilterAvailable.toggle(filter == TopicFilter::Available);
+	btnFilterCompleted.toggle(filter == TopicFilter::Completed);
+
+	const auto selectedTechId = lstResearchTopics.isItemSelected() ? lstResearchTopics.selected().userData : -1;
+	resetResearchDetails();
+	fillResearchTopicsList();
+
+	if (selectedTechId >= 0)
+	{
+		lstResearchTopics.selectIf([selectedTechId](const auto& item) { return item.userData == selectedTechId; });
+	}
+}
+
+
+void ResearchReport::onFilterAll()
+{
+	setTopicFilter(TopicFilter::All);
+}
+
+
+void ResearchReport::onFilterAvailable()
+{
+	setTopicFilter(TopicFilter::Available);
+}
+
+
+void ResearchReport::onFilterCompleted()
+{
+	setTopicFilter(TopicFilter::Completed);
+}
+
+
 void ResearchReport::setIconPositions()
 {
 	const auto startPoint{mTopicDetailsHeaderArea.startPoint()};
@@ -370,20 +567,20 @@ void ResearchReport::setSectionRects()
 		}
 	};
 
+	const int listTopY = area().position.y + SectionPadding.y + fontBigBold.height() + 4 + fontMedium.height() * 2 + 8 + FilterButtonSize.y + 8;
+
 	mResearchTopicArea =
 	{
 		{
 			area().position.x + MarginSize * 3 + CategoryIconSize.x,
-			area().position.y + fontBigBold.height() + MarginSize * 3
+			listTopY
 		},
-
 		{
 			((area().size.x / 3) * 2) - (MarginSize * 4) - CategoryIconSize.x,
-			area().size.y - MarginSize * 4 - fontBigBold.height()
+			area().endPoint().y - listTopY - MarginSize
 		}
 	};
 
-	
 	mTopicDetailsHeaderArea =
 	{
 		area().position + NAS2D::Vector<int>{SectionPadding.x * 2 + mResearchTopicArea.endPoint().x, SectionPadding.y},
@@ -405,7 +602,7 @@ void ResearchReport::setSectionRects()
 		topicDetailStart,
 		{
 			mTopicDetailsHeaderArea.size.x,
-			area().size.y - topicDetailStart.y + SectionPadding.x * 4
+			std::max(40, area().endPoint().y - topicDetailStart.y - SectionPadding.y)
 		}
 	};
 }
@@ -423,7 +620,7 @@ void ResearchReport::adjustCategoryIconSpacing()
 			area().position.x + MarginSize,
 			area().position.y + MarginSize + static_cast<int>(i) * CategoryIconSize.y + static_cast<int>(i) * padding
 		};
-		
+
 		mCategoryPanels[i].rect = {point, CategoryIconSize};
 	}
 }
@@ -461,9 +658,39 @@ void ResearchReport::resetCategorySelection()
 
 void ResearchReport::fillResearchTopicsList()
 {
-	std::vector<ListBoxItemText> itemsToAdd = availableTopics(mSelectedCategory->name, *mTechCatalog, *mResearchTracker);
+	if (!mSelectedCategory || !mTechCatalog || !mResearchTracker)
+	{
+		return;
+	}
+
+	std::vector<ResearchTopicListItem> itemsToAdd;
+	for (const auto& topic : mTechCatalog->technologiesInCategory(mSelectedCategory->name))
+	{
+		const auto status = topicStatus(*mResearchTracker, topic);
+		if (mTopicFilter == TopicFilter::Available &&
+			status != ResearchTopicListItem::Status::Available &&
+			status != ResearchTopicListItem::Status::Active)
+		{
+			continue;
+		}
+		if (mTopicFilter == TopicFilter::Completed &&
+			status != ResearchTopicListItem::Status::Completed)
+		{
+			continue;
+		}
+
+		itemsToAdd.push_back(ResearchTopicListItem{
+			topic.name,
+			topic.id,
+			status,
+			topic.labType,
+			topicProgress(*mResearchTracker, topic.id),
+			topic.cost,
+		});
+	}
+
 	std::sort(itemsToAdd.begin(), itemsToAdd.end());
-	
+
 	for (auto& item : itemsToAdd)
 	{
 		lstResearchTopics.add(item);
@@ -511,6 +738,18 @@ void ResearchReport::handleTopicChanged()
 
 	const auto& technology = selectedTechnology();
 	std::string description = technology.description;
+
+	if (!technology.requiredTechnologies.empty())
+	{
+		if (!description.empty()) { description += "\n\n"; }
+		description += "Prerequisites:";
+		for (const int reqId : technology.requiredTechnologies)
+		{
+			const bool done = mResearchTracker->isCompleted(reqId);
+			description += "\n- " + mTechCatalog->technologyFromId(reqId).name + (done ? " [Done]" : " [Needed]");
+		}
+	}
+
 	const auto effectsSummary = ResearchEffects::describeTechnologyEffects(technology);
 	if (!effectsSummary.empty())
 	{
@@ -518,6 +757,7 @@ void ResearchReport::handleTopicChanged()
 		description += effectsSummary;
 	}
 	txtTopicDescription.text(description);
+
 	mTopicDetailsIconUV = getIconTextureCoords(technology, imageTopicIcons.size().x);
 	updateStartResearchButton(technology);
 	updateInProgressToolTip(technology);
@@ -533,16 +773,43 @@ void ResearchReport::onStartResearch()
 	}
 
 	const auto& technology = selectedTechnology();
+	if (mResearchTracker->isCompleted(technology.id) || !mResearchTracker->prerequisitesMet(technology))
+	{
+		return;
+	}
+
 	mResearchTracker->setActiveResearch(technology);
 	playSoundEffect(SoundEffect::Click);
-	updateStartResearchButton(technology);
-	updateInProgressToolTip(technology);
+
+	const int techId = technology.id;
+	resetResearchDetails();
+	fillResearchTopicsList();
+	lstResearchTopics.selectIf([techId](const auto& item) { return item.userData == techId; });
 }
 
 
 void ResearchReport::updateStartResearchButton(const Technology& technology)
 {
-	btnStartResearch.enabled(!isActiveResearch(*mResearchTracker, technology));
+	const auto status = topicStatus(*mResearchTracker, technology);
+	switch (status)
+	{
+	case ResearchTopicListItem::Status::Completed:
+		btnStartResearch.text("Completed");
+		btnStartResearch.enabled(false);
+		break;
+	case ResearchTopicListItem::Status::Active:
+		btnStartResearch.text("Researching");
+		btnStartResearch.enabled(false);
+		break;
+	case ResearchTopicListItem::Status::Locked:
+		btnStartResearch.text("Locked");
+		btnStartResearch.enabled(false);
+		break;
+	case ResearchTopicListItem::Status::Available:
+		btnStartResearch.text(constants::ResearchReportStartResearch);
+		btnStartResearch.enabled(true);
+		break;
+	}
 }
 
 
@@ -555,6 +822,10 @@ void ResearchReport::updateInProgressToolTip(const Technology& technology)
 
 void ResearchReport::drawCategories(NAS2D::Renderer& renderer) const
 {
+	const auto& badgeFont = Control::getDefaultFont();
+	const auto activeStd = mResearchTracker ? mResearchTracker->activeResearch(LabType::Standard) : std::nullopt;
+	const auto activeHot = mResearchTracker ? mResearchTracker->activeResearch(LabType::Hot) : std::nullopt;
+
 	for (const auto& panel : mCategoryPanels)
 	{
 		const auto panelRect = NAS2D::Rectangle<int>::Create(
@@ -571,6 +842,44 @@ void ResearchReport::drawCategories(NAS2D::Renderer& renderer) const
 		}
 
 		renderer.drawSubImage(imageCategoryIcons, panel.rect.position, panel.imageSlice);
+
+		if (mTechCatalog && mResearchTracker)
+		{
+			int completedCount = 0;
+			int totalCount = 0;
+			bool hasActive = false;
+			for (const auto& topic : mTechCatalog->technologiesInCategory(panel.name))
+			{
+				++totalCount;
+				if (mResearchTracker->isCompleted(topic.id))
+				{
+					++completedCount;
+				}
+				if ((activeStd && *activeStd == topic.id) || (activeHot && *activeHot == topic.id))
+				{
+					hasActive = true;
+				}
+			}
+
+			if (totalCount > 0)
+			{
+				const std::string badgeText = std::to_string(completedCount) + "/" + std::to_string(totalCount);
+				const NAS2D::Vector<int> badgeSize{badgeFont.width(badgeText) + 6, badgeFont.height() + 2};
+				const NAS2D::Rectangle<int> badgeRect{
+					{panel.rect.endPoint().x - badgeSize.x, panel.rect.endPoint().y - badgeSize.y},
+					badgeSize
+				};
+				renderer.drawBoxFilled(badgeRect, NAS2D::Color{10, 20, 12, 220});
+				renderer.drawBox(badgeRect, NAS2D::Color{50, 120, 60});
+				renderer.drawText(badgeFont, badgeText, badgeRect.position + NAS2D::Vector<int>{3, 1}, NAS2D::Color::White);
+			}
+
+			if (hasActive)
+			{
+				const NAS2D::Rectangle<int> activeDot{{panel.rect.endPoint().x - 10, panel.rect.position.y + 2}, {8, 8}};
+				renderer.drawBoxFilled(activeDot, StatusActiveColor);
+			}
+		}
 	}
 }
 
@@ -578,6 +887,24 @@ void ResearchReport::drawCategories(NAS2D::Renderer& renderer) const
 void ResearchReport::drawCategoryHeader(NAS2D::Renderer& renderer) const
 {
 	renderer.drawText(fontBigBold, mSelectedCategory->name, mCategoryHeaderTextPosition, constants::PrimaryTextColor);
+}
+
+
+void ResearchReport::drawActiveLabsStrip(NAS2D::Renderer& renderer) const
+{
+	if (!mTechCatalog || !mResearchTracker)
+	{
+		return;
+	}
+
+	const auto stdLine = formatActiveLabSummary("Standard Labs", mLabsAvailable.standard, LabType::Standard, *mTechCatalog, *mResearchTracker);
+	const auto hotLine = formatActiveLabSummary("Hot Labs", mLabsAvailable.hot, LabType::Hot, *mTechCatalog, *mResearchTracker);
+
+	const auto stdColor = mResearchTracker->activeResearch(LabType::Standard) ? StatusActiveColor : NAS2D::Color{180, 190, 180};
+	const auto hotColor = mResearchTracker->activeResearch(LabType::Hot) ? StatusActiveColor : NAS2D::Color{180, 190, 180};
+
+	renderer.drawText(fontMedium, stdLine, mActiveLabsStripPosition, stdColor);
+	renderer.drawText(fontMedium, hotLine, mActiveLabsStripPosition + NAS2D::Vector<int>{0, fontMedium.height() + 2}, hotColor);
 }
 
 
@@ -618,11 +945,17 @@ void ResearchReport::drawTopicDetailsPanel(NAS2D::Renderer& renderer) const
 	renderer.drawSubImage(imageTopicIcons, mTopicDetailsIconPosition, {mTopicDetailsIconUV, TopicIconSize});
 
 	const auto& technology = selectedTechnology();
-	const auto progress = topicProgress(*mResearchTracker, technology.id);
-	const auto progressText = "Progress: " + std::to_string(progress) + " / " + std::to_string(technology.cost);
+	const bool completed = mResearchTracker->isCompleted(technology.id);
+	const int progress = completed ? technology.cost : topicProgress(*mResearchTracker, technology.id);
+	const auto progressText = "Progress: " + std::to_string(progress) + " / " + std::to_string(technology.cost) + (completed ? " (Complete)" : "");
 
 	auto progressTextPosition = mTopicProgressTextPosition;
-	if (isActiveResearch(*mResearchTracker, technology))
+	if (completed)
+	{
+		renderer.drawSubImage(imageUiIcons, mTopicInProgressIconPosition, TopicCompleteIconRect);
+		progressTextPosition.x += TopicCompleteIconRect.size.x + SectionPadding.x / 2;
+	}
+	else if (isActiveResearch(*mResearchTracker, technology))
 	{
 		renderer.drawSubImageRotated(imageUiIcons, mTopicInProgressIconPosition.to<float>(), TopicInProgressIconRect.to<float>(), topicInProgressIconRotation());
 		progressTextPosition.x += TopicInProgressIconRect.size.x + SectionPadding.x / 2;
@@ -638,6 +971,7 @@ void ResearchReport::draw(NAS2D::Renderer& renderer) const
 	drawCategories(renderer);
 	drawVerticalSectionSpacer(renderer, mCategoryPanels.front().rect.endPoint().x + SectionPadding.x);
 	drawCategoryHeader(renderer);
+	drawActiveLabsStrip(renderer);
 	drawVerticalSectionSpacer(renderer, (area().size.x / 3) * 2);
 	drawTopicHeaderPanel(renderer);
 	drawTopicDetailsPanel(renderer);

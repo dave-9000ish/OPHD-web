@@ -7,6 +7,7 @@ Output goes into <repo>/audio/{music,sfx}/ so the upstream `data` submodule stay
 
 from __future__ import annotations
 
+import argparse
 import math
 import random
 import struct
@@ -224,18 +225,18 @@ def generate_ambient_track(
 def gen_click(out_path: Path) -> None:
     dur = 0.065
     left, right = make_buffers(dur)
-    rng = random.Random(101)
+    phase = 0.0
     for i in range(len(left)):
         t = i / SAMPLE_RATE
-        env = smoothstep(0.0, 0.002, t) * math.exp(-t * 85.0)
-        body = math.sin(TWO_PI * (340.0 - 150.0 * t / dur) * t)
-        snap = (rng.random() * 2.0 - 1.0) * math.exp(-t * 220.0) * 0.22
-        v = (body * 0.72 + snap) * env
+        freq = 320.0 - 140.0 * (t / dur)
+        phase += TWO_PI * freq / SAMPLE_RATE
+        env = smoothstep(0.0, 0.003, t) * math.exp(-t * 78.0)
+        v = (math.sin(phase) * 0.78 + math.sin(2.0 * phase) * 0.14) * env
         left[i] = v
         right[i] = v * 0.96
     write_wav_and_encode(
         left, right, out_path,
-        "lowpass=f=2200:poles=2,highpass=f=90,volume=-4dB",
+        "lowpass=f=1300:poles=2,highpass=f=80,volume=-4dB",
     )
 
 
@@ -255,47 +256,46 @@ def gen_hover(out_path: Path) -> None:
 
 
 def gen_place_structure(out_path: Path) -> None:
-    dur = 0.36
+    dur = 0.34
     left, right = make_buffers(dur)
-    rng = random.Random(202)
     phase = 0.0
     for i in range(len(left)):
         t = i / SAMPLE_RATE
-        freq = 128.0 * math.exp(-t * 8.5) + 46.0
+        freq = 115.0 * math.exp(-t * 8.5) + 42.0
         phase += TWO_PI * freq / SAMPLE_RATE
-        thump = math.sin(phase) * smoothstep(0.0, 0.004, t) * math.exp(-t * 11.0)
-        latch_t = max(0.0, t - 0.055)
+        thump = math.sin(phase) * smoothstep(0.0, 0.005, t) * math.exp(-t * 11.5)
         latch = 0.0
-        if t >= 0.055:
+        if t >= 0.045:
+            latch_t = t - 0.045
             latch = (
-                math.sin(TWO_PI * 260.0 * latch_t) * 0.35
-                + math.sin(TWO_PI * 390.0 * latch_t) * 0.18
-                + (rng.random() * 2.0 - 1.0) * 0.12
-            ) * smoothstep(0.0, 0.004, latch_t) * math.exp(-latch_t * 28.0)
-        v = thump * 0.85 + latch * 0.5
+                math.sin(TWO_PI * 220.0 * latch_t) * 0.34
+                + math.sin(TWO_PI * 330.0 * latch_t) * 0.16
+            ) * smoothstep(0.0, 0.006, latch_t) * math.exp(-latch_t * 24.0)
+        v = thump * 0.88 + latch * 0.45
         left[i] = v
         right[i] = v * 0.98
     write_wav_and_encode(
         left, right, out_path,
-        "lowpass=f=1600:poles=2,highpass=f=35,aecho=0.8:0.5:35:0.15,volume=-2dB",
+        "lowpass=f=900:poles=2,highpass=f=35,aecho=0.8:0.45:30:0.12,volume=-2dB",
     )
 
 
 def gen_place_tube(out_path: Path) -> None:
-    dur = 0.19
+    dur = 0.18
     left, right = make_buffers(dur)
-    rng = random.Random(303)
+    phase = 0.0
     for i in range(len(left)):
         t = i / SAMPLE_RATE
-        env = smoothstep(0.0, 0.004, t) * math.exp(-t * 24.0)
-        seal = math.sin(TWO_PI * (220.0 + 90.0 * math.exp(-t * 30.0)) * t) * 0.58
-        air = (rng.random() * 2.0 - 1.0) * 0.25 * math.exp(-t * 35.0)
-        v = (seal + air) * env
+        freq = 145.0 + 115.0 * math.exp(-t * 28.0)
+        phase += TWO_PI * freq / SAMPLE_RATE
+        env = smoothstep(0.0, 0.005, t) * math.exp(-t * 22.0)
+        lock = math.sin(phase) * 0.72 + math.sin(TWO_PI * 410.0 * t) * 0.18 * math.exp(-t * 32.0)
+        v = lock * env
         left[i] = v
-        right[i] = v * 0.95
+        right[i] = v * 0.96
     write_wav_and_encode(
         left, right, out_path,
-        "lowpass=f=1900:poles=2,highpass=f=100,volume=-4dB",
+        "lowpass=f=1100:poles=2,highpass=f=90,volume=-4dB",
     )
 
 
@@ -327,21 +327,26 @@ def gen_bulldoze(out_path: Path) -> None:
     dur = 0.55
     left, right = make_buffers(dur)
     rng = random.Random(404)
-    smooth_l = 0.0
-    smooth_r = 0.0
+    s1_l = 0.0
+    s2_l = 0.0
+    s1_r = 0.0
+    s2_r = 0.0
+    phase = 0.0
     for i in range(len(left)):
         t = i / SAMPLE_RATE
-        env = smoothstep(0.0, 0.02, t) * math.exp(-t * 4.8)
-        nl = rng.random() * 2.0 - 1.0
-        nr = rng.random() * 2.0 - 1.0
-        smooth_l = smooth_l * 0.88 + nl * 0.12
-        smooth_r = smooth_r * 0.88 + nr * 0.12
-        sub = math.sin(TWO_PI * (72.0 - 26.0 * t / dur) * t) * 0.55
-        left[i] = (smooth_l * 1.15 + sub) * env
-        right[i] = (smooth_r * 1.15 + sub) * env
+        env = smoothstep(0.0, 0.025, t) * math.exp(-t * 4.8)
+        s1_l = s1_l * 0.95 + (rng.random() * 2.0 - 1.0) * 0.05
+        s2_l = s2_l * 0.95 + s1_l * 0.05
+        s1_r = s1_r * 0.95 + (rng.random() * 2.0 - 1.0) * 0.05
+        s2_r = s2_r * 0.95 + s1_r * 0.05
+        freq = 58.0 - 24.0 * (t / dur)
+        phase += TWO_PI * freq / SAMPLE_RATE
+        sub = math.sin(phase) * 0.62 + math.sin(TWO_PI * 87.0 * t) * 0.22
+        left[i] = (s2_l * 1.6 + sub) * env
+        right[i] = (s2_r * 1.6 + sub) * env
     write_wav_and_encode(
         left, right, out_path,
-        "lowpass=f=680:poles=2,highpass=f=32,aecho=0.8:0.6:55:0.20,volume=-2dB",
+        "lowpass=f=280:poles=2,highpass=f=28,aecho=0.8:0.5:50:0.16,volume=-2dB",
     )
 
 
@@ -428,28 +433,32 @@ def gen_lander_deploy(out_path: Path) -> None:
     dur = 1.05
     left, right = make_buffers(dur)
     rng = random.Random(505)
-    smooth_l = 0.0
-    smooth_r = 0.0
+    s1_l = 0.0
+    s2_l = 0.0
+    s1_r = 0.0
+    s2_r = 0.0
     phase = 0.0
     for i in range(len(left)):
         t = i / SAMPLE_RATE
-        # Soft retro-thruster wash fading down into touchdown thump
-        wash_env = smoothstep(0.0, 0.08, t) * (1.0 - smoothstep(0.35, 0.85, t))
-        smooth_l = smooth_l * 0.90 + (rng.random() * 2.0 - 1.0) * 0.10
-        smooth_r = smooth_r * 0.90 + (rng.random() * 2.0 - 1.0) * 0.10
+        # Doubly-smoothed warm sub-rumble transitioning into soft touchdown thump
+        wash_env = smoothstep(0.0, 0.09, t) * (1.0 - smoothstep(0.35, 0.82, t))
+        s1_l = s1_l * 0.95 + (rng.random() * 2.0 - 1.0) * 0.05
+        s2_l = s2_l * 0.95 + s1_l * 0.05
+        s1_r = s1_r * 0.95 + (rng.random() * 2.0 - 1.0) * 0.05
+        s2_r = s2_r * 0.95 + s1_r * 0.05
 
         thump = 0.0
         if t >= 0.48:
             tt = t - 0.48
-            freq = 95.0 * math.exp(-tt * 7.0) + 40.0
+            freq = 92.0 * math.exp(-tt * 7.0) + 38.0
             phase += TWO_PI * freq / SAMPLE_RATE
-            thump = math.sin(phase) * smoothstep(0.0, 0.006, tt) * math.exp(-tt * 6.5) * 0.85
+            thump = math.sin(phase) * smoothstep(0.0, 0.008, tt) * math.exp(-tt * 6.5) * 0.88
 
-        left[i] = smooth_l * wash_env * 0.8 + thump
-        right[i] = smooth_r * wash_env * 0.8 + thump
+        left[i] = s2_l * wash_env * 1.8 + thump
+        right[i] = s2_r * wash_env * 1.8 + thump
     write_wav_and_encode(
         left, right, out_path,
-        "lowpass=f=900:poles=2,highpass=f=30,aecho=0.8:0.6:80:0.22,volume=-2dB",
+        "lowpass=f=320:poles=2,highpass=f=30,aecho=0.8:0.55:75:0.18,volume=-2dB",
     )
 
 
@@ -489,60 +498,65 @@ def gen_depth_change(out_path: Path) -> None:
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description="Generate warm Ogg Vorbis audio assets for OutpostHD.")
+    parser.add_argument("--sfx-only", action="store_true", help="Regenerate only SFX files (skip ambient music).")
+    args = parser.parse_args()
+
     repo_root = Path(__file__).resolve().parent.parent
     audio_dir = repo_root / "audio"
     music_dir = audio_dir / "music"
     sfx_dir = audio_dir / "sfx"
 
-    print("Generating ambient music tracks...")
-    # D Dorian orbital synth pad
-    generate_ambient_track(
-        music_dir / "game_frontier.ogg",
-        duration_s=58.0,
-        root_midi=50,  # D3
-        chords=[
-            (50, 57, 62, 65),  # Dm7-ish
-            (48, 55, 60, 64),  # Cmaj7
-            (45, 52, 57, 60),  # Am7
-            (46, 53, 58, 62),  # Bbmaj7
-        ],
-        seed=17,
-        shimmer_scale=[62, 65, 67, 69, 72, 74],
-        lpf_hz=1550,
-        bell_rate_s=6.5,
-    )
-    # A Minor subterranean colony ambient
-    generate_ambient_track(
-        music_dir / "game_subterranean.ogg",
-        duration_s=56.0,
-        root_midi=45,  # A2
-        chords=[
-            (45, 52, 57, 60),  # Am
-            (41, 48, 53, 57),  # Fmaj7
-            (43, 50, 55, 59),  # G
-            (40, 47, 52, 55),  # Em
-        ],
-        seed=29,
-        shimmer_scale=[57, 60, 64, 67, 69, 71],
-        lpf_hz=1250,
-        bell_rate_s=7.5,
-    )
-    # C Lydian sunrise horizon pad
-    generate_ambient_track(
-        music_dir / "game_horizon.ogg",
-        duration_s=60.0,
-        root_midi=48,  # C3
-        chords=[
-            (48, 55, 60, 64),  # Cmaj
-            (50, 57, 62, 66),  # D
-            (45, 52, 57, 62),  # Asus/Am
-            (41, 48, 53, 57),  # Fmaj7
-        ],
-        seed=43,
-        shimmer_scale=[60, 64, 66, 67, 71, 74],
-        lpf_hz=1800,
-        bell_rate_s=6.0,
-    )
+    if not args.sfx_only:
+        print("Generating ambient music tracks...")
+        # D Dorian orbital synth pad
+        generate_ambient_track(
+            music_dir / "game_frontier.ogg",
+            duration_s=58.0,
+            root_midi=50,  # D3
+            chords=[
+                (50, 57, 62, 65),  # Dm7-ish
+                (48, 55, 60, 64),  # Cmaj7
+                (45, 52, 57, 60),  # Am7
+                (46, 53, 58, 62),  # Bbmaj7
+            ],
+            seed=17,
+            shimmer_scale=[62, 65, 67, 69, 72, 74],
+            lpf_hz=1550,
+            bell_rate_s=6.5,
+        )
+        # A Minor subterranean colony ambient
+        generate_ambient_track(
+            music_dir / "game_subterranean.ogg",
+            duration_s=56.0,
+            root_midi=45,  # A2
+            chords=[
+                (45, 52, 57, 60),  # Am
+                (41, 48, 53, 57),  # Fmaj7
+                (43, 50, 55, 59),  # G
+                (40, 47, 52, 55),  # Em
+            ],
+            seed=29,
+            shimmer_scale=[57, 60, 64, 67, 69, 71],
+            lpf_hz=1250,
+            bell_rate_s=7.5,
+        )
+        # C Lydian sunrise horizon pad
+        generate_ambient_track(
+            music_dir / "game_horizon.ogg",
+            duration_s=60.0,
+            root_midi=48,  # C3
+            chords=[
+                (48, 55, 60, 64),  # Cmaj
+                (50, 57, 62, 66),  # D
+                (45, 52, 57, 62),  # Asus/Am
+                (41, 48, 53, 57),  # Fmaj7
+            ],
+            seed=43,
+            shimmer_scale=[60, 64, 66, 67, 71, 74],
+            lpf_hz=1800,
+            bell_rate_s=6.0,
+        )
 
     print("Generating tactile gameplay SFX...")
     gen_click(sfx_dir / "click.ogg")

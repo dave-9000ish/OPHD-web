@@ -2,6 +2,8 @@
 
 #include "Report.h"
 
+#include <libOPHD/EnumLabType.h>
+
 #include <libControls/Button.h>
 #include <libControls/ListBox.h>
 #include <libControls/TextArea.h>
@@ -9,8 +11,10 @@
 
 #include <NAS2D/Math/Point.h>
 #include <NAS2D/Math/Rectangle.h>
+#include <NAS2D/Renderer/Color.h>
 #include <NAS2D/Signal/Delegate.h>
 
+#include <string>
 #include <vector>
 
 
@@ -26,6 +30,44 @@ class StructureManager;
 class TechnologyCatalog;
 class ResearchTracker;
 struct Technology;
+
+
+struct ResearchTopicListItem
+{
+	enum class Status
+	{
+		Active,
+		Available,
+		Locked,
+		Completed,
+	};
+
+	std::string text;
+	int userData = 0;
+	Status status = Status::Available;
+	LabType labType = LabType::Standard;
+	int progress = 0;
+	int cost = 0;
+
+	struct ListBoxTheme
+	{
+		const NAS2D::Font& font;
+
+		NAS2D::Color borderColorNormal = NAS2D::Color{75, 75, 75};
+		NAS2D::Color borderColorActive = NAS2D::Color{0, 185, 0};
+
+		NAS2D::Color itemBorderColorMouseHover = NAS2D::Color::DarkGreen;
+
+		NAS2D::Color backgroundColorNormal = NAS2D::Color{0, 45, 0, 220};
+		NAS2D::Color backgroundColorSelected = NAS2D::Color{0, 95, 0, 235};
+
+		int itemHeight() const;
+	};
+
+	void draw(NAS2D::Renderer& renderer, NAS2D::Rectangle<int> itemDrawRect, const ListBoxTheme& theme, bool isSelected, bool isHighlighted) const;
+
+	bool operator<(const ResearchTopicListItem& other) const;
+};
 
 
 class ResearchReport : public Report
@@ -47,6 +89,13 @@ public:
 	void injectTechReferences(TechnologyCatalog&, ResearchTracker&);
 
 private:
+	enum class TopicFilter
+	{
+		All,
+		Available,
+		Completed,
+	};
+
 	struct CategoryPanel
 	{
 		NAS2D::Rectangle<int> rect{};
@@ -73,6 +122,10 @@ private:
 	void onMouseDown(NAS2D::MouseButton button, NAS2D::Point<int> position);
 	void handleMouseDownInCategories(NAS2D::Point<int>& position);
 	void selectCategory(CategoryPanel& category);
+	void setTopicFilter(TopicFilter filter);
+	void onFilterAll();
+	void onFilterAvailable();
+	void onFilterCompleted();
 
 	void updateLayout();
 	void setIconPositions();
@@ -95,6 +148,7 @@ private:
 
 	void drawCategories(NAS2D::Renderer& renderer) const;
 	void drawCategoryHeader(NAS2D::Renderer& renderer) const;
+	void drawActiveLabsStrip(NAS2D::Renderer& renderer) const;
 	void drawVerticalSectionSpacer(NAS2D::Renderer& renderer, const int column) const;
 	void drawTopicLabRequirements(NAS2D::Renderer& renderer) const;
 	void drawTopicHeaderPanel(NAS2D::Renderer& renderer) const;
@@ -114,11 +168,16 @@ private:
 	const NAS2D::Image& imageCategoryIcons;
 	const NAS2D::Image& imageTopicIcons;
 
-	ListBox<> lstResearchTopics;
+	ListBox<ResearchTopicListItem> lstResearchTopics;
 
 	TextArea txtTopicDescription;
 
 	Button btnStartResearch;
+	Button btnFilterAll;
+	Button btnFilterAvailable;
+	Button btnFilterCompleted;
+
+	TopicFilter mTopicFilter{TopicFilter::All};
 
 	// Bare Control used for ToolTips
 	Control mTooltipLabType;
@@ -134,6 +193,7 @@ private:
 	std::vector<CategoryPanel> mCategoryPanels;
 
 	NAS2D::Point<int> mCategoryHeaderTextPosition{};
+	NAS2D::Point<int> mActiveLabsStripPosition{};
 	NAS2D::Point<int> mLabIconPosition{};
 	NAS2D::Point<int> mLabTextPosition{};
 
