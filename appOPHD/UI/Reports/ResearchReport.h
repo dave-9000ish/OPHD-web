@@ -120,6 +120,7 @@ private:
 	void onVisibilityChange(bool visible) override;
 	void onMouseMove(NAS2D::Point<int> position, NAS2D::Vector<int> relative);
 	void onMouseDown(NAS2D::MouseButton button, NAS2D::Point<int> position);
+	void onMouseDoubleClick(NAS2D::MouseButton button, NAS2D::Point<int> position);
 	void handleMouseDownInCategories(NAS2D::Point<int>& position);
 	void selectCategory(CategoryPanel& category);
 	void setTopicFilter(TopicFilter filter);

@@ -10,6 +10,7 @@
 #include "../MapObjects/Structures/CommTower.h"
 #include "../StructureManager.h"
 
+#include <libOPHD/EnumStructureID.h>
 #include <libOPHD/MapObjects/OreDeposit.h>
 
 #include <NAS2D/EnumMouseButton.h>
@@ -99,6 +100,16 @@ void MiniMap::draw(NAS2D::Renderer& renderer) const
 		}
 	}
 
+	for (const auto* massDriver : mStructureManager.structureList(StructureID::MassDriver))
+	{
+		if (massDriver->operational())
+		{
+			const auto mdPos = massDriver->xyz().xy + miniMapOffset;
+			renderer.drawBoxFilled(NAS2D::Rectangle<int>{mdPos - NAS2D::Vector{2, 2}, {5, 5}}, NAS2D::Color{242, 188, 78});
+			renderer.drawBoxFilled(NAS2D::Rectangle<int>{mdPos - NAS2D::Vector{1, 1}, {3, 3}}, NAS2D::Color{64, 204, 236});
+		}
+	}
+
 	for (const auto* oreDeposit : mTileMap.oreDeposits())
 	{
 		if (!oreDeposit) { break; } // avoids potential race condition where an Ore Deposit is destroyed during an updated cycle.
@@ -129,7 +140,18 @@ void MiniMap::draw(NAS2D::Renderer& renderer) const
 	renderer.drawBox(viewTileRect.translate(miniMapOffset + NAS2D::Vector{1, 1}), NAS2D::Color{0, 0, 0, 180});
 	renderer.drawBox(viewTileRect.translate(miniMapOffset), NAS2D::Color::White);
 
+	if (mStructureManager.spaceProgram().hasGlobalComms())
+	{
+		renderer.drawBox(mRect.inset(1), NAS2D::Color{64, 204, 236, 180});
+	}
+
 	renderer.clipRectClear();
+}
+
+
+void MiniMap::onVisibilityChange(bool /*visible*/)
+{
+	mLeftButtonDown = false;
 }
 
 
@@ -150,25 +172,27 @@ void MiniMap::onMouseUp(NAS2D::MouseButton button, NAS2D::Point<int> /*position*
 
 void MiniMap::onMouseDown(NAS2D::MouseButton button, NAS2D::Point<int> position)
 {
-	if (button == NAS2D::MouseButton::Left)
+	if (!visible() || !enabled()) { return; }
+
+	if (button == NAS2D::MouseButton::Left && mRect.contains(position))
 	{
 		mLeftButtonDown = true;
-		if (mRect.contains(position))
-		{
-			onSetView(position);
-		}
+		onSetView(position);
 	}
 }
 
 
 void MiniMap::onMouseMove(NAS2D::Point<int> position, NAS2D::Vector<int> /*relative*/)
 {
-	if (mLeftButtonDown)
+	if (!visible() || !enabled())
 	{
-		if (mRect.contains(position))
-		{
-			onSetView(position);
-		}
+		mLeftButtonDown = false;
+		return;
+	}
+
+	if (mLeftButtonDown && mRect.contains(position))
+	{
+		onSetView(position);
 	}
 }
 

@@ -284,6 +284,7 @@ ResearchReport::ResearchReport(const StructureManager& structureManager, TakeMeT
 {
 	auto& eventHandler = NAS2D::Utility<NAS2D::EventHandler>::get();
 	eventHandler.mouseButtonDown().connect({this, &ResearchReport::onMouseDown});
+	eventHandler.mouseDoubleClick().connect({this, &ResearchReport::onMouseDoubleClick});
 	eventHandler.mouseMotion().connect({this, &ResearchReport::onMouseMove});
 
 	btnFilterAll.type(Button::Type::Toggle);
@@ -306,6 +307,7 @@ ResearchReport::~ResearchReport()
 {
 	auto& eventHandler = NAS2D::Utility<NAS2D::EventHandler>::get();
 	eventHandler.mouseButtonDown().disconnect({this, &ResearchReport::onMouseDown});
+	eventHandler.mouseDoubleClick().disconnect({this, &ResearchReport::onMouseDoubleClick});
 	eventHandler.mouseMotion().disconnect({this, &ResearchReport::onMouseMove});
 }
 
@@ -465,6 +467,20 @@ void ResearchReport::onMouseMove(NAS2D::Point<int> position, NAS2D::Vector<int> 
 		}
 	}
 	mMouseHighlightPanel = nullptr;
+}
+
+
+void ResearchReport::onMouseDoubleClick(NAS2D::MouseButton button, NAS2D::Point<int> position)
+{
+	if (!visible() || button != NAS2D::MouseButton::Left)
+	{
+		return;
+	}
+
+	if (lstResearchTopics.area().contains(position) && lstResearchTopics.isItemSelected() && btnStartResearch.enabled())
+	{
+		onStartResearch();
+	}
 }
 
 

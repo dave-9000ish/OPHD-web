@@ -84,6 +84,7 @@ void MapViewState::onFactoryProductionComplete(Factory& factory)
 		break;
 
 	case ProductType::PRODUCT_TRUCK:
+	case ProductType::PRODUCT_MAINTENANCE_PARTS:
 	case ProductType::PRODUCT_CLOTHING:
 	case ProductType::PRODUCT_MEDICINE:
 		{

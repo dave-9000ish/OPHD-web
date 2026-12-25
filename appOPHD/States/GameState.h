@@ -10,6 +10,7 @@
 #include <libOPHD/PlanetAttributes.h>
 
 #include <NAS2D/State.h>
+#include <NAS2D/Timer.h>
 #include <NAS2D/Math/Point.h>
 #include <NAS2D/Math/Vector.h>
 #include <NAS2D/Renderer/Fade.h>
@@ -62,6 +63,8 @@ protected:
 	void onMusicComplete();
 	void loadMusicPlaylist();
 	void playNextMusicTrack();
+	void showTrackToast(const std::string& text);
+	void drawTrackToast(NAS2D::Renderer& renderer) const;
 
 	void onQuit();
 	void onShowReports();
@@ -86,4 +89,8 @@ private:
 	std::size_t mCurrentTrackIndex{0};
 	std::unique_ptr<NAS2D::Music> mCurrentMusic;
 	std::atomic<bool> mMusicFinished{false};
+	std::string mTrackToastText;
+	NAS2D::Timer mTrackToastTimer;
+	bool mShowTrackToast{false};
+	bool mMusicMuted{false};
 };

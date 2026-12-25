@@ -37,6 +37,20 @@ namespace
 			"     only holds 62 of each resource, so excess salvage is lost."
 		},
 		HelpTopic{
+			"Pre-Lander Checklist",
+			"Before deploying your Colonist Landers from orbit, verify these items:\n\n"
+			"- CHAP Facility: Operational and connected to your Command Center.\n"
+			"- Power Margin: Positive surplus energy before adding new buildings.\n"
+			"- Food Production: At least 1 operational Agricultural Dome.\n"
+			"- Housing: Dig an Air Shaft down, excavate a cavern, and build at\n"
+			"  least 1 Underground Residence connected by Tubes.\n"
+			"- Storage Tanks: Build before bulldozing spent landers (CC cap is 62).\n"
+			"- Warehouse: Needed to hold Trucks, Clothing, Medicine, Maintenance\n"
+			"  Parts, and overflow Robots from your factories.\n\n"
+			"Watch the 'Orbit: N turns' counter in the top-right bar so you land\n"
+			"all Colonist and Cargo Landers before the colony ship de-orbits."
+		},
+		HelpTopic{
 			"Mining & Minerals",
 			"Note: The old red 'Not Implemented' icon on the Mine window was only a\n"
 			"placeholder portrait. Mining IS implemented!\n\n"
@@ -111,7 +125,8 @@ namespace
 			"- Right-click (or Middle-click): Inspect tile / structure / robot\n"
 			"- Double-click a structure: Open its matching Report panel (or press F1)\n"
 			"- Escape: Cancel placement / close windows\n"
-			"- F1: Reports   F2: Save Game   F3: Load Game   H: Colony Guide & FAQ"
+			"- F1: Reports   F2: Save Game   F3: Load Game   H: Colony Guide & FAQ\n"
+			"- N: Next Music Track   M: Mute / Unmute Music"
 		},
 		HelpTopic{
 			"Space Program & Mass Driver",

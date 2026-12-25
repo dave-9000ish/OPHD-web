@@ -2,6 +2,7 @@
 
 #include "MainMenuState.h"
 #include "Wrapper.h"
+#include "../CacheFont.h"
 #include "../StructureManager.h"
 #include "../UI/MessageBox.h"
 #include "../Constants/Strings.h"
@@ -17,6 +18,7 @@
 #include <NAS2D/Duration.h>
 #include <NAS2D/Mixer/Mixer.h>
 #include <NAS2D/Renderer/Renderer.h>
+#include <NAS2D/Resource/Font.h>
 #include <NAS2D/Resource/Music.h>
 #include <NAS2D/Xml/XmlDocument.h>
 #include <NAS2D/Xml/XmlMemoryBuffer.h>
@@ -116,6 +118,37 @@ void GameState::onKeyDown(NAS2D::KeyCode key, NAS2D::KeyModifier mod, bool /*rep
 			debugDrawBorders = !debugDrawBorders;
 			ControlContainer::setDebugDrawBorders(debugDrawBorders);
 		}
+		return;
+	}
+
+	if (mFileIoDialog.visible())
+	{
+		return;
+	}
+
+	if (key == NAS2D::KeyCode::N)
+	{
+		if (mMusicMuted)
+		{
+			mMusicMuted = false;
+			NAS2D::Utility<NAS2D::Mixer>::get().resumeMusic();
+		}
+		playNextMusicTrack();
+	}
+	else if (key == NAS2D::KeyCode::M)
+	{
+		mMusicMuted = !mMusicMuted;
+		auto& mixer = NAS2D::Utility<NAS2D::Mixer>::get();
+		if (mMusicMuted)
+		{
+			mixer.pauseMusic();
+			showTrackToast("Music Muted  [M: Unmute]");
+		}
+		else
+		{
+			mixer.resumeMusic();
+			showTrackToast("Music Resumed  [N: Next | M: Mute]");
+		}
 	}
 }
 
@@ -178,6 +211,27 @@ void GameState::loadMusicPlaylist()
 }
 
 
+namespace
+{
+	std::string friendlyTrackName(const std::string& trackPath)
+	{
+		if (trackPath == "music/game_frontier.ogg") { return "Frontier Dawn"; }
+		if (trackPath == "music/game_subterranean.ogg") { return "Subterranean Drift"; }
+		if (trackPath == "music/game_horizon.ogg") { return "Solar Horizon"; }
+		if (trackPath == "music/mars.ogg") { return "Mars Colony"; }
+
+		auto slash = trackPath.find_last_of('/');
+		auto name = (slash == std::string::npos) ? trackPath : trackPath.substr(slash + 1);
+		auto dot = name.find_last_of('.');
+		if (dot != std::string::npos)
+		{
+			name = name.substr(0, dot);
+		}
+		return name;
+	}
+}
+
+
 void GameState::playNextMusicTrack()
 {
 	if (mMusicTracks.empty())
@@ -195,7 +249,16 @@ void GameState::playNextMusicTrack()
 		{
 			auto nextMusic = std::make_unique<NAS2D::Music>(trackPath);
 			mCurrentMusic = std::move(nextMusic);
-			NAS2D::Utility<NAS2D::Mixer>::get().fadeInMusic(*mCurrentMusic, NAS2D::Duration{1500});
+			auto& mixer = NAS2D::Utility<NAS2D::Mixer>::get();
+			mixer.fadeInMusic(*mCurrentMusic, NAS2D::Duration{1500});
+			if (mMusicMuted)
+			{
+				mixer.pauseMusic();
+			}
+			else
+			{
+				showTrackToast("Now Playing: " + friendlyTrackName(trackPath) + "  [N: Next | M: Mute]");
+			}
 			return;
 		}
 		catch (const std::exception& e)
@@ -203,6 +266,54 @@ void GameState::playNextMusicTrack()
 			std::cerr << "Warning: failed to play music '" << trackPath << "': " << e.what() << std::endl;
 		}
 	}
+}
+
+
+void GameState::showTrackToast(const std::string& text)
+{
+	mTrackToastText = text;
+	mTrackToastTimer.reset();
+	mShowTrackToast = true;
+}
+
+
+void GameState::drawTrackToast(NAS2D::Renderer& renderer) const
+{
+	if (!mShowTrackToast || mTrackToastText.empty())
+	{
+		return;
+	}
+
+	const auto elapsedMs = mTrackToastTimer.elapsedTicks().milliseconds;
+	constexpr uint64_t displayMs = 4500;
+	constexpr uint64_t fadeMs = 1000;
+	if (elapsedMs >= displayMs)
+	{
+		return;
+	}
+
+	float alphaFactor = 1.0f;
+	if (elapsedMs > displayMs - fadeMs)
+	{
+		alphaFactor = static_cast<float>(displayMs - elapsedMs) / static_cast<float>(fadeMs);
+	}
+
+	const auto& font = getFont();
+	const int textW = font.width(mTrackToastText);
+	const int padX = 14;
+	const int padY = 6;
+	const int boxW = textW + padX * 2;
+	const int boxH = font.height() + padY * 2;
+	const int boxX = (renderer.size().x - boxW) / 2;
+	const int boxY = (mActiveState == &mReportsState) ? 56 : 28;
+	const auto alpha = static_cast<uint8_t>(alphaFactor * 225.0f);
+	const auto textAlpha = static_cast<uint8_t>(alphaFactor * 255.0f);
+
+	const NAS2D::Rectangle<int> rect{{boxX, boxY}, {boxW, boxH}};
+	renderer.drawBoxFilled(rect, NAS2D::Color{16, 22, 32, alpha});
+	renderer.drawBox(rect, NAS2D::Color{64, 204, 236, alpha});
+	renderer.drawBoxFilled(NAS2D::Rectangle<int>{rect.position, {rect.size.x, 2}}, NAS2D::Color{64, 204, 236, textAlpha});
+	renderer.drawText(font, mTrackToastText, NAS2D::Point<int>{boxX + padX, boxY + padY}, NAS2D::Color{235, 242, 250, textAlpha});
 }
 
 
@@ -310,8 +421,11 @@ NAS2D::State* GameState::update()
 		mActiveState->update();
 	}
 
+	auto& renderer = NAS2D::Utility<NAS2D::Renderer>::get();
+	drawTrackToast(renderer);
+
 	mFade.update();
-	mFade.draw(NAS2D::Utility<NAS2D::Renderer>::get());
+	mFade.draw(renderer);
 
 	if (mMapViewState.hasGameEnded())
 	{
