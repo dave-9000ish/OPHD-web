@@ -84,7 +84,9 @@ PopulationPanel::~PopulationPanel()
 
 void PopulationPanel::draw(NAS2D::Renderer& renderer) const
 {
-	mSkin.draw(renderer, mRect);
+	renderer.drawBoxFilled(mRect, NAS2D::Color{18, 24, 34, 245});
+	renderer.drawBox(mRect, NAS2D::Color{50, 64, 84});
+	renderer.drawBoxFilled(NAS2D::Rectangle<int>{mRect.position, {mRect.size.x, 2}}, NAS2D::Color{64, 204, 236});
 
 	const int fontHeight = mFont.height();
 	const int fontBoldHeight = mFontBold.height();
@@ -120,7 +122,7 @@ void PopulationPanel::draw(NAS2D::Renderer& renderer) const
 	}
 
 	// DIVIDER LINE Between population statistics and population availability statistics
-	renderer.drawLine(position, position + NAS2D::Vector<int>{mFont.width(constants::PopulationBreakdown) + constants::Margin, 0}, NAS2D::Color::DarkGray);
+	renderer.drawLine(position, position + NAS2D::Vector<int>{mFont.width(constants::PopulationBreakdown) + constants::Margin, 0}, NAS2D::Color{44, 58, 76});
 	position.y += constants::Margin;
 
 	const std::array populationAvailabilityStatistics{
@@ -140,7 +142,7 @@ void PopulationPanel::draw(NAS2D::Renderer& renderer) const
 
 	// DIVIDER LINE Between population statistics and morale statistics
 	position = this->position() + NAS2D::Vector{mPopulationPanelWidth, constants::Margin};
-	renderer.drawLine(position, position + NAS2D::Vector<int>{0, area().size.y - 10}, NAS2D::Color::DarkGray);
+	renderer.drawLine(position, position + NAS2D::Vector<int>{0, area().size.y - 10}, NAS2D::Color{44, 58, 76});
 
 	// MORALE
 	position.x += constants::Margin;
@@ -164,7 +166,7 @@ void PopulationPanel::draw(NAS2D::Renderer& renderer) const
 	position.y += fontHeight + constants::Margin;
 
 	// DIVIDER LINE Between morale breakdown and morale change reasons
-	renderer.drawLine(position, position + NAS2D::Vector<int>{area().size.x - mPopulationPanelWidth - constants::Margin * 2, 0}, NAS2D::Color::DarkGray);
+	renderer.drawLine(position, position + NAS2D::Vector<int>{area().size.x - mPopulationPanelWidth - constants::Margin * 2, 0}, NAS2D::Color{44, 58, 76});
 
 	position.y += constants::Margin;
 

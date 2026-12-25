@@ -27,18 +27,31 @@ public:
 	);
 	~GameOptionsDialog() override;
 
+	void drawClientArea(NAS2D::Renderer& renderer) const override;
+
 protected:
 	void onKeyDown(NAS2D::KeyCode key, NAS2D::KeyModifier mod, bool repeat);
 	void onHelp();
+	void onMusicDown();
+	void onMusicUp();
+	void onSfxDown();
+	void onSfxUp();
 
 	void onEnableChange() override;
 
 private:
+	void adjustMusicVolume(int delta);
+	void adjustSfxVolume(int delta);
+
 	ClickHandler mContinueClickHandler;
 	ClickHandler mHelpClickHandler;
 	Button btnSave;
 	Button btnLoad;
 	Button btnHelp;
+	Button btnMusicDown;
+	Button btnMusicUp;
+	Button btnSfxDown;
+	Button btnSfxUp;
 	Button btnExit;
 	Button btnContinue;
 };

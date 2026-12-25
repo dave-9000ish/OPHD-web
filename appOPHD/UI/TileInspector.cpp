@@ -8,6 +8,7 @@
 #include <libOPHD/EnumTerrainType.h>
 #include <libOPHD/MapObjects/OreDeposit.h>
 
+#include <NAS2D/Renderer/Renderer.h>
 #include <NAS2D/StringFrom.h>
 
 #include <map>
@@ -41,14 +42,20 @@ TileInspector::TileInspector() :
 }
 
 
-void TileInspector::drawClientArea(NAS2D::Renderer& /*renderer*/) const
+void TileInspector::drawClientArea(NAS2D::Renderer& renderer) const
 {
-	auto position = mRect.position + NAS2D::Vector{5, 25};
+	auto position = mRect.position + NAS2D::Vector{8, 28};
 	const auto tilePosition = mTile->xy();
 	drawLabelAndValue(position, "Location: ", NAS2D::stringFrom(tilePosition));
 
 	position.y += lineSpacing;
 	drawLabelAndValue(position, "Terrain: ", terrainTypeStringTable.at(mTile->index()));
+
+	renderer.drawLine(
+		NAS2D::Point<int>{mRect.position.x + 8, position.y + lineSpacing},
+		NAS2D::Point<int>{mRect.endPoint().x - 8, position.y + lineSpacing},
+		NAS2D::Color{44, 58, 76}
+	);
 
 	const auto* oreDeposit = mTile->oreDeposit();
 

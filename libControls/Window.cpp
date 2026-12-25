@@ -84,13 +84,20 @@ void Window::draw(NAS2D::Renderer& renderer) const
 
 void Window::drawTitleBar(NAS2D::Renderer& renderer) const
 {
-	renderer.drawImage(mTitleBarLeft, mRect.position);
-	renderer.drawImageRepeated(mTitleBarCenter, NAS2D::Rectangle<int>{{mRect.position.x + 4, mRect.position.y}, {mRect.size.x - 8, sWindowTitleBarHeight}});
-	renderer.drawImage(mTitleBarRight, NAS2D::Point{mRect.position.x + mRect.size.x - 4, mRect.position.y});
+	const NAS2D::Rectangle<int> titleRect{mRect.position, {mRect.size.x, sWindowTitleBarHeight}};
+	const NAS2D::Rectangle<int> bodyRect{{mRect.position.x, mRect.position.y + sWindowTitleBarHeight}, {mRect.size.x, mRect.size.y - sWindowTitleBarHeight}};
 
-	mBody.draw(renderer, NAS2D::Rectangle<int>{{mRect.position.x, mRect.position.y + sWindowTitleBarHeight}, {mRect.size.x, mRect.size.y - sWindowTitleBarHeight}});
+	renderer.drawBoxFilled(bodyRect, NAS2D::Color{20, 26, 36, 248});
+	renderer.drawBoxFilled(titleRect, NAS2D::Color{12, 16, 23, 252});
+	renderer.drawBoxFilled(NAS2D::Rectangle<int>{titleRect.position, {titleRect.size.x, 2}}, NAS2D::Color{64, 204, 236});
+	renderer.drawBox(mRect, NAS2D::Color{50, 64, 84});
+	renderer.drawLine(
+		NAS2D::Point<int>{mRect.position.x + 1, mRect.position.y + sWindowTitleBarHeight},
+		NAS2D::Point<int>{mRect.endPoint().x - 1, mRect.position.y + sWindowTitleBarHeight},
+		NAS2D::Color{40, 52, 68}
+	);
 
-	renderer.drawText(mTitleFont, title(), NAS2D::Point{mRect.position.x + 5, mRect.position.y + 2}, NAS2D::Color::White);
+	renderer.drawText(mTitleFont, title(), NAS2D::Point<int>{mRect.position.x + 8, mRect.position.y + 4}, NAS2D::Color{235, 242, 250});
 }
 
 

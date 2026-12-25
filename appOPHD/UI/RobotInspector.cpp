@@ -101,7 +101,11 @@ void RobotInspector::onCancel()
 
 void RobotInspector::drawClientArea(NAS2D::Renderer& renderer) const
 {
-	renderer.drawImage(robotImage(mRobot->type()), position() + NAS2D::Vector{constants::Margin, constants::Margin + sWindowTitleBarHeight});
+	const NAS2D::Point<int> imgPos = position() + NAS2D::Vector{constants::Margin, constants::Margin + sWindowTitleBarHeight};
+	const auto& img = robotImage(mRobot->type());
+	renderer.drawBoxFilled(NAS2D::Rectangle<int>{imgPos - NAS2D::Vector{2, 2}, img.size() + NAS2D::Vector{4, 4}}, NAS2D::Color{16, 22, 30});
+	renderer.drawBox(NAS2D::Rectangle<int>{imgPos - NAS2D::Vector{2, 2}, img.size() + NAS2D::Vector{4, 4}}, NAS2D::Color{48, 62, 82});
+	renderer.drawImage(img, imgPos);
 
 	const auto labelPosition = area().position + NAS2D::Vector{mContentRect.position.x, mContentRect.position.y};
 	drawLabelAndValueRightJustify(labelPosition, mContentRect.size.x, "Age", std::to_string(mRobot->fuelCellAge()));

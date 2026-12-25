@@ -246,10 +246,19 @@ NAS2D::State* MainMenuState::update()
 
 	if (!mFileIoDialog.visible() && !mHelpDialog.visible())
 	{
-		const auto padding = NAS2D::Vector{5, 5};
-		const auto menuRect = NAS2D::Rectangle<int>::Create(buttons.front().area().position - padding, buttons.back().area().endPoint() + padding);
-		renderer.drawBoxFilled(menuRect, NAS2D::Color{0, 0, 0, 150});
-		renderer.drawBox(menuRect, constants::PrimaryColor);
+		const auto padding = NAS2D::Vector{16, 14};
+		const auto menuRect = NAS2D::Rectangle<int>::Create(
+			buttons.front().area().position - NAS2D::Vector{padding.x, padding.y + 24},
+			buttons.back().area().endPoint() + padding
+		);
+		renderer.drawBoxFilled(menuRect, NAS2D::Color{16, 22, 32, 232});
+		renderer.drawBox(menuRect, NAS2D::Color{50, 66, 88});
+		renderer.drawBoxFilled(NAS2D::Rectangle<int>{menuRect.position, {menuRect.size.x, 3}}, NAS2D::Color{64, 204, 236});
+
+		const auto& titleFont = getFontMediumBold();
+		const std::string header = "OUTPOST HD";
+		const int headerX = menuRect.position.x + (menuRect.size.x - titleFont.width(header)) / 2;
+		renderer.drawText(titleFont, header, NAS2D::Point<int>{headerX, menuRect.position.y + 12}, NAS2D::Color{235, 242, 250});
 
 		for (auto& button : buttons)
 		{

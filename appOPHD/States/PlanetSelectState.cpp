@@ -139,19 +139,47 @@ NAS2D::State* PlanetSelectState::update()
 	renderer.drawImageRotated(mCloud1, {-256, -256}, rotation, NAS2D::Color{100, 255, 0, 135});
 	renderer.drawImageRotated(mCloud1, NAS2D::Point{size.x - 800, -256}, -rotation, NAS2D::Color{180, 0, 255, 150});
 
+	const auto& headerFont = getFontHugeBold();
+	const std::string header = "Select Target Colony World";
+	renderer.drawText(
+		headerFont,
+		header,
+		NAS2D::Point<int>{(size.x - headerFont.width(header)) / 2, 36},
+		NAS2D::Color{235, 242, 250}
+	);
+
 	for (std::size_t i = 0; i < mPlanetImages.size(); ++i)
 	{
 		auto& planetImage = mPlanetImages[i];
+		const bool hovered = planetImage.isMouseOver();
+		if (hovered)
+		{
+			const NAS2D::Rectangle<int> frame{planetImage.position() - NAS2D::Vector{10, 10}, {148, 148}};
+			renderer.drawBoxFilled(frame, NAS2D::Color{24, 42, 62, 130});
+			renderer.drawBox(frame, NAS2D::Color{64, 204, 236});
+		}
 		planetImage.update();
 		const auto& planetName = mPlanetAttributes[i].name;
-		renderer.drawText(mFontBold, planetName, planetImage.position() + NAS2D::Vector{64 - (mFontBold.width(planetName) / 2), -mFontBold.height() - 10}, NAS2D::Color::White);
+		renderer.drawText(
+			mFontBold,
+			planetName,
+			planetImage.position() + NAS2D::Vector{64 - (mFontBold.width(planetName) / 2), -mFontBold.height() - 14},
+			hovered ? NAS2D::Color{64, 204, 236} : NAS2D::Color{235, 242, 250}
+		);
 	}
 
 	mQuit.update();
 
+	const NAS2D::Rectangle<int> descCard{
+		mPlanetDescription.position() - NAS2D::Vector{16, 16},
+		mPlanetDescription.size() + NAS2D::Vector{32, 32}
+	};
+	renderer.drawBoxFilled(descCard, NAS2D::Color{16, 22, 32, 230});
+	renderer.drawBox(descCard, NAS2D::Color{50, 66, 88});
+	renderer.drawBoxFilled(NAS2D::Rectangle<int>{descCard.position, {descCard.size.x, 3}}, NAS2D::Color{64, 204, 236});
 	mPlanetDescription.update();
 
-	renderer.drawText(mFontTiny, constants::Version, NAS2D::Point{-5, -5} + size - mFontTiny.size(constants::Version), NAS2D::Color::White);
+	renderer.drawText(mFontTiny, constants::Version, NAS2D::Point{-5, -5} + size - mFontTiny.size(constants::Version), NAS2D::Color{155, 170, 190});
 
 	mFade.update();
 	mFade.draw(renderer);

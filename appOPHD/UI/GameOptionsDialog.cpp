@@ -1,19 +1,29 @@
 #include "GameOptionsDialog.h"
 
+#include "ProgressBar.h"
+#include "../CacheSound.h"
 #include "../Constants/Strings.h"
 #include "../ShellOpenPath.h"
 
+#include <NAS2D/Configuration.h>
 #include <NAS2D/EnumKeyCode.h>
 #include <NAS2D/EventHandler.h>
+#include <NAS2D/Mixer/Mixer.h>
+#include <NAS2D/Renderer/Renderer.h>
+#include <NAS2D/Resource/Font.h>
 #include <NAS2D/Utility.h>
 
+#include <algorithm>
 #include <array>
+#include <string>
 
 
 namespace
 {
-	constexpr auto buttonSize = NAS2D::Vector{200, 25};
-	constexpr auto buttonMargin = NAS2D::Vector{5, 3};
+	constexpr auto buttonSize = NAS2D::Vector{240, 26};
+	constexpr auto smallButtonSize = NAS2D::Vector{28, 22};
+	constexpr int volumeStep = 16;
+	constexpr int maxVolume = 128;
 }
 
 
@@ -29,23 +39,41 @@ GameOptionsDialog::GameOptionsDialog(
 	mHelpClickHandler{helpClickHandler},
 	btnSave{"Save Game", saveClickHandler},
 	btnLoad{"Load Game", loadClickHandler},
-	btnHelp{"Help", {this, &GameOptionsDialog::onHelp}},
+	btnHelp{"Help & Guide", {this, &GameOptionsDialog::onHelp}},
+	btnMusicDown{"-", smallButtonSize, {this, &GameOptionsDialog::onMusicDown}},
+	btnMusicUp{"+", smallButtonSize, {this, &GameOptionsDialog::onMusicUp}},
+	btnSfxDown{"-", smallButtonSize, {this, &GameOptionsDialog::onSfxDown}},
+	btnSfxUp{"+", smallButtonSize, {this, &GameOptionsDialog::onSfxUp}},
 	btnExit{"Exit to Main Menu", exitClickHandler},
 	btnContinue{"Continue Playing", continueClickHandler}
 {
 	position({0, 0});
 
-	const auto buttons = std::array{&btnSave, &btnLoad, &btnHelp, &btnExit, &btnContinue};
-	auto position = mRect.position + NAS2D::Vector{buttonMargin.x, buttonSize.y};
-	for (auto button : buttons)
+	int y = sWindowTitleBarHeight + 10;
+	for (auto* button : std::array{&btnSave, &btnLoad, &btnHelp})
 	{
 		button->size(buttonSize);
-		add(*button, {position.x, position.y});
-		position.y += buttonSize.y + buttonMargin.y;
+		add(*button, {12, y});
+		y += buttonSize.y + 6;
 	}
 
-	size({buttonSize.x + 2 * buttonMargin.x, position.y});
+	// Audio section
+	y += 22;
+	add(btnMusicDown, {12, y});
+	add(btnMusicUp, {12 + buttonSize.x - smallButtonSize.x, y});
+	y += 38;
+	add(btnSfxDown, {12, y});
+	add(btnSfxUp, {12 + buttonSize.x - smallButtonSize.x, y});
+	y += 34;
 
+	for (auto* button : std::array{&btnExit, &btnContinue})
+	{
+		button->size(buttonSize);
+		add(*button, {12, y});
+		y += buttonSize.y + 6;
+	}
+
+	size({buttonSize.x + 24, y + 6});
 	anchored(true);
 
 	NAS2D::Utility<NAS2D::EventHandler>::get().keyDown().connect({this, &GameOptionsDialog::onKeyDown});
@@ -60,17 +88,22 @@ GameOptionsDialog::~GameOptionsDialog()
 
 void GameOptionsDialog::onKeyDown(NAS2D::KeyCode key, NAS2D::KeyModifier /*mod*/, bool /*repeat*/)
 {
-	if (key == NAS2D::KeyCode::Escape) { mContinueClickHandler(); }
+	if (visible() && key == NAS2D::KeyCode::Escape) { mContinueClickHandler(); }
 }
 
 
 void GameOptionsDialog::onEnableChange()
 {
-	btnSave.enabled(enabled());
-	btnLoad.enabled(enabled());
-	btnHelp.enabled(enabled());
-	btnExit.enabled(enabled());
-	btnContinue.enabled(enabled());
+	const bool en = enabled();
+	btnSave.enabled(en);
+	btnLoad.enabled(en);
+	btnHelp.enabled(en);
+	btnMusicDown.enabled(en);
+	btnMusicUp.enabled(en);
+	btnSfxDown.enabled(en);
+	btnSfxUp.enabled(en);
+	btnExit.enabled(en);
+	btnContinue.enabled(en);
 }
 
 
@@ -82,4 +115,56 @@ void GameOptionsDialog::onHelp()
 		return;
 	}
 	shellOpenPath("https://wiki.outpost2.net/doku.php?id=outposthd:how_to_play");
+}
+
+
+void GameOptionsDialog::adjustMusicVolume(int delta)
+{
+	auto& mixer = NAS2D::Utility<NAS2D::Mixer>::get();
+	const int newVol = std::clamp(mixer.musicVolume() + delta, 0, maxVolume);
+	mixer.musicVolume(newVol);
+	auto& config = NAS2D::Utility<NAS2D::Configuration>::get();
+	config["audio"].set("musicvolume", newVol);
+}
+
+
+void GameOptionsDialog::adjustSfxVolume(int delta)
+{
+	auto& mixer = NAS2D::Utility<NAS2D::Mixer>::get();
+	const int newVol = std::clamp(mixer.soundVolume() + delta, 0, maxVolume);
+	mixer.soundVolume(newVol);
+	auto& config = NAS2D::Utility<NAS2D::Configuration>::get();
+	config["audio"].set("sfxvolume", newVol);
+	playSoundEffect(SoundEffect::Click);
+}
+
+
+void GameOptionsDialog::onMusicDown() { adjustMusicVolume(-volumeStep); }
+void GameOptionsDialog::onMusicUp() { adjustMusicVolume(volumeStep); }
+void GameOptionsDialog::onSfxDown() { adjustSfxVolume(-volumeStep); }
+void GameOptionsDialog::onSfxUp() { adjustSfxVolume(volumeStep); }
+
+
+void GameOptionsDialog::drawClientArea(NAS2D::Renderer& renderer) const
+{
+	const auto& mixer = NAS2D::Utility<NAS2D::Mixer>::get();
+	const auto& font = Control::getDefaultFont();
+	const auto& fontBold = Control::getDefaultFontBold();
+
+	const int musicVol = mixer.musicVolume();
+	const int sfxVol = mixer.soundVolume();
+	const int musicPct = musicVol * 100 / maxVolume;
+	const int sfxPct = sfxVol * 100 / maxVolume;
+
+	const auto drawVolRow = [&](const Button& leftBtn, const std::string& label, int value, int pct)
+	{
+		const int barX = leftBtn.area().endPoint().x + 6;
+		const int barW = buttonSize.x - (smallButtonSize.x * 2) - 12;
+		const int barY = leftBtn.position().y + 3;
+		renderer.drawText(fontBold, label + ": " + std::to_string(pct) + "%", NAS2D::Point<int>{position().x + 12, leftBtn.position().y - font.height() - 2}, NAS2D::Color{185, 200, 220});
+		drawProgressBar(value, maxVolume, NAS2D::Rectangle<int>{{barX, barY}, {barW, 16}});
+	};
+
+	drawVolRow(btnMusicDown, "Music Volume", musicVol, musicPct);
+	drawVolRow(btnSfxDown, "SFX Volume", sfxVol, sfxPct);
 }

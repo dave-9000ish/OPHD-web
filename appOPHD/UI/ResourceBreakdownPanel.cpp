@@ -34,7 +34,9 @@ ResourceBreakdownPanel::ResourceBreakdownPanel() :
 
 void ResourceBreakdownPanel::draw(NAS2D::Renderer& renderer) const
 {
-	mSkin.draw(renderer, mRect);
+	renderer.drawBoxFilled(mRect, NAS2D::Color{18, 24, 34, 245});
+	renderer.drawBox(mRect, NAS2D::Color{50, 64, 84});
+	renderer.drawBoxFilled(NAS2D::Rectangle<int>{mRect.position, {mRect.size.x, 2}}, NAS2D::Color{64, 204, 236});
 
 	const std::array resources
 	{

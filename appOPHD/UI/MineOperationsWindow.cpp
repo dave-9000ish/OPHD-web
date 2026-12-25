@@ -31,7 +31,7 @@ MineOperationsWindow::MineOperationsWindow() :
 	Window{constants::WindowMineOperations},
 	mFont{Control::getDefaultFont()},
 	mFontBold{Control::getDefaultFontBold()},
-	mUiIcon{getImage("ui/interface/product_robominer.png")},
+	mUiIcon{getImage("ui/interface/mine.png")},
 	mIcons{getImage("ui/icons.png")},
 	mPanel{loadRectangleSkin("ui/skin/textbox_normal")},
 	btnIdle{"Idle", {this, &MineOperationsWindow::onIdle}},
@@ -161,7 +161,13 @@ void MineOperationsWindow::drawClientArea(NAS2D::Renderer& renderer) const
 		}
 	}
 
-	drawLabelAndValue(origin + NAS2D::Vector{148, 45}, "Status: ", statusString);
+	const auto statusColor = mFacility->isIdle()
+		? NAS2D::Color{242, 188, 78}
+		: mFacility->disabled() || mFacility->destroyed()
+			? NAS2D::Color{238, 92, 92}
+			: NAS2D::Color{82, 224, 146};
+	renderer.drawText(mFontBold, "Status: ", origin + NAS2D::Vector{148, 45}, NAS2D::Color{185, 200, 220});
+	renderer.drawText(mFontBold, statusString, origin + NAS2D::Vector{148 + mFontBold.width("Status: "), 45}, statusColor);
 
 	if (mFacility->extending())
 	{
@@ -190,9 +196,11 @@ void MineOperationsWindow::drawClientArea(NAS2D::Renderer& renderer) const
 
 	renderer.drawText(mFontBold, "Remaining Resources", tableTitleOrigin, NAS2D::Color::White);
 
-	mPanel.draw(renderer, NAS2D::Rectangle{tableOrigin, tableSize});
+	const NAS2D::Rectangle<int> tableRect{tableOrigin, tableSize};
+	renderer.drawBoxFilled(tableRect, NAS2D::Color{16, 22, 30});
+	renderer.drawBox(tableRect, NAS2D::Color{48, 62, 82});
 
-	const auto dividerLineColor = NAS2D::Color{22, 22, 22};
+	const auto dividerLineColor = NAS2D::Color{42, 54, 72};
 
 	const auto rowOrigin = tableOrigin + NAS2D::Vector{1, cellSize.y};
 	renderer.drawLine(rowOrigin, rowOrigin + NAS2D::Vector{tableSize.x - 2, 0}, dividerLineColor);

@@ -188,22 +188,35 @@ void Button::draw(NAS2D::Renderer& renderer) const
 {
 	if (!visible()) { return; }
 
-	const auto& skin = (mIsPressed) ? mButtonSkin.pressed :
-		(enabled() && mMouseHover) ? mButtonSkin.hover : mButtonSkin.normal;
-	skin.draw(renderer, mRect);
+	const bool isHovered = enabled() && mMouseHover;
+	const auto fillColor = !enabled()
+		? NAS2D::Color{22, 27, 36}
+		: mIsPressed
+			? NAS2D::Color{24, 52, 74}
+			: isHovered
+				? NAS2D::Color{40, 56, 76}
+				: NAS2D::Color{30, 40, 54};
+	const auto borderColor = !enabled()
+		? NAS2D::Color{40, 50, 64}
+		: (mIsPressed || isHovered)
+			? NAS2D::Color{64, 204, 236}
+			: NAS2D::Color{56, 72, 94};
+	const auto textColor = enabled() ? NAS2D::Color{235, 242, 250} : NAS2D::Color{110, 124, 142};
+
+	renderer.drawBoxFilled(mRect, fillColor);
+	renderer.drawBox(mRect, borderColor);
+	if (mIsPressed && enabled())
+	{
+		renderer.drawBoxFilled(NAS2D::Rectangle<int>{{mRect.position.x, mRect.endPoint().y - 2}, {mRect.size.x, 2}}, NAS2D::Color{64, 204, 236});
+	}
 
 	if (mImage)
 	{
 		renderer.drawImage(*mImage, mRect.center() - mImage->size() / 2);
 	}
-	if (mFont)
+	if (mFont && !mText.empty())
 	{
 		const auto textPosition = mRect.center() - mFont->size(mText) / 2;
-		renderer.drawText(*mFont, mText, textPosition, NAS2D::Color::White);
-	}
-
-	if (!enabled())
-	{
-		renderer.drawBoxFilled(mRect, NAS2D::Color{125, 125, 125, 100});
+		renderer.drawText(*mFont, mText, textPosition, textColor);
 	}
 }
