@@ -14,11 +14,19 @@
 #include <NAS2D/EventHandler.h>
 #include <NAS2D/EnumKeyCode.h>
 #include <NAS2D/EnumKeyModifier.h>
+#include <NAS2D/Duration.h>
 #include <NAS2D/Mixer/Mixer.h>
 #include <NAS2D/Renderer/Renderer.h>
+#include <NAS2D/Resource/Music.h>
 #include <NAS2D/Xml/XmlDocument.h>
 #include <NAS2D/Xml/XmlMemoryBuffer.h>
 
+#include <algorithm>
+#include <cctype>
+#include <exception>
+#include <iostream>
+#include <random>
+#include <set>
 #include <stdexcept>
 
 
@@ -54,6 +62,7 @@ GameState::~GameState()
 
 	NAS2D::Utility<NAS2D::Mixer>::get().removeMusicCompleteHandler({this, &GameState::onMusicComplete});
 	NAS2D::Utility<NAS2D::Mixer>::get().stopAllAudio();
+	mCurrentMusic.reset();
 }
 
 
@@ -69,6 +78,8 @@ void GameState::initializeGameState()
 	eventHandler.keyDown().connect({this, &GameState::onKeyDown});
 
 	NAS2D::Utility<NAS2D::Mixer>::get().addMusicCompleteHandler({this, &GameState::onMusicComplete});
+	loadMusicPlaylist();
+	playNextMusicTrack();
 }
 
 
@@ -117,7 +128,81 @@ void GameState::onKeyDown(NAS2D::KeyCode key, NAS2D::KeyModifier mod, bool /*rep
  */
 void GameState::onMusicComplete()
 {
-	/// \todo	Make me work... once there's some music to listen to. 0.0
+	// Invoked from SDL_mixer callback context; defer track loading to the main loop.
+	mMusicFinished.store(true);
+}
+
+
+void GameState::loadMusicPlaylist()
+{
+	mMusicTracks.clear();
+	mCurrentTrackIndex = 0;
+
+	const auto toLower = [](std::string text) {
+		std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) {
+			return static_cast<char>(std::tolower(c));
+		});
+		return text;
+	};
+
+	const auto isAudioFile = [](const std::string& lowerName) {
+		return lowerName.ends_with(".ogg") ||
+			lowerName.ends_with(".wav") ||
+			lowerName.ends_with(".flac") ||
+			lowerName.ends_with(".mp3");
+	};
+
+	std::set<std::string> uniqueTracks;
+	const auto entries = NAS2D::Utility<NAS2D::Filesystem>::get().directoryList(NAS2D::VirtualPath{"music"});
+	for (const auto& entry : entries)
+	{
+		const auto filename = entry.string();
+		const auto lower = toLower(filename);
+		if (lower.starts_with("game_") && isAudioFile(lower))
+		{
+			uniqueTracks.insert("music/" + filename);
+		}
+	}
+
+	mMusicTracks.assign(uniqueTracks.begin(), uniqueTracks.end());
+	if (mMusicTracks.empty())
+	{
+		mMusicTracks.push_back("music/mars.ogg");
+	}
+	else if (mMusicTracks.size() > 1)
+	{
+		std::random_device rd;
+		std::mt19937 rng{rd()};
+		std::shuffle(mMusicTracks.begin(), mMusicTracks.end(), rng);
+	}
+}
+
+
+void GameState::playNextMusicTrack()
+{
+	if (mMusicTracks.empty())
+	{
+		return;
+	}
+
+	const auto attempts = mMusicTracks.size();
+	for (std::size_t i = 0; i < attempts; ++i)
+	{
+		const auto& trackPath = mMusicTracks[mCurrentTrackIndex];
+		mCurrentTrackIndex = (mCurrentTrackIndex + 1) % mMusicTracks.size();
+
+		try
+		{
+			auto nextMusic = std::make_unique<NAS2D::Music>(trackPath);
+			mCurrentMusic = std::move(nextMusic);
+			NAS2D::Utility<NAS2D::Mixer>::get().fadeInMusic(*mCurrentMusic, NAS2D::Duration{1500});
+			return;
+		}
+		catch (const std::exception& e)
+		{
+			std::cerr << "Warning: failed to play music '" << trackPath << "': " << e.what() << std::endl;
+		}
+	}
 }
 
 
@@ -215,6 +300,11 @@ void GameState::onTakeMeThere(const Structure* structure)
 
 NAS2D::State* GameState::update()
 {
+	if (mMusicFinished.exchange(false))
+	{
+		playNextMusicTrack();
+	}
+
 	if (mActiveState)
 	{
 		mActiveState->update();

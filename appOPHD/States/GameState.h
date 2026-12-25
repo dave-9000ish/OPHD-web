@@ -14,11 +14,16 @@
 #include <NAS2D/Math/Vector.h>
 #include <NAS2D/Renderer/Fade.h>
 
+#include <atomic>
+#include <cstddef>
+#include <memory>
 #include <string>
+#include <vector>
 
 
 namespace NAS2D
 {
+	class Music;
 	enum class KeyCode : uint32_t;
 	enum class KeyModifier : uint16_t;
 }
@@ -55,6 +60,8 @@ protected:
 
 	void onFadeComplete();
 	void onMusicComplete();
+	void loadMusicPlaylist();
+	void playNextMusicTrack();
 
 	void onQuit();
 	void onShowReports();
@@ -75,4 +82,8 @@ private:
 	NAS2D::State* mReturnState = this;
 	NAS2D::Fade mFade;
 	FileIo mFileIoDialog;
+	std::vector<std::string> mMusicTracks;
+	std::size_t mCurrentTrackIndex{0};
+	std::unique_ptr<NAS2D::Music> mCurrentMusic;
+	std::atomic<bool> mMusicFinished{false};
 };

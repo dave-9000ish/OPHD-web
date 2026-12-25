@@ -1,6 +1,7 @@
 #include "CacheImage.h"
 #include "CacheFont.h"
 #include "CacheMusic.h"
+#include "CacheSound.h"
 #include "Constants/Strings.h"
 #include "Constants/UiConstants.h"
 #include "WindowEventWrapper.h"
@@ -69,9 +70,17 @@ int main(int argc, char *argv[])
 	try
 	{
 		auto& filesystem = NAS2D::Utility<NAS2D::Filesystem>::init<NAS2D::Filesystem>("OutpostHD", "LairWorks");
+		filesystem.mountReadWrite(filesystem.prefPath());
+		filesystem.mountSoftFail(NAS2D::RealPath{"audio"});
+		try
+		{
+			filesystem.mountSoftFail(filesystem.findInParents(NAS2D::RealPath{"audio"}, filesystem.basePath()));
+		}
+		catch (...)
+		{
+		}
 		filesystem.mountSoftFail(NAS2D::RealPath{"data"});
 		filesystem.mount(filesystem.findInParents(NAS2D::RealPath{"data"}, filesystem.basePath()));
-		filesystem.mountReadWrite(filesystem.prefPath());
 
 		filesystem.makeDirectory(NAS2D::VirtualPath{constants::SaveGamePath});
 
@@ -94,7 +103,7 @@ int main(int argc, char *argv[])
 						{"musicvolume", 100},
 						{"sfxvolume", 128},
 						{"channels", 2},
-						{"mixrate", 22050},
+						{"mixrate", 44100},
 						{"bufferlength", 1024}
 					}}
 				},
@@ -213,6 +222,7 @@ int main(int argc, char *argv[])
 	std::cout << "OpenGL Renderer Terminated." << std::endl;
 	NAS2D::Utility<NAS2D::EventHandler>::clear();
 	std::cout << "EventHandler Terminated." << std::endl;
+	clearSoundCache();
 	NAS2D::Utility<NAS2D::Mixer>::clear();
 	NAS2D::Utility<NAS2D::Configuration>::clear();
 	NAS2D::Utility<NAS2D::Filesystem>::clear();
