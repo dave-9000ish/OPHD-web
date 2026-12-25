@@ -177,5 +177,5 @@ void SatellitesReport::draw(NAS2D::Renderer& renderer) const
 	drawStep(0, step1, "1. Research Orbital Mechanics (Standard Lab) to unlock the Mass Driver & Solar Receiver Array.");
 	drawStep(1, step2, "2. Build and power an operational Mass Driver on the planet surface.");
 	drawStep(2, step3, "3. Launch at least one orbital satellite from the Space Ports tab.");
-	drawStep(3, step4, step4 && mSpaceProgram ? "4. Fire the Orbital Colony Payload — Completed on Turn " + std::to_string(mSpaceProgram->victoryTurn) + "!" : "4. Fire the Orbital Colony Payload from the Space Ports tab to achieve Colony Victory.");
+	drawStep(3, step4, step4 && mSpaceProgram ? "4. Fire the Orbital Colony Payload - Completed on Turn " + std::to_string(mSpaceProgram->victoryTurn) + "!" : "4. Fire the Orbital Colony Payload from the Space Ports tab to achieve Colony Victory.");
 }

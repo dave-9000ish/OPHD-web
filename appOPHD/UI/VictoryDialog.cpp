@@ -8,7 +8,7 @@
 
 
 VictoryDialog::VictoryDialog(ClickDelegate continueHandler, ClickDelegate mainMenuHandler) :
-	Window{"Mass Driver Launch Successful — Colony Victory!"},
+	Window{"Mass Driver Launch Successful - Colony Victory!"},
 	mBanner{getImage("ui/interface/victory_banner.png")},
 	mSummaryText{getFontMedium(), NAS2D::Color::White},
 	mBtnContinue{"Continue Playing", {180, 28}, continueHandler},
