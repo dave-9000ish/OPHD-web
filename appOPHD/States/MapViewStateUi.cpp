@@ -172,7 +172,7 @@ void MapViewState::setupUiPositions(NAS2D::Vector<int> size)
 
 	// Notification Area
 	auto& renderer = NAS2D::Utility<NAS2D::Renderer>::get();
-	mNotificationArea.height(mNavControl->position().y - 22 - constants::Margin);
+	mNotificationArea.height(mNavControl->position().y - 22 - constants::Margin - 30);
 	mNotificationArea.position({renderer.size().x - mNotificationArea.size().x, 22});
 
 	// Position UI Buttons
@@ -398,6 +398,7 @@ void MapViewState::drawUI()
 
 	mMiniMap->draw(renderer);
 	mNavControl->draw(renderer);
+	drawZoomControl(renderer);
 	mRobotDeploymentSummary.draw(renderer);
 
 	if (mResourceInfoBar.isPopulationPanelVisible()) { mPopulationPanel.update(); }

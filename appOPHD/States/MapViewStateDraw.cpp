@@ -7,6 +7,8 @@
 
 #include "../StructureCatalog.h"
 #include "../StructureManager.h"
+#include "../UI/DetailMap.h"
+#include "../UI/NavControl.h"
 #include "../Constants/UiConstants.h"
 #include "../MapObjects/Structures/SeedLander.h"
 #include "../MapObjects/RobotTypeIndex.h"
@@ -18,6 +20,7 @@
 #include <NAS2D/Renderer/Renderer.h>
 #include <NAS2D/Resource/Font.h>
 
+#include <cmath>
 #include <string>
 
 
@@ -240,4 +243,35 @@ void MapViewState::drawPlacementBanner(NAS2D::Renderer& renderer) const
 	renderer.drawBox(rect, NAS2D::Color{48, 62, 82});
 	renderer.drawBoxFilled(NAS2D::Rectangle<int>{rect.position, {rect.size.x, 2}}, accent);
 	renderer.drawText(font, text, NAS2D::Point<int>{bannerX + 14, bannerY + (bannerH - font.height()) / 2 + 1}, textColor);
+}
+
+
+void MapViewState::drawZoomControl(NAS2D::Renderer& renderer) const
+{
+	const auto& font = Control::getDefaultFont();
+	constexpr int totalW = 104;
+	constexpr int btnW = 26;
+	constexpr int height = 22;
+	const int x = mNavControl->area().endPoint().x - totalW - constants::Margin;
+	const int y = mNavControl->position().y - height - 4;
+
+	mHudZoomOutRect = {{x, y}, {btnW, height}};
+	mHudZoomResetRect = {{x + btnW, y}, {totalW - btnW * 2, height}};
+	mHudZoomInRect = {{x + totalW - btnW, y}, {btnW, height}};
+
+	const auto drawSegment = [&](const NAS2D::Rectangle<int>& rect, const std::string& label, const NAS2D::Color& textColor)
+	{
+		const bool hovered = rect.contains(MOUSE_COORDS);
+		renderer.drawBoxFilled(rect, hovered ? NAS2D::Color{34, 48, 66} : NAS2D::Color{18, 24, 34, 232});
+		renderer.drawBox(rect, hovered ? NAS2D::Color{64, 204, 236} : NAS2D::Color{48, 62, 82});
+		const int tx = rect.position.x + (rect.size.x - font.width(label)) / 2;
+		const int ty = rect.position.y + (rect.size.y - font.height()) / 2;
+		renderer.drawText(font, label, NAS2D::Point<int>{tx, ty}, hovered ? NAS2D::Color::White : textColor);
+	};
+
+	const int pct = static_cast<int>(std::lround(mDetailMap->zoom() * 100.0f));
+	const auto pctColor = (pct == 100) ? NAS2D::Color{215, 228, 242} : NAS2D::Color{64, 204, 236};
+	drawSegment(mHudZoomOutRect, "-", NAS2D::Color{215, 228, 242});
+	drawSegment(mHudZoomResetRect, std::to_string(pct) + "%", pctColor);
+	drawSegment(mHudZoomInRect, "+", NAS2D::Color{215, 228, 242});
 }

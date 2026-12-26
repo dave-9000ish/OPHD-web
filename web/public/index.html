@@ -205,7 +205,7 @@
       <span class="dot"></span>
       <span>OutpostHD</span>
     </div>
-    <div id="hints">Drag Map to Pan &middot; Wheel Depth &middot; C Command Center &middot; F1 Reports &middot; O Goals &middot; H Guide &middot; F5/F9 Save/Load</div>
+    <div id="hints">Drag Map to Pan &middot; Wheel Depth &middot; Ctrl+Scroll / +/- Zoom &middot; C Command Center &middot; F1 Reports &middot; H Guide</div>
     <div class="controls">
       <button id="btn-inspect" type="button" title="Toggle right-click inspect mode for the next tap">Inspect</button>
       <button id="btn-esc" type="button" title="Cancel placement or close dialog (Escape)">Esc</button>
@@ -286,6 +286,19 @@
     canvasEl.addEventListener('pointerdown', (ev) => {
       if (ev.pointerType === 'touch') { return; }
       handleInspectTap(ev);
+    }, { capture: true, passive: false });
+
+    let lastZoomAt = 0;
+    canvasEl.addEventListener('wheel', (ev) => {
+      if (!(ev.ctrlKey || ev.metaKey)) { return; }
+      ev.preventDefault();
+      ev.stopPropagation();
+      const now = performance.now();
+      if (now - lastZoomAt < 75) { return; }
+      lastZoomAt = now;
+      if (runtimeReady && Module._ophd_zoom_step && ev.deltaY !== 0) {
+        Module._ophd_zoom_step(ev.deltaY < 0 ? 1 : -1);
+      }
     }, { capture: true, passive: false });
 
     let resizeTimer = null;
@@ -375,7 +388,7 @@
 
     window.Module = {
       canvas: canvasEl,
-      locateFile: (path) => '/' + path + '?v=7',
+      locateFile: (path) => '/' + path + '?v=8',
       onRuntimeInitialized: function() {
         runtimeReady = true;
         scheduleCanvasResize();
@@ -415,6 +428,6 @@
       onAbort: (what) => showError(what)
     };
   </script>
-  <script async src="/ophd.js?v=7"></script>
+  <script async src="/ophd.js?v=8"></script>
 </body>
 </html>

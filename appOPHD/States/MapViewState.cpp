@@ -554,6 +554,21 @@ void MapViewState::onKeyDown(NAS2D::KeyCode key, NAS2D::KeyModifier mod, bool /*
 			focusOnCommandCenter();
 			break;
 
+		case NAS2D::KeyCode::Minus:
+		case NAS2D::KeyCode::KeypadMinus:
+			mDetailMap->zoomOut();
+			break;
+
+		case NAS2D::KeyCode::Equal:
+		case NAS2D::KeyCode::Plus:
+		case NAS2D::KeyCode::KeypadPlus:
+			mDetailMap->zoomIn();
+			break;
+
+		case NAS2D::KeyCode::Backspace:
+			mDetailMap->resetZoom();
+			break;
+
 		case NAS2D::KeyCode::O:
 			onToggleObjectivesDialog();
 			break;
@@ -627,6 +642,22 @@ void MapViewState::onMouseDown(NAS2D::MouseButton button, NAS2D::Point<int> posi
 			return;
 		}
 
+		if (mHudZoomOutRect.size.x > 0 && mHudZoomOutRect.contains(position))
+		{
+			mDetailMap->zoomOut();
+			return;
+		}
+		if (mHudZoomResetRect.size.x > 0 && mHudZoomResetRect.contains(position))
+		{
+			mDetailMap->resetZoom();
+			return;
+		}
+		if (mHudZoomInRect.size.x > 0 && mHudZoomInRect.contains(position))
+		{
+			mDetailMap->zoomIn();
+			return;
+		}
+
 		const auto oldDepth = mMapView->currentDepth();
 		mNavControl->onClick(position);
 		if (oldDepth != mMapView->currentDepth())
@@ -672,8 +703,9 @@ void MapViewState::onMouseMove(NAS2D::Point<int> position, NAS2D::Vector<int> /*
 	}
 
 	const auto move = mMapDragAnchor - position.to<float>();
-	constexpr float tileW = 128.0f;
-	constexpr float tileH = 55.0f;
+	const float zoom = mDetailMap->zoom();
+	const float tileW = 128.0f * zoom;
+	const float tileH = 55.0f * zoom;
 	const float exactX = (move.x * tileH + move.y * tileW) / (tileW * tileH);
 	const float exactY = (move.y * tileW - move.x * tileH) / (tileW * tileH);
 	const int stepX = static_cast<int>(std::trunc(exactX));
@@ -734,6 +766,20 @@ void MapViewState::onMouseWheel(NAS2D::Vector<int> scrollAmount)
 {
 	if (!active() || modalUiElementDisplayed() || mWindowStack.pointInWindow(MOUSE_COORDS)) { return; }
 	if (!mDetailMap->area().contains(MOUSE_COORDS)) { return; }
+
+	const auto& eventHandler = NAS2D::Utility<NAS2D::EventHandler>::get();
+	if (eventHandler.control() || eventHandler.shift())
+	{
+		if (scrollAmount.y > 0)
+		{
+			mDetailMap->zoomIn();
+		}
+		else if (scrollAmount.y < 0)
+		{
+			mDetailMap->zoomOut();
+		}
+		return;
+	}
 
 	if (scrollAmount.y > 0)
 	{

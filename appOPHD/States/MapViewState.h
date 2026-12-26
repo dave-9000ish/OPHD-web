@@ -150,6 +150,7 @@ private:
 	// DRAWING FUNCTIONS
 	void drawUI();
 	void drawSystemButton() const;
+	void drawZoomControl(NAS2D::Renderer& renderer) const;
 	void drawPlacementBanner(NAS2D::Renderer& renderer) const;
 
 	// INSERT OBJECT HANDLING
@@ -360,6 +361,9 @@ private:
 	mutable NAS2D::Rectangle<int> mHudGuideRect{};
 	mutable NAS2D::Rectangle<int> mHudGoalsRect{};
 	mutable NAS2D::Rectangle<int> mHudResearchRect{};
+	mutable NAS2D::Rectangle<int> mHudZoomOutRect{};
+	mutable NAS2D::Rectangle<int> mHudZoomResetRect{};
+	mutable NAS2D::Rectangle<int> mHudZoomInRect{};
 
 	bool mMapDragActive = false;
 	bool mMapDragMoved = false;

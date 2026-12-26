@@ -116,6 +116,7 @@ namespace
 			"## Camera & Navigation\n"
 			"- Click & Drag (mouse or touch) on the map to pan directly.\n"
 			"- Mouse Wheel over the map switches between Surface and Underground 1-4.\n"
+			"- Ctrl + Scroll, Shift + Scroll, + / - keys, or the zoom pill zoom out/in (45%-150%, Backspace resets to 100%).\n"
 			"- W / A / S / D or Arrow keys pan the camera (hold Shift for 5-tile steps).\n"
 			"- C or the CC [C] / Lander [C] HUD pill jumps straight to your Command Center.\n"
 			"- 0 jumps to Surface, 1-4 select underground levels, Page Up / Down step one level.\n"

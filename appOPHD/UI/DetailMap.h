@@ -24,6 +24,12 @@ public:
 
 	void updateMousePosition(NAS2D::Point<int> position);
 
+	float zoom() const;
+	void zoom(float newZoom);
+	void zoomIn();
+	void zoomOut();
+	void resetZoom();
+
 	void update() override;
 	void draw(NAS2D::Renderer& renderer) const override;
 
@@ -32,6 +38,7 @@ protected:
 	void onMouseMove(NAS2D::Point<int> position, NAS2D::Vector<int> relative);
 
 	void drawGrid(NAS2D::Renderer& renderer) const;
+	void updateLayout(bool preserveCenter);
 
 private:
 	MapView& mMapView;
@@ -41,4 +48,5 @@ private:
 
 	NAS2D::Point<int> mOriginPixelPosition; // Top pixel at top of diamond
 	NAS2D::Point<int> mMouseTilePosition;
+	float mZoom = 1.0f;
 };

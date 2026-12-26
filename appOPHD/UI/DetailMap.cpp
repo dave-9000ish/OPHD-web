@@ -11,6 +11,9 @@
 #include <NAS2D/Renderer/Renderer.h>
 #include <NAS2D/Math/PointInRectangleRange.h>
 
+#include <algorithm>
+#include <array>
+#include <cmath>
 #include <map>
 
 
@@ -18,6 +21,7 @@ namespace {
 	const auto TileSize = NAS2D::Vector{128, 55};
 	const auto TileDrawSize = NAS2D::Vector{128, 64};
 	const auto TileDrawOffset = NAS2D::Vector{TileDrawSize.x / 2, TileDrawSize.y - TileSize.y};
+	constexpr std::array<float, 7> ZoomLevels{0.45f, 0.55f, 0.70f, 0.85f, 1.00f, 1.25f, 1.50f};
 
 	const std::map<Tile::Overlay, NAS2D::Color> OverlayColors =
 	{
@@ -85,16 +89,84 @@ DetailMap::~DetailMap()
 }
 
 
-void DetailMap::onResize()
+void DetailMap::updateLayout(bool preserveCenter)
 {
-	const auto size = this->size() - NAS2D::Vector{0, TileDrawOffset.y};
+	const auto prevCenter = mMapView.viewTileRect().center();
 
-	// Set up map draw position
-	const auto sizeInTiles = size.skewInverseBy(TileSize);
+	const auto zoomedSize = this->size().to<float>() / mZoom;
+	const auto playfieldSize = NAS2D::Vector<float>{zoomedSize.x, zoomedSize.y - static_cast<float>(TileDrawOffset.y)};
+	const auto sizeInTiles = NAS2D::Vector<int>{
+		std::max(3, static_cast<int>(playfieldSize.x / static_cast<float>(TileSize.x))),
+		std::max(3, static_cast<int>(playfieldSize.y / static_cast<float>(TileSize.y))),
+	};
 	mMapView.viewSize(std::min(sizeInTiles.x, sizeInTiles.y));
 
-	// Find top left corner of rectangle containing top tile of diamond
-	mOriginPixelPosition = mRect.position + NAS2D::Vector{size.x / 2, TileDrawOffset.y + (size.y - mMapView.viewSize() * TileSize.y) / 2};
+	const auto center = mRect.center();
+	mOriginPixelPosition = NAS2D::Point<int>{
+		center.x,
+		center.y - (mMapView.viewSize() * TileSize.y) / 2 + TileDrawOffset.y / 2
+	};
+
+	if (preserveCenter)
+	{
+		mMapView.centerOn(prevCenter);
+	}
+}
+
+
+void DetailMap::onResize()
+{
+	updateLayout(false);
+}
+
+
+float DetailMap::zoom() const
+{
+	return mZoom;
+}
+
+
+void DetailMap::zoom(float newZoom)
+{
+	const float clamped = std::clamp(newZoom, ZoomLevels.front(), ZoomLevels.back());
+	if (std::abs(clamped - mZoom) < 0.001f)
+	{
+		return;
+	}
+	mZoom = clamped;
+	updateLayout(true);
+}
+
+
+void DetailMap::zoomIn()
+{
+	for (const float level : ZoomLevels)
+	{
+		if (level > mZoom + 0.001f)
+		{
+			zoom(level);
+			return;
+		}
+	}
+}
+
+
+void DetailMap::zoomOut()
+{
+	for (auto it = ZoomLevels.rbegin(); it != ZoomLevels.rend(); ++it)
+	{
+		if (*it < mZoom - 0.001f)
+		{
+			zoom(*it);
+			return;
+		}
+	}
+}
+
+
+void DetailMap::resetZoom()
+{
+	zoom(1.0f);
 }
 
 
@@ -140,6 +212,19 @@ void DetailMap::update()
 void DetailMap::draw(NAS2D::Renderer& renderer) const
 {
 	int tsetOffset = mMapView.currentDepth() > 0 ? TileDrawSize.y : 0;
+	const bool zoomed = std::abs(mZoom - 1.0f) > 0.001f;
+
+	if (zoomed)
+	{
+		renderer.clipRect(mRect.to<float>());
+		const auto screenSize = renderer.size().to<float>();
+		const auto center = mRect.center().to<float>();
+		const auto orthoPos = NAS2D::Point<float>{
+			center.x - center.x / mZoom,
+			center.y - center.y / mZoom
+		};
+		renderer.setOrthoProjection({orthoPos, screenSize / mZoom});
+	}
 
 	for (const auto tilePosition : NAS2D::PointInRectangleRange{mMapView.viewTileRect()})
 	{
@@ -170,6 +255,12 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 			}
 		}
 	}
+
+	if (zoomed)
+	{
+		renderer.setOrthoProjection({{0.0f, 0.0f}, renderer.size().to<float>()});
+		renderer.clipRectClear();
+	}
 }
 
 
@@ -191,9 +282,18 @@ void DetailMap::drawGrid(NAS2D::Renderer& renderer) const
 
 void DetailMap::updateMousePosition(NAS2D::Point<int> position)
 {
-	const auto pixelOffset = position - mOriginPixelPosition;
-	const auto tileOffset = NAS2D::Vector{pixelOffset.x * TileSize.y + pixelOffset.y * TileSize.x, pixelOffset.y * TileSize.x - pixelOffset.x * TileSize.y} / (TileSize.x * TileSize.y);
-	mMouseTilePosition = mMapView.viewTileRect().position + tileOffset;
+	const auto center = mRect.center().to<float>();
+	const auto worldPos = NAS2D::Point<float>{
+		center.x + (static_cast<float>(position.x) - center.x) / mZoom,
+		center.y + (static_cast<float>(position.y) - center.y) / mZoom
+	};
+	const auto pixelOffset = worldPos - mOriginPixelPosition.to<float>();
+	const float tileW = static_cast<float>(TileSize.x);
+	const float tileH = static_cast<float>(TileSize.y);
+	const float denom = tileW * tileH;
+	const int tileX = static_cast<int>(std::floor((pixelOffset.x * tileH + pixelOffset.y * tileW) / denom));
+	const int tileY = static_cast<int>(std::floor((pixelOffset.y * tileW - pixelOffset.x * tileH) / denom));
+	mMouseTilePosition = mMapView.viewTileRect().position + NAS2D::Vector<int>{tileX, tileY};
 }
 
 

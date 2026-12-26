@@ -120,6 +120,21 @@ EMSCRIPTEN_KEEPALIVE void ophd_press_escape()
 	up.key.state = SDL_RELEASED;
 	SDL_PushEvent(&up);
 }
+
+EMSCRIPTEN_KEEPALIVE void ophd_zoom_step(int delta)
+{
+	SDL_Event down{};
+	down.type = SDL_KEYDOWN;
+	down.key.state = SDL_PRESSED;
+	down.key.keysym.sym = (delta > 0) ? SDLK_EQUALS : SDLK_MINUS;
+	down.key.keysym.scancode = (delta > 0) ? SDL_SCANCODE_EQUALS : SDL_SCANCODE_MINUS;
+	SDL_PushEvent(&down);
+
+	SDL_Event up = down;
+	up.type = SDL_KEYUP;
+	up.key.state = SDL_RELEASED;
+	SDL_PushEvent(&up);
+}
 }
 #endif
 
