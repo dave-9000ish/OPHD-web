@@ -38,8 +38,11 @@ namespace
 			"Getting Started",
 			"## First Colony Turn\n"
 			"- Place the SEED Lander on a flat surface tile near 2-3 ore deposits. Leave at least 4 tiles from the map edges and keep adjacent tiles clear.\n"
-			"- Advance the turn (Enter or Next Turn button) to deploy your Command Center, SEED Power, SEED Factory, and SEED Smelter.\n"
-			"- Deploy your RoboMiner on a surface ore deposit inside Comm Range (blue circle on the minimap) to start mining ore.\n"
+			"- Advance the turn (Enter or Next Turn button) to deploy a 3x3 SEED cluster connected by Tubes:\n"
+			"  NW: SEED Power (+50 energy, unmanned)  |  NE: Command Center\n"
+			"  SW: SEED Factory (builds robots/trucks)  |  SE: SEED Smelter (refines ore)\n"
+			"- Both the SEED Factory and SEED Smelter require 2 workers each, so they come online once colonists land. All three SEED modules last ~150 turns before expiring.\n"
+			"- Deploy your RoboMiner on a surface ore deposit inside Comm Range (blue circle on the minimap) to start mining ore (it queues safely at the mine until colonists staff your SEED Smelter).\n"
 			"- Watch the Orbit countdown in the top-right bar and deploy your Cargo and Colonist Landers before the colony ship de-orbits.\n"
 			"\n"
 			"## Early Survival Tips\n"
@@ -67,6 +70,7 @@ namespace
 			"## The Ore Production Chain\n"
 			"- Deploy a RoboMiner onto a surface ore deposit inside Comm Range to construct a Mine Facility.\n"
 			"- Trucks automatically haul raw ore from each Mine Facility to the nearest operational Smelter.\n"
+			"- Your starter SEED Smelter (SE corner of the deployed SEED cluster) refines early ore once staffed by 2 workers. Replace it with a permanent Smelter before it ages out around turn ~150.\n"
 			"- Smelters refine 20 raw ore per batch into Common Metals, Common Minerals, Rare Metals, and Rare Minerals, transferring output to Storage Tanks.\n"
 			"\n"
 			"## Keeping Haul Routes Open\n"
@@ -187,6 +191,9 @@ namespace
 	constexpr std::array StructureCatalogRefs{
 		// Surface structures
 		StructureRef{StructureID::CommandCenter, "SURFACE", "Deployed by SEED Lander", "Core nerve center of your colony. Houses temporary rations, minimal refined ore storage (62 each), and initial robot command (3 slots).", "Build Storage Tanks before salvaging spent landers. Keep connected via Tubes to all active colony buildings."},
+		StructureRef{StructureID::SeedPower, "SURFACE", "Deployed by SEED Lander", "Starter power module deployed on the NW corner of the SEED cluster (+50 energy, zero workers required).", "Lasts ~150 turns. Build Solar Panel Arrays or advanced generators before it ages out."},
+		StructureRef{StructureID::SeedFactory, "SURFACE", "Deployed by SEED Lander", "Compact starter factory on the SW corner of the SEED cluster. Manufactures field Robots and Haul Trucks.", "Requires 2 workers (activates once colonists land) and expires at ~150 turns. Replace with a permanent Surface Factory before then."},
+		StructureRef{StructureID::SeedSmelter, "SURFACE", "Deployed by SEED Lander", "Compact starter smelter on the SE corner of the SEED cluster (250 raw / 125 refined storage).", "Requires 2 workers (activates once colonists land) and expires at ~150 turns. Keep adjacent surface tiles clear for haul trucks and build a permanent Smelter before turn ~150."},
 		StructureRef{StructureID::Agridome, "SURFACE", "Available at Start", "Produces fresh food (+10/turn) and stores up to 1,000 rations. Keeps colonists fed and boosts confidence that the colony will not starve.", "Build extra domes before landing large waves of colonists. Surplus food automatically backs up to Command Centers."},
 		StructureRef{StructureID::Chap, "SURFACE", "Available at Start", "Closed Habitat Atmospheric Production supplies breathable air and life support to all Tube-connected structures.", "Without an operational CHAP, connected buildings shut down. Keep power surplus high to avoid life-support blackouts."},
 		StructureRef{StructureID::CommTower, "SURFACE", "Available at Start", "Extends remote telemetry range for field robots (RoboMiners, RoboDiggers, RoboDozers) beyond the Command Center.", "Build chains of towers toward distant ore veins. Research Communications upgrades or launch a Commsat for global range."},

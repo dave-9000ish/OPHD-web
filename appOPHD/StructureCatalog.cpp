@@ -215,6 +215,8 @@ void StructureCatalog::init(const std::string& filename)
 		true, // IsCrimeTarget
 	});
 	verifyStructureTypeOrder();
+	structureTypes[typeIndex(StructureID::SeedFactory)].spritePath = "structures/seed_factory.sprite";
+	structureTypes[typeIndex(StructureID::SeedSmelter)].spritePath = "structures/seed_smelter.sprite";
 	recycleValueTable = buildRecycleValueTable(defaultRecyclePercent);
 }
 
