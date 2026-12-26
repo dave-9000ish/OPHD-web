@@ -45,8 +45,10 @@ private:
 	void onStructuresTab();
 	void onTopicSelected();
 	void onStructureSelected();
+	void onOpenUpstream();
 	void onClose();
 	void applyMode();
+	void updateActionButtons();
 
 	void drawGuideCard(NAS2D::Renderer& renderer, const NAS2D::Rectangle<int>& card) const;
 	void drawStructureCard(NAS2D::Renderer& renderer, const NAS2D::Rectangle<int>& card) const;
@@ -58,6 +60,7 @@ private:
 	Button btnStructuresTab;
 	ListBox<> lstTopics;
 	ListBox<> lstStructures;
+	Button btnOpenUpstream;
 	Button btnClose;
 	int mScrollOffset = 0;
 	mutable int mMaxScrollOffset = 0;

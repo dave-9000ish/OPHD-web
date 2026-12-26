@@ -2,6 +2,7 @@
 
 #include "../CacheFont.h"
 #include "../CacheImage.h"
+#include "../ShellOpenPath.h"
 #include "../StructureCatalog.h"
 #include "../Constants/UiConstants.h"
 
@@ -168,9 +169,12 @@ namespace
 		HelpTopic{
 			"ABOUT & CREDITS",
 			"About OutpostHD",
-			"## OutpostHD\n"
+			"## Original Project & Team\n"
+			"OutpostHD is created and maintained by Leeor Dicker and the Outpost Universe team.\n"
 			"Copyright (c) 2015-2020 Leeor Dicker and Outpost Universe contributors.\n"
 			"Distributed under the BSD 3-Clause License.\n"
+			"- Official GitHub: https://github.com/OutpostUniverse/OPHD\n"
+			"- Outpost Universe Community: https://outpost2.net\n"
 			"\n"
 			"## NAS2D Game Engine\n"
 			"Copyright (c) 2008-2017 LairWorks Entertainment.\n"
@@ -179,8 +183,8 @@ namespace
 			"## Inspiration\n"
 			"Inspired by Sierra On-Line's classic colony strategy game Outpost (1994).\n"
 			"\n"
-			"## Web Edition\n"
-			"Features the WebAssembly / WebGL browser port, Space Program and Mass Driver victory, Colony Events with tech countermeasures, modernized obsidian-slate interface, touch and drag navigation, and an original ambient soundtrack."
+			"## Unofficial Community Web Fork\n"
+			"This browser edition is an unofficial community fork built on the Outpost Universe team's work. Please support and follow the upstream OutpostHD project on GitHub."
 		},
 	};
 
@@ -272,6 +276,7 @@ HelpDialog::HelpDialog() :
 	btnStructuresTab{"Structures", {119, 24}, {this, &HelpDialog::onStructuresTab}},
 	lstTopics{{this, &HelpDialog::onTopicSelected}},
 	lstStructures{{this, &HelpDialog::onStructureSelected}},
+	btnOpenUpstream{"Original Project (GitHub)", {196, 26}, {this, &HelpDialog::onOpenUpstream}},
 	btnClose{"Close", {84, 26}, {this, &HelpDialog::onClose}}
 {
 	size({940, 580});
@@ -304,6 +309,7 @@ HelpDialog::HelpDialog() :
 	}
 	add(lstStructures, {12, listY});
 
+	add(btnOpenUpstream, {lstTopics.size().x + 22, mRect.size.y - btnClose.size().y - 10});
 	add(btnClose, {mRect.size.x - btnClose.size().x - 12, mRect.size.y - btnClose.size().y - 10});
 
 	anchored(true);
@@ -357,6 +363,16 @@ void HelpDialog::applyMode()
 	lstTopics.visible(isGuide);
 	lstStructures.visible(!isGuide);
 	mScrollOffset = 0;
+	updateActionButtons();
+}
+
+
+void HelpDialog::updateActionButtons()
+{
+	const bool isAboutTopic = (mMode == Mode::Guide) &&
+		lstTopics.isItemSelected() &&
+		(lstTopics.selectedIndex() == HelpTopics.size() - 1);
+	btnOpenUpstream.visible(isAboutTopic);
 }
 
 
@@ -428,11 +444,18 @@ void HelpDialog::onMouseWheel(NAS2D::Vector<int> scrollAmount)
 void HelpDialog::onTopicSelected()
 {
 	mScrollOffset = 0;
+	updateActionButtons();
 }
 
 
 void HelpDialog::onStructureSelected()
 {
+}
+
+
+void HelpDialog::onOpenUpstream()
+{
+	shellOpenPath("https://github.com/OutpostUniverse/OPHD");
 }
 
 
