@@ -13,8 +13,8 @@
 
 namespace
 {
-	constexpr auto StudentToScientistRate = 35;
 	constexpr auto StudentToAdultBase = 120;
+	constexpr auto WorkerUpskillThreshold = 20;
 	constexpr auto AdultToRetireeBase = 2000;
 	constexpr auto MinRetireeGrowthThreshold = 1200; // Prevents retirees for approximately 150 turns
 
@@ -96,9 +96,14 @@ void PopulationModel::spawnPopulation(int morale, int residences, int nurseries,
 {
 	const auto growthChild = childGrowth(residences, nurseries, mPopulation);
 
-	const int convertRate = (universities > 0) ? StudentToScientistRate : 0;
-	const int growthWorker = mPopulation.student * (100 - convertRate) / 100;
-	const int growthScientist = mPopulation.student * convertRate / 100;
+	const int clampedUniversities = std::clamp(universities, 0, 3);
+	const int convertRate = (clampedUniversities > 0) ? (35 + 10 * clampedUniversities) : 0; // 45%, 55%, 65%
+	const int universitySpeedPercent = 100 + 20 * clampedUniversities; // 120%, 140%, 160%
+	const int effectiveStudents = (mPopulation.student * universitySpeedPercent + 50) / 100;
+	const int growthScientist = (convertRate > 0 && effectiveStudents > 0)
+		? std::max(1, (effectiveStudents * convertRate + 50) / 100)
+		: 0;
+	const int growthWorker = std::max(0, effectiveStudents - growthScientist);
 
 	const int totalAdults = mPopulation.worker + mPopulation.scientist;
 
@@ -176,6 +181,26 @@ void PopulationModel::killPopulation(int morale, int nurseries, int hospitals, f
 }
 
 
+void PopulationModel::upskillWorkers(int universities, int surplusWorkers)
+{
+	if (universities <= 0 || surplusWorkers < 2 || mPopulation.worker <= 0)
+	{
+		return;
+	}
+
+	mUpskillProgress += std::clamp(universities, 1, 3) + (surplusWorkers >= 6 ? 1 : 0);
+
+	while (mUpskillProgress >= WorkerUpskillThreshold && surplusWorkers >= 2 && mPopulation.worker > 0)
+	{
+		mUpskillProgress -= WorkerUpskillThreshold;
+		--mPopulation.worker;
+		++mPopulation.scientist;
+		--surplusWorkers;
+		++mTrainedScientistCount;
+	}
+}
+
+
 /**
  * Determine how much food should be consumed and kill off any population that
  * starves.
@@ -212,8 +237,10 @@ int PopulationModel::update(const UpdateParameters& paremters)
 {
 	mBirthCount = 0;
 	mDeathCount = 0;
+	mTrainedScientistCount = 0;
 
 	spawnPopulation(paremters.morale, paremters.residences, paremters.nurseries, paremters.universities, paremters.fertilityBonus);
+	upskillWorkers(paremters.universities, paremters.surplusWorkers);
 	killPopulation(paremters.morale, paremters.nurseries, paremters.hospitals, paremters.mortalityReduction);
 
 	return consumeFood(paremters.food);

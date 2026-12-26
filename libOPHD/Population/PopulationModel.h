@@ -16,11 +16,13 @@ public:
 		int hospitals{0};
 		float fertilityBonus{0.0f};
 		float mortalityReduction{0.0f};
+		int surplusWorkers{0};
 	};
 
 public:
 	int birthCount() const { return mBirthCount; }
 	int deathCount() const { return mDeathCount; }
+	int trainedScientistCount() const { return mTrainedScientistCount; }
 
 	const PopulationTable& getPopulations() const;
 
@@ -37,12 +39,15 @@ private:
 
 	void killRoles(const PopulationTable& divisor);
 	void killPopulation(int morale, int nurseries, int hospitals, float mortalityReduction);
+	void upskillWorkers(int universities, int surplusWorkers);
 
 	int consumeFood(int food);
 
 
 	int mBirthCount{0};
 	int mDeathCount{0};
+	int mTrainedScientistCount{0};
+	int mUpskillProgress{0};
 
 	float mStarveRate{0.5f}; /**< Fraction of population that dies during food shortages. */
 	std::size_t mStarveRoleIndex{0};

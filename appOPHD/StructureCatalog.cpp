@@ -226,6 +226,7 @@ void StructureCatalog::init(const std::string& filename)
 	structureTypes[typeIndex(StructureID::UndergroundPolice)].populationRequirements.workers = 2;
 	structureTypes[typeIndex(StructureID::Park)].priority = 1650;
 	structureTypes[typeIndex(StructureID::University)].priority = 1600;
+	structureTypes[typeIndex(StructureID::University)].populationRequirements.scientists = 2;
 	recycleValueTable = buildRecycleValueTable(defaultRecyclePercent);
 }
 

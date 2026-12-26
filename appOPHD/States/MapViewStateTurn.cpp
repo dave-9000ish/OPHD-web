@@ -156,7 +156,8 @@ void MapViewState::updatePopulation()
 			mStructureManager.operationalCount(StructureClass::Nursery),
 			mStructureManager.operationalCount(StructureClass::MedicalCenter),
 			mResearchEffects.populationFertilityBonus + mColonyEvents.totalFertilityModifier(),
-			mResearchEffects.populationMortalityReduction
+			mResearchEffects.populationMortalityReduction,
+			mPopulationPool.availableWorkers()
 		});
 
 	consumeFood(foodProducers, amountToConsume);

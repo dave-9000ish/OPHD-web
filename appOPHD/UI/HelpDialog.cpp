@@ -98,7 +98,7 @@ namespace
 			"## Housing & Morale\n"
 			"- Build Residences underground via Air Shafts and Tubes.\n"
 			"- Parks, Recreation Centers, Commercial structures, and research upgrades raise morale and support population growth.\n"
-			"- Nurseries boost birth rates (+25% each, up to +100%) and protect children; Universities train students into workers and scientists.\n"
+			"- Nurseries boost birth rates (+25% each, up to +100%) and protect children; Universities scale scientist graduation and upskill surplus idle workers into scientists.\n"
 			"- Click any staffed building and toggle Priority: High to pin its workers/scientists ahead of non-essential structures."
 		},
 		HelpTopic{
@@ -229,7 +229,7 @@ namespace
 		StructureRef{StructureID::RecreationCenter, "UNDERGROUND", "Tech: Environmental Psychology", "rec_center.png", "High-quality recreational facility giving a strong, clean morale boost with low drawbacks.", "Ideal for sustaining morale above 700+ as your population approaches 75+."},
 		StructureRef{StructureID::Nursery, "UNDERGROUND", "Tech: Centralized Pediatrics", "nursery.png", "Supports childcare and raises colony birth rate and long-term population growth.", "Unlocks early in Health & Wellness; great for reaching the 75+ victory population target."},
 		StructureRef{StructureID::MedicalCenter, "UNDERGROUND", "Tech: Pharmacology", "medical.png", "Reduces colonist mortality and cushions health crises and outbreak events.", "Pairs well with Nano-Immunology to keep your workforce healthy."},
-		StructureRef{StructureID::University, "UNDERGROUND", "Tech: Systems Analysis", "university.png", "Trains colonists into skilled Workers and Scientists to staff advanced labs and facilities.", "Essential before building multiple Laboratories, Hot Labs, Fusion Reactors, and a Mass Driver."},
+		StructureRef{StructureID::University, "UNDERGROUND", "Tech: Systems Analysis", "university.png", "Trains students into scientists (scaling across up to 3 campuses) and automatically upskills surplus idle workers into scientists while preserving a worker buffer.", "Costs only 2 Scientists to staff. Essential before expanding Laboratories, Hot Labs, Fusion Reactors, and a Mass Driver."},
 		StructureRef{StructureID::Commercial, "UNDERGROUND", "Tech: Administration Facility", "commercial.png", "Consumes manufactured Clothing from Warehouses to boost colony morale and economic vitality.", "Ensure an Underground Factory is producing Clothing so Commercial districts do not go idle."},
 	};
 

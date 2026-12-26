@@ -227,6 +227,53 @@ TEST(ResearchEffects, HappyColonyGrowsWorkforce)
 }
 
 
+TEST(ResearchEffects, UniversityScalesScientistGraduation)
+{
+	PopulationModel noUni;
+	PopulationModel oneUni;
+	PopulationModel twoUni;
+	noUni.addPopulation({0, 8, 20, 10, 0});
+	oneUni.addPopulation({0, 8, 20, 10, 0});
+	twoUni.addPopulation({0, 8, 20, 10, 0});
+
+	for (int turn = 0; turn < 50; ++turn)
+	{
+		noUni.update({750, 1000, 3, 0, 1, 1, 0.0f, 0.0f, 0});
+		oneUni.update({750, 1000, 3, 1, 1, 1, 0.0f, 0.0f, 0});
+		twoUni.update({750, 1000, 3, 2, 1, 1, 0.0f, 0.0f, 0});
+	}
+
+	EXPECT_GT(oneUni.getPopulations().scientist, noUni.getPopulations().scientist);
+	EXPECT_GE(twoUni.getPopulations().scientist, oneUni.getPopulations().scientist);
+	EXPECT_GT(twoUni.getPopulations().scientist, 10);
+}
+
+
+TEST(ResearchEffects, UniversityUpskillsSurplusWorkersWithoutStarvingColony)
+{
+	PopulationModel surplus;
+	surplus.addPopulation({0, 0, 25, 10, 0});
+	int totalTrained = 0;
+	for (int turn = 0; turn < 25; ++turn)
+	{
+		surplus.update({700, 1000, 2, 1, 0, 0, 0.0f, 0.0f, 4});
+		totalTrained += surplus.trainedScientistCount();
+	}
+	EXPECT_GT(totalTrained, 0);
+	EXPECT_GT(surplus.getPopulations().scientist, 10);
+	EXPECT_LT(surplus.getPopulations().worker, 25);
+
+	PopulationModel tight;
+	tight.addPopulation({0, 0, 25, 10, 0});
+	for (int turn = 0; turn < 40; ++turn)
+	{
+		tight.update({700, 1000, 2, 1, 0, 0, 0.0f, 0.0f, 1});
+		EXPECT_EQ(tight.trainedScientistCount(), 0);
+	}
+	EXPECT_LE(tight.getPopulations().scientist, 10);
+}
+
+
 TEST(ResearchEffects, NewOverhaulUpgradeTokensApplyAndDescribe)
 {
 	auto comm = makeTech(1020, "Radio Signal Amplification");
