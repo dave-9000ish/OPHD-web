@@ -278,12 +278,15 @@ HelpDialog::HelpDialog() :
 	add(lstTopics, {12, listY});
 
 	lstStructures.size({218, listH});
-	for (std::size_t i = 0; i < StructureCatalogRefs.size(); ++i)
+	if (StructureCatalog::count() > 0)
 	{
-		const auto& ref = StructureCatalogRefs[i];
-		const bool isUg = std::string_view{ref.placement} == "UNDERGROUND";
-		const std::string label = (isUg ? "[U] " : "[S] ") + StructureCatalog::getType(ref.id).name;
-		lstStructures.add(label, static_cast<int>(i));
+		for (std::size_t i = 0; i < StructureCatalogRefs.size(); ++i)
+		{
+			const auto& ref = StructureCatalogRefs[i];
+			const bool isUg = std::string_view{ref.placement} == "UNDERGROUND";
+			const std::string label = (isUg ? "[U] " : "[S] ") + StructureCatalog::getType(ref.id).name;
+			lstStructures.add(label, static_cast<int>(i));
+		}
 	}
 	add(lstStructures, {12, listY});
 
@@ -291,13 +294,15 @@ HelpDialog::HelpDialog() :
 
 	anchored(true);
 	lstTopics.selectedIndex(0);
-	lstStructures.selectedIndex(0);
+	if (!lstStructures.isEmpty())
+	{
+		lstStructures.selectedIndex(0);
+	}
 	applyMode();
 
 	auto& eventHandler = NAS2D::Utility<NAS2D::EventHandler>::get();
 	eventHandler.keyDown().connect({this, &HelpDialog::onKeyDown});
 	eventHandler.mouseWheel().connect({this, &HelpDialog::onMouseWheel});
-	eventHandler.mouseMotion().connect({this, &HelpDialog::onMouseMove});
 }
 
 
@@ -306,7 +311,6 @@ HelpDialog::~HelpDialog()
 	auto& eventHandler = NAS2D::Utility<NAS2D::EventHandler>::get();
 	eventHandler.keyDown().disconnect({this, &HelpDialog::onKeyDown});
 	eventHandler.mouseWheel().disconnect({this, &HelpDialog::onMouseWheel});
-	eventHandler.mouseMotion().disconnect({this, &HelpDialog::onMouseMove});
 }
 
 
@@ -329,7 +333,6 @@ void HelpDialog::applyMode()
 	lstTopics.visible(isGuide);
 	lstStructures.visible(!isGuide);
 	mScrollOffset = 0;
-	mHoveredStructureIndex = -1;
 }
 
 
@@ -398,34 +401,6 @@ void HelpDialog::onMouseWheel(NAS2D::Vector<int> scrollAmount)
 }
 
 
-void HelpDialog::onMouseMove(NAS2D::Point<int> position, NAS2D::Vector<int> /*relative*/)
-{
-	if (!visible() || mMode != Mode::Structures)
-	{
-		mHoveredStructureIndex = -1;
-		return;
-	}
-
-	if (lstStructures.area().contains(position))
-	{
-		const int relY = position.y - lstStructures.area().position.y;
-		const int rowHeight = Control::getDefaultFont().height() + 4;
-		if (rowHeight > 0)
-		{
-			const int rowIdx = relY / rowHeight;
-			const int topIdx = lstStructures.isItemSelected() ? 0 : 0;
-			(void)topIdx;
-			if (rowIdx >= 0 && static_cast<std::size_t>(rowIdx) < StructureCatalogRefs.size())
-			{
-				mHoveredStructureIndex = rowIdx;
-				return;
-			}
-		}
-	}
-	mHoveredStructureIndex = -1;
-}
-
-
 void HelpDialog::onTopicSelected()
 {
 	mScrollOffset = 0;
@@ -434,7 +409,6 @@ void HelpDialog::onTopicSelected()
 
 void HelpDialog::onStructureSelected()
 {
-	mHoveredStructureIndex = -1;
 }
 
 
@@ -464,10 +438,16 @@ void HelpDialog::drawClientArea(NAS2D::Renderer& renderer) const
 
 void HelpDialog::drawStructureCard(NAS2D::Renderer& renderer, const NAS2D::Rectangle<int>& card) const
 {
-	std::size_t idx = 0;
-	if (mHoveredStructureIndex >= 0 && static_cast<std::size_t>(mHoveredStructureIndex) < StructureCatalogRefs.size())
+	if (StructureCatalog::count() == 0)
 	{
-		idx = static_cast<std::size_t>(mHoveredStructureIndex);
+		return;
+	}
+
+	std::size_t idx = 0;
+	const auto highlightIdx = lstStructures.highlightIndex();
+	if (highlightIdx != ListBoxBase::NoSelection && highlightIdx < StructureCatalogRefs.size())
+	{
+		idx = highlightIdx;
 	}
 	else if (lstStructures.isItemSelected())
 	{

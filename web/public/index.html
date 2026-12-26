@@ -272,6 +272,7 @@
     const inspectBtn = document.getElementById('btn-inspect');
     let inspectMode = false;
     let runtimeReady = false;
+    let hasFatalError = false;
 
     window.ophdComputeLogicalSize = function() {
       const stageW = Math.max(1, Math.round(stageEl ? stageEl.clientWidth : window.innerWidth));
@@ -345,6 +346,8 @@
     window.addEventListener('orientationchange', scheduleCanvasResize);
 
     function showError(msg) {
+      hasFatalError = true;
+      loaderEl.style.display = 'flex';
       errorEl.style.display = 'block';
       errorEl.textContent = String(msg);
       statusEl.textContent = 'Load failed';
@@ -498,7 +501,7 @@
 
     window.Module = {
       canvas: canvasEl,
-      locateFile: (path) => '/' + path + '?v=23',
+      locateFile: (path) => '/' + path + '?v=24',
       onRuntimeInitialized: function() {
         runtimeReady = true;
         scheduleCanvasResize();
@@ -548,8 +551,10 @@
       setStatus: function(text) {
         if (!text) {
           progressEl.style.width = '100%';
-          loaderEl.style.display = 'none';
-          canvasEl.focus();
+          if (!hasFatalError) {
+            loaderEl.style.display = 'none';
+            canvasEl.focus();
+          }
           return;
         }
         statusEl.textContent = text;
@@ -560,7 +565,7 @@
         }
       },
       monitorRunDependencies: function(left) {
-        if (left === 0) {
+        if (left === 0 && !hasFatalError) {
           loaderEl.style.display = 'none';
           canvasEl.focus();
         }
@@ -568,6 +573,6 @@
       onAbort: (what) => showError(what)
     };
   </script>
-  <script async src="/ophd.js?v=16"></script>
+  <script async src="/ophd.js?v=24"></script>
 </body>
 </html>

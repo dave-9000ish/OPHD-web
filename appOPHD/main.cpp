@@ -2,6 +2,7 @@
 #include "CacheFont.h"
 #include "CacheMusic.h"
 #include "CacheSound.h"
+#include "StructureCatalog.h"
 #include "WebSync.h"
 #include "Constants/Strings.h"
 #include "Constants/UiConstants.h"
@@ -265,6 +266,8 @@ int main(int argc, char *argv[])
 		Control::setDefaultFont(getFont());
 		Control::setDefaultFontBold(getFontBold());
 		Control::setImageCache(getImageCache());
+
+		StructureCatalog::init("StructureTypes.xml");
 
 		bool audioAvailable = false;
 		try
