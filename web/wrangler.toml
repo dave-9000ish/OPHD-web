@@ -8,3 +8,14 @@ not_found_handling = "404-page"
 [[routes]]
 pattern = "outpost.9000ish.uk"
 custom_domain = true
+
+[env.staging]
+name = "outpost-stage"
+
+[env.staging.assets]
+directory = "public"
+not_found_handling = "404-page"
+
+[[env.staging.routes]]
+pattern = "outpost-stage.9000ish.uk"
+custom_domain = true

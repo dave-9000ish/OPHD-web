@@ -1,13 +1,19 @@
 #include "HelpDialog.h"
 
 #include "../CacheFont.h"
+#include "../CacheImage.h"
+#include "../StructureCatalog.h"
 #include "../Constants/UiConstants.h"
+
+#include <libOPHD/EnumStructureID.h>
+#include <libOPHD/MapObjects/StructureType.h>
 
 #include <NAS2D/EnumKeyCode.h>
 #include <NAS2D/EventHandler.h>
 #include <NAS2D/Utility.h>
 #include <NAS2D/Renderer/Renderer.h>
 #include <NAS2D/Resource/Font.h>
+#include <NAS2D/Resource/Sprite.h>
 
 #include <algorithm>
 #include <array>
@@ -103,7 +109,8 @@ namespace
 			"Research & Upgrades",
 			"## Labs & Tech Tree\n"
 			"- Start with underground Standard Laboratories. Research Theoretical Physics (Xeno Electronics -> Theoretical Physics) to unlock surface Hot Laboratories.\n"
-			"- Open Reports (F1) and select the Research tab to choose active topics across all 6 branches.\n"
+			"- You can research 1 Standard topic and 1 Hot topic concurrently. Building extra labs stacks research points per turn and speeds up completion!\n"
+			"- Open Reports (F1) and select the Research tab to choose active topics across all 6 branches and inspect live pts/t output.\n"
 			"- Mid- and late-game structures (Hot Lab, Recycling, Medical Center, Recreation Center, Nursery, University, Commercial, Fusion Reactor, Solar Receiver, Mass Driver) unlock through research.\n"
 			"- Prerequisite lines show each required tech's branch in parentheses so cross-branch paths are easy to follow.\n"
 			"\n"
@@ -168,6 +175,51 @@ namespace
 	};
 
 
+	struct StructureRef
+	{
+		StructureID id;
+		const char* placement;
+		const char* unlockTech;
+		const char* overview;
+		const char* tips;
+	};
+
+	constexpr std::array StructureCatalogRefs{
+		// Surface structures
+		StructureRef{StructureID::CommandCenter, "SURFACE", "Deployed by SEED Lander", "Core nerve center of your colony. Houses temporary rations, minimal refined ore storage (62 each), and initial robot command (3 slots).", "Build Storage Tanks before salvaging spent landers. Keep connected via Tubes to all active colony buildings."},
+		StructureRef{StructureID::Agridome, "SURFACE", "Available at Start", "Produces fresh food (+10/turn) and stores up to 1,000 rations. Keeps colonists fed and boosts confidence that the colony will not starve.", "Build extra domes before landing large waves of colonists. Surplus food automatically backs up to Command Centers."},
+		StructureRef{StructureID::Chap, "SURFACE", "Available at Start", "Closed Habitat Atmospheric Production supplies breathable air and life support to all Tube-connected structures.", "Without an operational CHAP, connected buildings shut down. Keep power surplus high to avoid life-support blackouts."},
+		StructureRef{StructureID::CommTower, "SURFACE", "Available at Start", "Extends remote telemetry range for field robots (RoboMiners, RoboDiggers, RoboDozers) beyond the Command Center.", "Build chains of towers toward distant ore veins. Research Communications upgrades or launch a Commsat for global range."},
+		StructureRef{StructureID::Smelter, "SURFACE", "Available at Start", "Refines raw ore hauled by Trucks from Mine Facilities into Common Metals, Common Minerals, Rare Metals, and Rare Minerals.", "Keep adjacent surface tiles clear of Tubes and buildings so Trucks can reach it. Replace your aging SEED Smelter before turn ~150."},
+		StructureRef{StructureID::SolarPanel1, "SURFACE", "Available at Start", "Generates clean baseline electricity from sunlight with zero workers required.", "Low upkeep early power. Photovoltaic Cells and Solar Physics research permanently boost solar panel output."},
+		StructureRef{StructureID::StorageTanks, "SURFACE", "Available at Start", "High-capacity tanks storing refined Metals and Minerals for construction and factory production.", "Always build Storage Tanks before bulldozing spent landers so salvage is not wasted above the Command Center's 62-unit cap."},
+		StructureRef{StructureID::Warehouse, "SURFACE", "Available at Start", "Stores manufactured goods (Trucks, Clothing, Medicine, Maintenance Parts) and overflow Robots when Command Capacity is full.", "Factories producing non-robot items pause without an operational Warehouse that has free space."},
+		StructureRef{StructureID::SurfaceFactory, "SURFACE", "Available at Start", "Manufactures field Robots (Dozer, Digger, Miner) and Trucks using refined metals and minerals.", "Use the new Always On vs Set Count (x1-x99) mode so you do not flood your colony with unwanted robots."},
+		StructureRef{StructureID::RobotCommand, "SURFACE", "Available at Start", "Centralized robot control hub adding +10 active Robot Command capacity above your base 3 slots.", "Only build extra centers once you plan to operate more than 3 robots (or 13 with one center). Research boosts capacity per center."},
+		StructureRef{StructureID::MaintenanceFacility, "SURFACE", "Available at Start", "Houses repair crews who consume Maintenance Parts to restore damaged or aging structures.", "Inspect a Maintenance Facility directly to adjust crew size (1-10) using the - Crew / + Crew buttons."},
+		StructureRef{StructureID::SurfacePolice, "SURFACE", "Available at Start", "Reduces crime in nearby surface structures to keep morale steady and prevent sabotage.", "Toggle the Police overlay (bottom-right star icon) to check coverage radius."},
+		StructureRef{StructureID::Road, "SURFACE", "Available at Start", "Paved surface lanes that allow Ore Haul Trucks to move faster between Mines and Smelters.", "Lay straight road runs linking busy Mine Facilities directly to your primary Smelter."},
+		StructureRef{StructureID::HotLaboratory, "SURFACE", "Tech: Theoretical Physics", "Dedicated high-energy research facility for hazardous experiments (Hot research topics).", "Unlocks via Standard Lab research (Xeno Electronics -> Theoretical Physics). Additional Hot Labs stack Hot pts/turn."},
+		StructureRef{StructureID::Recycling, "SURFACE", "Tech: Mineralogy", "Processes colony biowaste overflow from Residences and supports cleaner long-term colony growth.", "Build before residential waste overflows and drags morale down."},
+		StructureRef{StructureID::FusionReactor, "SURFACE", "Tech: Fusion Reactor", "Endgame high-output power plant using magnetically confined plasma to drive late-game industry.", "Required to be operational before firing the final Orbital Colony Payload."},
+		StructureRef{StructureID::SolarPlant, "SURFACE", "Tech: Orbital Mechanics", "Solar Powersat Receiver Array (rectenna) that harvests microwave power beamed from Solar PowerSats in orbit.", "Each operational array adds +500 energy per Solar PowerSat in orbit (up to 4 satellites)."},
+		StructureRef{StructureID::MassDriver, "SURFACE", "Tech: Electromagnetic Mass Driver", "Electromagnetic rail launcher that accelerates satellites and the final Orbital Colony Payload into orbit.", "Double-click the Mass Driver (or open Reports -> Space Ports) to launch satellites and track victory requirements."},
+		// Underground structures
+		StructureRef{StructureID::AirShaft, "UNDERGROUND", "Dug by RoboDigger", "Vertical shaft connecting the surface to underground levels (1-4) and carrying power, air, and Tube access.", "Click an Air Shaft to descend (Shift + click to ascend). Dig deeper levels for extra space and ore."},
+		StructureRef{StructureID::Residence, "UNDERGROUND", "Available at Start", "Sheltered underground housing for colonists. Supports growth and protects inhabitants from solar storms.", "Keep residential capacity above population to avoid crowding penalties and morale loss."},
+		StructureRef{StructureID::UndergroundFactory, "UNDERGROUND", "Available at Start", "Produces colony consumer goods: Clothing (for Commercial luxury demand), Medicine, and Maintenance Parts.", "Keep Clothing, Medicine, and Maintenance Parts on Always On with a Warehouse connected."},
+		StructureRef{StructureID::Laboratory, "UNDERGROUND", "Available at Start", "Standard research laboratory generating Standard research points each turn (3 scientists).", "Runs concurrently with Hot Labs! Building more Standard Labs stacks pts/turn so techs finish much faster."},
+		StructureRef{StructureID::Park, "UNDERGROUND", "Available at Start", "Open green space and reservoir providing a steady passive morale boost to underground colonists.", "Low cost and reliable morale stabilizer during early colony expansion."},
+		StructureRef{StructureID::UndergroundPolice, "UNDERGROUND", "Available at Start", "Maintains order across nearby underground caverns and suppresses crime.", "Place centrally among Residences, Commercial Districts, and Underground Factories."},
+		StructureRef{StructureID::RedLightDistrict, "UNDERGROUND", "Available at Start", "Entertainment district providing a morale boost at the trade-off of higher local crime.", "Pair with a nearby Police station to keep crime penalties under control."},
+		StructureRef{StructureID::RecreationCenter, "UNDERGROUND", "Tech: Environmental Psychology", "High-quality recreational facility giving a strong, clean morale boost with low drawbacks.", "Ideal for sustaining morale above 700+ as your population approaches 75+."},
+		StructureRef{StructureID::Nursery, "UNDERGROUND", "Tech: Centralized Pediatrics", "Supports childcare and raises colony birth rate and long-term population growth.", "Unlocks early in Health & Wellness; great for reaching the 75+ victory population target."},
+		StructureRef{StructureID::MedicalCenter, "UNDERGROUND", "Tech: Pharmacology", "Reduces colonist mortality and cushions health crises and outbreak events.", "Pairs well with Nano-Immunology to keep your workforce healthy."},
+		StructureRef{StructureID::University, "UNDERGROUND", "Tech: Systems Analysis", "Trains colonists into skilled Workers and Scientists to staff advanced labs and facilities.", "Essential before building multiple Laboratories, Hot Labs, Fusion Reactors, and a Mass Driver."},
+		StructureRef{StructureID::Commercial, "UNDERGROUND", "Tech: Administration Facility", "Consumes manufactured Clothing from Warehouses to boost colony morale and economic vitality.", "Ensure an Underground Factory is producing Clothing so Commercial districts do not go idle."},
+	};
+
+
 	std::vector<std::string> wrapText(const NAS2D::Font& font, std::string_view text, int maxWidth)
 	{
 		std::vector<std::string> lines;
@@ -201,28 +253,51 @@ namespace
 
 
 HelpDialog::HelpDialog() :
-	Window{"OutpostHD - Colony Guide & FAQ"},
+	Window{"OutpostHD - Colony Guide & Structure Details"},
+	btnGuideTab{"Colony Guide", {106, 24}, {this, &HelpDialog::onGuideTab}},
+	btnStructuresTab{"Structures", {106, 24}, {this, &HelpDialog::onStructuresTab}},
 	lstTopics{{this, &HelpDialog::onTopicSelected}},
+	lstStructures{{this, &HelpDialog::onStructureSelected}},
 	btnClose{"Close", {84, 26}, {this, &HelpDialog::onClose}}
 {
-	size({780, 500});
+	size({860, 550});
 
-	lstTopics.size({218, 424});
+	btnGuideTab.type(Button::Type::Toggle);
+	btnStructuresTab.type(Button::Type::Toggle);
+	btnGuideTab.toggle(true);
+	add(btnGuideTab, {12, sWindowTitleBarHeight + 10});
+	add(btnStructuresTab, {124, sWindowTitleBarHeight + 10});
+
+	const int listY = sWindowTitleBarHeight + 40;
+	const int listH = mRect.size.y - listY - 12;
+	lstTopics.size({218, listH});
 	for (std::size_t i = 0; i < HelpTopics.size(); ++i)
 	{
 		lstTopics.add(HelpTopics[i].title, static_cast<int>(i));
 	}
-	add(lstTopics, {12, sWindowTitleBarHeight + 10});
+	add(lstTopics, {12, listY});
+
+	lstStructures.size({218, listH});
+	for (std::size_t i = 0; i < StructureCatalogRefs.size(); ++i)
+	{
+		const auto& ref = StructureCatalogRefs[i];
+		const bool isUg = std::string_view{ref.placement} == "UNDERGROUND";
+		const std::string label = (isUg ? "[U] " : "[S] ") + StructureCatalog::getType(ref.id).name;
+		lstStructures.add(label, static_cast<int>(i));
+	}
+	add(lstStructures, {12, listY});
 
 	add(btnClose, {mRect.size.x - btnClose.size().x - 12, mRect.size.y - btnClose.size().y - 10});
 
 	anchored(true);
 	lstTopics.selectedIndex(0);
-	onTopicSelected();
+	lstStructures.selectedIndex(0);
+	applyMode();
 
 	auto& eventHandler = NAS2D::Utility<NAS2D::EventHandler>::get();
 	eventHandler.keyDown().connect({this, &HelpDialog::onKeyDown});
 	eventHandler.mouseWheel().connect({this, &HelpDialog::onMouseWheel});
+	eventHandler.mouseMotion().connect({this, &HelpDialog::onMouseMove});
 }
 
 
@@ -231,6 +306,7 @@ HelpDialog::~HelpDialog()
 	auto& eventHandler = NAS2D::Utility<NAS2D::EventHandler>::get();
 	eventHandler.keyDown().disconnect({this, &HelpDialog::onKeyDown});
 	eventHandler.mouseWheel().disconnect({this, &HelpDialog::onMouseWheel});
+	eventHandler.mouseMotion().disconnect({this, &HelpDialog::onMouseMove});
 }
 
 
@@ -245,8 +321,36 @@ NAS2D::Rectangle<int> HelpDialog::contentCardRect() const
 }
 
 
+void HelpDialog::applyMode()
+{
+	const bool isGuide = (mMode == Mode::Guide);
+	btnGuideTab.toggle(isGuide);
+	btnStructuresTab.toggle(!isGuide);
+	lstTopics.visible(isGuide);
+	lstStructures.visible(!isGuide);
+	mScrollOffset = 0;
+	mHoveredStructureIndex = -1;
+}
+
+
+void HelpDialog::onGuideTab()
+{
+	mMode = Mode::Guide;
+	applyMode();
+}
+
+
+void HelpDialog::onStructuresTab()
+{
+	mMode = Mode::Structures;
+	applyMode();
+}
+
+
 void HelpDialog::showTopic(std::size_t index)
 {
+	mMode = Mode::Guide;
+	applyMode();
 	if (index < HelpTopics.size())
 	{
 		lstTopics.selectedIndex(index);
@@ -278,7 +382,7 @@ void HelpDialog::onKeyDown(NAS2D::KeyCode key, NAS2D::KeyModifier /*mod*/, bool 
 
 void HelpDialog::onMouseWheel(NAS2D::Vector<int> scrollAmount)
 {
-	if (!visible() || mMaxScrollOffset <= 0)
+	if (!visible() || mMode != Mode::Guide || mMaxScrollOffset <= 0)
 	{
 		return;
 	}
@@ -294,9 +398,43 @@ void HelpDialog::onMouseWheel(NAS2D::Vector<int> scrollAmount)
 }
 
 
+void HelpDialog::onMouseMove(NAS2D::Point<int> position, NAS2D::Vector<int> /*relative*/)
+{
+	if (!visible() || mMode != Mode::Structures)
+	{
+		mHoveredStructureIndex = -1;
+		return;
+	}
+
+	if (lstStructures.area().contains(position))
+	{
+		const int relY = position.y - lstStructures.area().position.y;
+		const int rowHeight = Control::getDefaultFont().height() + 4;
+		if (rowHeight > 0)
+		{
+			const int rowIdx = relY / rowHeight;
+			const int topIdx = lstStructures.isItemSelected() ? 0 : 0;
+			(void)topIdx;
+			if (rowIdx >= 0 && static_cast<std::size_t>(rowIdx) < StructureCatalogRefs.size())
+			{
+				mHoveredStructureIndex = rowIdx;
+				return;
+			}
+		}
+	}
+	mHoveredStructureIndex = -1;
+}
+
+
 void HelpDialog::onTopicSelected()
 {
 	mScrollOffset = 0;
+}
+
+
+void HelpDialog::onStructureSelected()
+{
+	mHoveredStructureIndex = -1;
 }
 
 
@@ -312,6 +450,160 @@ void HelpDialog::drawClientArea(NAS2D::Renderer& renderer) const
 	renderer.drawBoxFilled(card, NAS2D::Color{17, 23, 33});
 	renderer.drawBox(card, NAS2D::Color{44, 58, 78});
 	renderer.drawBoxFilled(NAS2D::Rectangle<int>{card.position, {card.size.x, 3}}, NAS2D::Color{64, 204, 236});
+
+	if (mMode == Mode::Structures)
+	{
+		drawStructureCard(renderer, card);
+	}
+	else
+	{
+		drawGuideCard(renderer, card);
+	}
+}
+
+
+void HelpDialog::drawStructureCard(NAS2D::Renderer& renderer, const NAS2D::Rectangle<int>& card) const
+{
+	std::size_t idx = 0;
+	if (mHoveredStructureIndex >= 0 && static_cast<std::size_t>(mHoveredStructureIndex) < StructureCatalogRefs.size())
+	{
+		idx = static_cast<std::size_t>(mHoveredStructureIndex);
+	}
+	else if (lstStructures.isItemSelected())
+	{
+		idx = static_cast<std::size_t>(lstStructures.selected().userData);
+	}
+	if (idx >= StructureCatalogRefs.size())
+	{
+		return;
+	}
+
+	const auto& ref = StructureCatalogRefs[idx];
+	const auto& type = StructureCatalog::getType(ref.id);
+	const auto& bodyFont = Control::getDefaultFont();
+	const auto& boldFont = getFontBold();
+	const auto& titleFont = getFontMediumBold();
+
+	const bool isUg = std::string_view{ref.placement} == "UNDERGROUND";
+	const NAS2D::Color placeColor = isUg ? NAS2D::Color{140, 175, 255} : NAS2D::Color{64, 204, 236};
+	const bool isStarter = std::string_view{ref.unlockTech} == "Available at Start" || std::string_view{ref.unlockTech} == "Deployed by SEED Lander";
+
+	// Top-left sprite pedestal
+	const NAS2D::Rectangle<int> pedestal{{card.position.x + 16, card.position.y + 16}, {122, 122}};
+	renderer.drawBoxFilled(pedestal, NAS2D::Color{11, 16, 24});
+	renderer.drawBox(pedestal, NAS2D::Color{44, 58, 78});
+
+	const std::string& spritePath = (isUg && !type.spritePathUnderground.empty()) ? type.spritePathUnderground : type.spritePath;
+	if (!spritePath.empty())
+	{
+		try
+		{
+			NAS2D::Sprite sprite{getAnimationSet(spritePath), "operational"};
+			const bool isTall = spritePath.find("mass_driver") != std::string::npos;
+			const bool isFlat = sprite.size().y <= 64;
+			const float scale = (!isTall && !isFlat) ? 1.08f : 1.0f;
+			const int visualOffsetY = (!isTall && !isFlat) ? -14 : 0;
+			const auto anchorOffset = NAS2D::Point<int>{0, 0} - sprite.origin({0, 0});
+			const auto topLeft = pedestal.position + (pedestal.size - sprite.size()) / 2;
+			renderer.clipRect(pedestal.inset(1).to<float>());
+			if (scale > 1.01f)
+			{
+				const auto screenSize = renderer.size().to<float>();
+				const auto center = pedestal.center().to<float>();
+				renderer.setOrthoProjection({{center.x - center.x / scale, center.y - center.y / scale}, screenSize / scale});
+			}
+			sprite.draw(topLeft + anchorOffset + NAS2D::Vector<int>{0, visualOffsetY});
+			if (scale > 1.01f)
+			{
+				renderer.setOrthoProjection({{0.0f, 0.0f}, renderer.size().to<float>()});
+			}
+			renderer.clipRectClear();
+		}
+		catch (...)
+		{
+		}
+	}
+
+	// Title & badges
+	const int infoX = pedestal.endPoint().x + 18;
+	int y = card.position.y + 18;
+	renderer.drawText(titleFont, type.name, NAS2D::Point<int>{infoX, y}, NAS2D::Color{240, 246, 252});
+	y += titleFont.height() + 6;
+	renderer.drawText(boldFont, std::string{ref.placement} + "   |   " + ref.unlockTech, NAS2D::Point<int>{infoX, y}, isStarter ? placeColor : NAS2D::Color{242, 188, 78});
+	y += boldFont.height() + 10;
+
+	// Live stats grid
+	const std::string costLine = "Build Cost: CM " + std::to_string(type.buildCost.resources[0]) +
+		"  CN " + std::to_string(type.buildCost.resources[1]) +
+		"  RM " + std::to_string(type.buildCost.resources[2]) +
+		"  RN " + std::to_string(type.buildCost.resources[3]);
+	renderer.drawText(bodyFont, costLine, NAS2D::Point<int>{infoX, y}, NAS2D::Color{215, 228, 242});
+	y += bodyFont.height() + 4;
+
+	std::string powerStaff = (type.energyProduced > 0)
+		? ("Power: +" + std::to_string(type.energyProduced))
+		: ("Power: -" + std::to_string(type.energyRequired));
+	powerStaff += "   |   Workers: " + std::to_string(type.populationRequirements.workers);
+	if (type.populationRequirements.scientists > 0)
+	{
+		powerStaff += "   Scientists: " + std::to_string(type.populationRequirements.scientists);
+	}
+	renderer.drawText(bodyFont, powerStaff, NAS2D::Point<int>{infoX, y}, NAS2D::Color{185, 205, 224});
+	y += bodyFont.height() + 4;
+
+	std::string timing = "Build Time: " + std::to_string(type.turnsToBuild) + " turns";
+	if (type.maxAge > 0)
+	{
+		timing += "   |   Max Age: " + std::to_string(type.maxAge) + " turns";
+	}
+	renderer.drawText(bodyFont, timing, NAS2D::Point<int>{infoX, y}, NAS2D::Color{155, 175, 196});
+	y += bodyFont.height() + 4;
+
+	std::string special;
+	if (type.robotCommandCapacity > 0) { special = "Robot Command: +" + std::to_string(type.robotCommandCapacity) + " slots"; }
+	else if (type.foodProduced > 0) { special = "Food: +" + std::to_string(type.foodProduced) + "/t  |  Storage: " + std::to_string(type.foodStorageCapacity); }
+	else if (type.residentialCapacity > 0) { special = "Housing: " + std::to_string(type.residentialCapacity) + " colonists"; }
+	else if (type.commRange > 0) { special = "Comm Range: " + std::to_string(type.commRange) + " tiles"; }
+	else if (type.oreStorageCapacity > 0) { special = "Refined Storage: " + std::to_string(type.oreStorageCapacity) + " each"; }
+	else if (type.bioWasteProcessingCapacity > 0) { special = "Waste Processing: " + std::to_string(type.bioWasteProcessingCapacity) + "/t"; }
+	else if (ref.id == StructureID::Laboratory) { special = "Research: +3 Std pts/t (stacks per lab)"; }
+	else if (ref.id == StructureID::HotLaboratory) { special = "Research: +3 Hot pts/t (stacks per lab)"; }
+	if (!special.empty())
+	{
+		renderer.drawText(boldFont, special, NAS2D::Point<int>{infoX, y}, NAS2D::Color{82, 224, 146});
+	}
+
+	// Divider & overview + tips
+	const int divY = pedestal.endPoint().y + 18;
+	renderer.drawLine(NAS2D::Point<int>{card.position.x + 16, divY}, NAS2D::Point<int>{card.endPoint().x - 16, divY}, NAS2D::Color{42, 56, 76});
+
+	int textY = divY + 14;
+	const int textX = card.position.x + 18;
+	const int maxW = card.size.x - 36;
+	renderer.drawText(boldFont, "OVERVIEW", NAS2D::Point<int>{textX, textY}, NAS2D::Color{64, 204, 236});
+	textY += boldFont.height() + 6;
+	for (const auto& line : wrapText(bodyFont, ref.overview, maxW))
+	{
+		renderer.drawText(bodyFont, line, NAS2D::Point<int>{textX, textY}, NAS2D::Color{224, 234, 244});
+		textY += bodyFont.height() + 5;
+	}
+
+	textY += 12;
+	renderer.drawText(boldFont, "COLONIST TIPS", NAS2D::Point<int>{textX, textY}, NAS2D::Color{242, 188, 78});
+	textY += boldFont.height() + 6;
+	for (const auto& line : wrapText(bodyFont, ref.tips, maxW))
+	{
+		renderer.drawText(bodyFont, line, NAS2D::Point<int>{textX, textY}, NAS2D::Color{245, 224, 175});
+		textY += bodyFont.height() + 5;
+	}
+
+	// Footer hint
+	renderer.drawText(bodyFont, "Hover any structure on the left to preview details instantly.", NAS2D::Point<int>{textX, card.endPoint().y - bodyFont.height() - 10}, NAS2D::Color{115, 134, 156});
+}
+
+
+void HelpDialog::drawGuideCard(NAS2D::Renderer& renderer, const NAS2D::Rectangle<int>& card) const
+{
 
 	if (!lstTopics.isItemSelected())
 	{

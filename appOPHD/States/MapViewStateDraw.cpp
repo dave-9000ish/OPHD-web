@@ -32,6 +32,46 @@
 extern NAS2D::Point<int> MOUSE_COORDS;
 
 
+namespace
+{
+	std::string structurePreviewSummary(StructureID id, const std::string& fallback)
+	{
+		switch (id)
+		{
+		case StructureID::Agridome: return "Produces food (+10/t, cap 1000)";
+		case StructureID::Chap: return "Life support & air for connected grid";
+		case StructureID::CommTower: return "Extends robot remote comm range";
+		case StructureID::Smelter: return "Refines raw ore from Mine haul trucks";
+		case StructureID::SolarPanel1: return "Clean baseline surface power";
+		case StructureID::StorageTanks: return "Stores refined metals & minerals";
+		case StructureID::Warehouse: return "Stores goods & overflow robots";
+		case StructureID::SurfaceFactory: return "Builds field Robots & Haul Trucks";
+		case StructureID::RobotCommand: return "+10 Robot Command slots (base: 3)";
+		case StructureID::MaintenanceFacility: return "Repairs structures (crew 1-10)";
+		case StructureID::SurfacePolice:
+		case StructureID::UndergroundPolice: return "Reduces nearby crime & morale hit";
+		case StructureID::Road: return "Speeds up Mine-to-Smelter trucks";
+		case StructureID::HotLaboratory: return "Hot research (+3 pts/t; stacks)";
+		case StructureID::Laboratory: return "Standard research (+3 pts/t; stacks)";
+		case StructureID::Recycling: return "Processes residential biowaste";
+		case StructureID::FusionReactor: return "High-output endgame power plant";
+		case StructureID::SolarPlant: return "Receiver for orbital Solar PowerSats";
+		case StructureID::MassDriver: return "Launches satellites & colony payload";
+		case StructureID::Residence: return "Underground housing for 50 colonists";
+		case StructureID::UndergroundFactory: return "Makes Clothing, Medicine & Parts";
+		case StructureID::Park: return "Steady passive morale boost";
+		case StructureID::RedLightDistrict: return "Morale boost (raises local crime)";
+		case StructureID::RecreationCenter: return "Strong clean morale boost";
+		case StructureID::Nursery: return "Boosts colony birth rate";
+		case StructureID::MedicalCenter: return "Lowers mortality & crisis losses";
+		case StructureID::University: return "Trains Workers & Scientists";
+		case StructureID::Commercial: return "Consumes Clothing for morale";
+		default: return fallback;
+		}
+	}
+}
+
+
 void MapViewState::drawSystemButton() const
 {
 	auto& renderer = NAS2D::Utility<NAS2D::Renderer>::get();
@@ -76,7 +116,7 @@ void MapViewState::drawSystemButton() const
 	{
 		const int pillW = font.width(label) + 10;
 		const int pillX = rightEdgeX - pillW;
-		if (pillX < 742)
+		if (pillX < 824)
 		{
 			outRect = {{0, 0}, {0, 0}};
 			return;
@@ -282,7 +322,7 @@ void MapViewState::drawPlacementBanner(NAS2D::Renderer& renderer) const
 				? "SELECTED STRUCTURE"
 				: "STRUCTURE PREVIEW";
 		name = type.name;
-		descLine = type.description;
+		descLine = structurePreviewSummary(structureId, type.description);
 		costLine = "Cost  CM:" + std::to_string(adjustedCost.resources[0]) +
 			"  CN:" + std::to_string(adjustedCost.resources[1]) +
 			"  RM:" + std::to_string(adjustedCost.resources[2]) +

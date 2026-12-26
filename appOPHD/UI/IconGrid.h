@@ -26,6 +26,7 @@ struct IconGridItem
 	int sheetId{0};
 	int meta{0}; /**< Optional User defined value */
 	bool available{true};
+	int badgeCount{0}; /**< Optional bottom-right count pill (e.g. idle robots) */
 	NAS2D::Point<int> pos{};
 };
 

@@ -16,6 +16,7 @@
 #include <libOPHD/EnumDisabledReason.h>
 #include <libOPHD/EnumIdleReason.h>
 #include <libOPHD/EnumStructureID.h>
+#include <libOPHD/MapObjects/StructureType.h>
 
 #include <algorithm>
 #include <stdexcept>
@@ -175,6 +176,28 @@ namespace
 		}
 
 		if (effectiveRange == 0)
+		{
+			stringTable[{1, 0}].textColor = constants::WarningTextColor;
+		}
+
+		return stringTable;
+	}
+
+
+	StringTable robotCommandStringTable(const Structure& structure, const StructureManager& structureManager)
+	{
+		StringTable stringTable(2, 1);
+
+		stringTable[{0, 0}].text = "Robot Command Capacity:";
+		const auto baseCapacity = structure.type().robotCommandCapacity;
+		const auto researchBonus = structureManager.researchEffects().robotCommandBonusPerCenter;
+		const auto totalCapacity = baseCapacity + researchBonus;
+		stringTable[{1, 0}].text = "+" + std::to_string(totalCapacity);
+		if (researchBonus > 0)
+		{
+			stringTable[{1, 0}].text += " (+" + std::to_string(researchBonus) + " research)";
+		}
+		if (!structure.operational())
 		{
 			stringTable[{1, 0}].textColor = constants::WarningTextColor;
 		}
@@ -372,6 +395,7 @@ namespace
 		const auto structureId = structure.structureId();
 
 		if (structureId == StructureID::CommTower) { return commTowerStringTable(structure, structureManager); }
+		if (structureId == StructureID::RobotCommand) { return robotCommandStringTable(structure, structureManager); }
 		if (structureId == StructureID::MassDriver) { return massDriverStringTable(structure); }
 		if (const auto* maintenance = dynamic_cast<const MaintenanceFacility*>(&structure)) { return maintenanceFacilityStringTable(*maintenance); }
 		if (const auto* foodProduction = dynamic_cast<const FoodProduction*>(&structure)) { return foodProductionStringTable(*foodProduction); }

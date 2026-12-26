@@ -199,7 +199,7 @@ MapViewState::MapViewState(GameState& gameState, SavedGameFile& saveGameFile, Ev
 	mPopulationPanel{mPopulationModel, mPopulationPool, mMorale},
 	mStructureInspector{mStructureManager, {this, &MapViewState::onOpenStructureReport}},
 	mQuitHandler{quitHandler},
-	mResourceInfoBar{mResourcesCount, mStructureManager, mPopulationModel, mMorale, mFood},
+	mResourceInfoBar{mResourcesCount, mStructureManager, mPopulationModel, mMorale, mRobotPool, mFood},
 	mRobotDeploymentSummary{mRobotPool}
 {
 	NAS2D::Utility<NAS2D::EventHandler>::get().windowResized().connect({this, &MapViewState::onWindowResized});
@@ -250,7 +250,7 @@ MapViewState::MapViewState(GameState& gameState, const PlanetAttributes& planetA
 	mStructureInspector{mStructureManager, {this, &MapViewState::onOpenStructureReport}},
 	mQuitHandler{quitHandler},
 	mPoliceOverlays{static_cast<std::vector<Tile*>::size_type>(mTileMap->maxDepth() + 1)},
-	mResourceInfoBar{mResourcesCount, mStructureManager, mPopulationModel, mMorale, mFood},
+	mResourceInfoBar{mResourcesCount, mStructureManager, mPopulationModel, mMorale, mRobotPool, mFood},
 	mRobotDeploymentSummary{mRobotPool},
 	mMiniMap{std::make_unique<MiniMap>(*mMapView, *mTileMap, mStructureManager, mDeployedRobots, *mOreHaulRoutes, planetAttributes.mapImagePath)},
 	mDetailMap{std::make_unique<DetailMap>(*mMapView, *mTileMap, planetAttributes.tilesetPath)},
@@ -1354,11 +1354,15 @@ void MapViewState::placeRobodozer(Tile& tile)
 	}
 
 	mRobotPool.deployDozer(tile);
+	populateRobotMenu();
 
 	if (!mRobotPool.robotAvailable(RobotTypeIndex::Dozer))
 	{
-		mRobots.removeItem(constants::Robodozer);
 		mMapObjectPicker.clearBuildMode();
+	}
+	else
+	{
+		mRobots.setSelectionByMeta(static_cast<int>(RobotTypeIndex::Dozer));
 	}
 }
 
@@ -1469,11 +1473,15 @@ void MapViewState::placeRobominer(Tile& tile)
 
 	mRobotPool.deployMiner(tile);
 	playSoundEffect(SoundEffect::DeployRobot);
+	populateRobotMenu();
 
 	if (!mRobotPool.robotAvailable(RobotTypeIndex::Miner))
 	{
-		mRobots.removeItem(constants::Robominer);
 		mMapObjectPicker.clearBuildMode();
+	}
+	else
+	{
+		mRobots.setSelectionByMeta(static_cast<int>(RobotTypeIndex::Miner));
 	}
 }
 
@@ -1510,7 +1518,8 @@ void MapViewState::populateRobotMenu()
 	{
 		if (mRobotPool.robotAvailable(robotTypeIndex))
 		{
-			mRobots.addItem({robotMeta.name, robotMeta.sheetIndex, static_cast<int>(robotTypeIndex)});
+			const int idleCount = static_cast<int>(mRobotPool.getAvailableCount(robotTypeIndex));
+			mRobots.addItem({robotMeta.name, robotMeta.sheetIndex, static_cast<int>(robotTypeIndex), true, idleCount});
 		}
 	}
 

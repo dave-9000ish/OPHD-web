@@ -7,6 +7,7 @@
 #include "../States/MapViewStateHelper.h"
 
 #include "../StructureManager.h"
+#include "../RobotPool.h"
 
 #include <libOPHD/StorableResources.h>
 #include <libOPHD/Population/PopulationModel.h>
@@ -68,12 +69,13 @@ namespace
 }
 
 
-ResourceInfoBar::ResourceInfoBar(const StorableResources& resources, const StructureManager& structureManager, const PopulationModel& population, const Morale& morale, const int& food) :
+ResourceInfoBar::ResourceInfoBar(const StorableResources& resources, const StructureManager& structureManager, const PopulationModel& population, const Morale& morale, const RobotPool& robotPool, const int& food) :
 	ControlContainer{{&mToolTip}},
 	mResourcesCount{resources},
 	mStructureManager{structureManager},
 	mPopulationModel{population},
 	mMorale{morale},
+	mRobotPool{robotPool},
 	mFood{food},
 	mUiIcons{getImage("ui/icons.png")}
 {
@@ -93,7 +95,10 @@ ResourceInfoBar::ResourceInfoBar(const StorableResources& resources, const Struc
 	mTooltipEnergy.size({55, mRect.size.y});
 
 	mTooltipPopulation.position({670, 0});
-	mTooltipPopulation.size({75, mRect.size.y});
+	mTooltipPopulation.size({70, mRect.size.y});
+
+	mTooltipRobots.position({744, 0});
+	mTooltipRobots.size({74, mRect.size.y});
 
 	// Tool Tips
 	mToolTip.add(mTooltipResourceBreakdown, constants::ToolTipRefinedResources);
@@ -101,6 +106,7 @@ ResourceInfoBar::ResourceInfoBar(const StorableResources& resources, const Struc
 	mToolTip.add(mTooltipFoodStorage, constants::ToolTipFoodStorage);
 	mToolTip.add(mTooltipEnergy, constants::ToolTipEnergy);
 	mToolTip.add(mTooltipPopulation, constants::ToolTipPopulation);
+	mToolTip.add(mTooltipRobots, "Robots: Active / Command Capacity (bottom tray shows idle counts).");
 
 	auto& eventHandler = NAS2D::Utility<NAS2D::EventHandler>::get();
 	eventHandler.mouseButtonDown().connect({this, &ResourceInfoBar::onMouseDown});
@@ -221,6 +227,15 @@ void ResourceInfoBar::draw(NAS2D::Renderer& renderer) const
 	const auto popMoraleImageRect = NAS2D::Rectangle<int>{{176 + moraleLevel * constants::ResourceIconSize, 0}, {constants::ResourceIconSize, constants::ResourceIconSize}};
 	drawIcon(position, popMoraleImageRect);
 	renderer.drawText(font, std::to_string(mPopulationModel.getPopulations().size()), position + textOffset, NAS2D::Color::White);
+
+	// Robot Active / Command Capacity
+	const auto activeRobots = mRobotPool.currentControlCount();
+	const auto maxRobots = mRobotPool.robotControlMax();
+	const auto robotPos = NAS2D::Point<int>{748, constants::MarginTight};
+	const auto robotIconRect = NAS2D::Rectangle<int>{{231, 43}, {25, 25}};
+	renderer.drawSubImage(mUiIcons, robotPos + NAS2D::Vector<int>{0, -2}, robotIconRect);
+	const auto robotColor = (maxRobots > 0 && activeRobots >= maxRobots) ? NAS2D::Color{242, 188, 78} : NAS2D::Color::White;
+	renderer.drawText(font, std::to_string(activeRobots) + "/" + std::to_string(maxRobots), robotPos + NAS2D::Vector<int>{24, 3 - constants::MarginTight}, robotColor);
 }
 
 

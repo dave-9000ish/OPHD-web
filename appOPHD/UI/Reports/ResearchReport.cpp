@@ -33,6 +33,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -178,9 +179,9 @@ namespace
 	}
 
 
-	std::string formatActiveLabSummary(const std::string& label, int labCount, LabType type, const TechnologyCatalog& catalog, const ResearchTracker& tracker)
+	std::string formatActiveLabSummary(const std::string& label, int labCount, int pointsPerTurn, LabType type, const TechnologyCatalog& catalog, const ResearchTracker& tracker)
 	{
-		std::string line = label + " (" + std::to_string(labCount) + "): ";
+		std::string line = label + " (" + std::to_string(labCount) + ", +" + std::to_string(pointsPerTurn) + "/t): ";
 		const auto activeId = tracker.activeResearch(type);
 		if (!activeId)
 		{
@@ -920,8 +921,22 @@ void ResearchReport::drawActiveLabsStrip(NAS2D::Renderer& renderer) const
 	reportTheme::drawPanelBox(renderer, stripRect);
 	renderer.drawBoxFilled(NAS2D::Rectangle<int>{stripRect.position, {3, stripRect.size.y}}, reportTheme::AccentCyan);
 
-	const auto stdLine = formatActiveLabSummary("Standard Labs", mLabsAvailable.standard, LabType::Standard, *mTechCatalog, *mResearchTracker);
-	const auto hotLine = formatActiveLabSummary("Hot Labs", mLabsAvailable.hot, LabType::Hot, *mTechCatalog, *mResearchTracker);
+	int stdPts = 0;
+	int hotPts = 0;
+	for (const auto* lab : mStructureManager.getStructures<ResearchFacility>())
+	{
+		stdPts += lab->regularResearchProduced();
+		hotPts += lab->hotResearchProduced();
+	}
+	const float speedBonus = computeResearchEffects(*mTechCatalog, *mResearchTracker).researchSpeedBonus;
+	if (speedBonus > 0.0f)
+	{
+		if (stdPts > 0) { stdPts = std::max(stdPts + 1, static_cast<int>(std::lround(static_cast<float>(stdPts) * (1.0f + speedBonus)))); }
+		if (hotPts > 0) { hotPts = std::max(hotPts + 1, static_cast<int>(std::lround(static_cast<float>(hotPts) * (1.0f + speedBonus)))); }
+	}
+
+	const auto stdLine = formatActiveLabSummary("Standard Labs", mLabsAvailable.standard, stdPts, LabType::Standard, *mTechCatalog, *mResearchTracker);
+	const auto hotLine = formatActiveLabSummary("Hot Labs", mLabsAvailable.hot, hotPts, LabType::Hot, *mTechCatalog, *mResearchTracker);
 
 	const auto stdColor = mResearchTracker->activeResearch(LabType::Standard) ? StatusActiveColor : reportTheme::TextSecondary;
 	const auto hotColor = mResearchTracker->activeResearch(LabType::Hot) ? StatusActiveColor : reportTheme::TextSecondary;

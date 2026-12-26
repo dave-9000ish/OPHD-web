@@ -16,12 +16,13 @@ struct StorableResources;
 class StructureManager;
 class PopulationModel;
 class Morale;
+class RobotPool;
 
 
 class ResourceInfoBar : public ControlContainer
 {
 public:
-	ResourceInfoBar(const StorableResources& resources, const StructureManager& structureManager, const PopulationModel& population, const Morale& morale, const int& food);
+	ResourceInfoBar(const StorableResources& resources, const StructureManager& structureManager, const PopulationModel& population, const Morale& morale, const RobotPool& robotPool, const int& food);
 	~ResourceInfoBar() override;
 
 	bool isResourcePanelVisible() const;
@@ -41,11 +42,13 @@ private:
 	const StructureManager& mStructureManager;
 	const PopulationModel& mPopulationModel;
 	const Morale& mMorale;
+	const RobotPool& mRobotPool;
 	const int& mFood;
 
 	const NAS2D::Image& mUiIcons;
 
 	// Bare Control's use for ToolTips
+	Control mTooltipRobots;
 	Control mTooltipPopulation;
 	Control mTooltipEnergy;
 	Control mTooltipFoodStorage;

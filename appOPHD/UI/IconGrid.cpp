@@ -270,6 +270,22 @@ void IconGrid::draw(NAS2D::Renderer& renderer) const
 		{
 			renderer.drawBoxFilled(NAS2D::Rectangle<int>{{slotArea.endPoint().x - 8, slotArea.position.y + 3}, {5, 5}}, NAS2D::Color{238, 92, 92});
 		}
+
+		if (mIconItemList[i].badgeCount > 0)
+		{
+			const std::string badgeText = std::to_string(mIconItemList[i].badgeCount);
+			const int badgeW = std::max(16, mFont.width(badgeText) + 8);
+			const int badgeH = mFont.height() + 2;
+			const NAS2D::Rectangle<int> badgeRect{
+				{slotArea.endPoint().x - badgeW - 2, slotArea.endPoint().y - badgeH - 2},
+				{badgeW, badgeH}
+			};
+			renderer.drawBoxFilled(badgeRect, NAS2D::Color{14, 20, 30, 238});
+			renderer.drawBox(badgeRect, NAS2D::Color{64, 204, 236});
+			const int bx = badgeRect.position.x + (badgeRect.size.x - mFont.width(badgeText)) / 2;
+			const int by = badgeRect.position.y + (badgeRect.size.y - mFont.height()) / 2;
+			renderer.drawText(mFont, badgeText, NAS2D::Point<int>{bx, by}, NAS2D::Color::White);
+		}
 	}
 
 	// Name Tooltip (obsidian-slate card)

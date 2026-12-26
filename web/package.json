@@ -4,6 +4,8 @@
   "private": true,
   "scripts": {
     "build": "python3 ../tools/build_web.py",
-    "deploy": "wrangler deploy"
+    "deploy": "wrangler deploy --env staging",
+    "deploy:staging": "wrangler deploy --env staging",
+    "deploy:prod": "wrangler deploy"
   }
 }

@@ -597,10 +597,14 @@ void MapViewState::onDiggerSelectionDialog(Direction direction, Tile& tile)
 		mTileMap->getTile(tile.xyz().translate(direction)).excavate();
 	}
 
+	populateRobotMenu();
 	if (!mRobotPool.robotAvailable(RobotTypeIndex::Digger))
 	{
-		mRobots.removeItem(constants::Robodigger);
 		mMapObjectPicker.clearBuildMode();
+	}
+	else
+	{
+		mRobots.setSelectionByMeta(static_cast<int>(RobotTypeIndex::Digger));
 	}
 }
 
