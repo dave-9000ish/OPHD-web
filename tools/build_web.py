@@ -31,8 +31,6 @@ def stage_assets() -> None:
         ignored = set()
         if ".git" in names:
             ignored.add(".git")
-        if Path(directory).name == "sys" and "ophd_large.png" in names:
-            ignored.add("ophd_large.png")
         return ignored
 
     shutil.copytree(REPO_ROOT / "data", STAGE_DIR / "data", ignore=ignore_data)
@@ -59,6 +57,7 @@ def stage_assets() -> None:
         STAGE_DIR / "data" / "planets" / "planet_d.png",
         STAGE_DIR / "data" / "planets" / "planet_e.png",
         STAGE_DIR / "data" / "sys" / "mainmenu.png",
+        STAGE_DIR / "data" / "sys" / "ophd_large.png",
         STAGE_DIR / "data" / "topicicons.png",
     ]
     for path in big_pngs:

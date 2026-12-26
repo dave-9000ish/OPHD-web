@@ -204,8 +204,10 @@
 
     function unlockAudio() {
       try {
-        if (window.SDL2 && window.SDL2.audioContext && window.SDL2.audioContext.state === 'suspended') {
-          window.SDL2.audioContext.resume();
+        const ctx = (window.SDL2 && window.SDL2.audioContext) ||
+          (window.Module && window.Module.SDL2 && window.Module.SDL2.audioContext);
+        if (ctx && ctx.state === 'suspended') {
+          ctx.resume();
         }
       } catch (_) {}
     }
@@ -269,6 +271,7 @@
 
     window.Module = {
       canvas: canvasEl,
+      locateFile: (path) => '/' + path + '?v=2',
       print: (t) => console.log(t),
       printErr: (t) => console.warn(t),
       preRun: [function() {
@@ -304,6 +307,6 @@
       onAbort: (what) => showError(what)
     };
   </script>
-  <script async src="/ophd.js"></script>
+  <script async src="/ophd.js?v=2"></script>
 </body>
 </html>
