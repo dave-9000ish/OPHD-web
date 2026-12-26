@@ -4,6 +4,7 @@
 #include "Wrapper.h"
 #include "../CacheFont.h"
 #include "../StructureManager.h"
+#include "../WebSync.h"
 #include "../UI/MessageBox.h"
 #include "../Constants/Strings.h"
 #include "../Constants/UiConstants.h"
@@ -408,6 +409,7 @@ void GameState::onSaveGame(const std::string& saveGameName)
 	savedGameFile.savedGameDocument().accept(&buff);
 
 	NAS2D::Utility<NAS2D::Filesystem>::get().writeFile(NAS2D::VirtualPath{saveGamePath}, buff.buffer());
+	syncWebPersistence();
 }
 
 

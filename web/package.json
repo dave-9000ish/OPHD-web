@@ -1,0 +1,9 @@
+{
+  "name": "outpost-web",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "build": "python3 ../tools/build_web.py",
+    "deploy": "wrangler deploy"
+  }
+}

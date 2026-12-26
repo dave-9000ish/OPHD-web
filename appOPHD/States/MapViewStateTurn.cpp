@@ -26,6 +26,7 @@
 
 #include "../CacheImage.h"
 #include "../CacheSound.h"
+#include "../WebSync.h"
 #include "../MoraleString.h"
 #include "../SavedGameFile.h"
 #include "../StructureManager.h"
@@ -916,6 +917,7 @@ void MapViewState::autoSave()
 		savedGameFile.savedGameDocument().accept(&buff);
 
 		NAS2D::Utility<NAS2D::Filesystem>::get().writeFile(NAS2D::VirtualPath{saveGamePath}, buff.buffer());
+		syncWebPersistence();
 	}
 	catch (const std::exception& e)
 	{

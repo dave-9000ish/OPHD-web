@@ -2,6 +2,7 @@
 #include "CacheFont.h"
 #include "CacheMusic.h"
 #include "CacheSound.h"
+#include "WebSync.h"
 #include "Constants/Strings.h"
 #include "Constants/UiConstants.h"
 #include "WindowEventWrapper.h"
@@ -23,7 +24,14 @@
 #include <NAS2D/Resource/ResourceCache.h>
 #include <NAS2D/Mixer/MixerSDL.h>
 #include <NAS2D/Mixer/MixerNull.h>
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#include "../web/RendererWebGL.h"
+using ActiveRenderer = NAS2D::RendererWebGL;
+#else
 #include <NAS2D/Renderer/RendererOpenGL.h>
+using ActiveRenderer = NAS2D::RendererOpenGL;
+#endif
 
 #include <SDL2/SDL.h>
 
@@ -36,7 +44,7 @@ namespace {
 	constexpr auto MinimumWindowSize{NAS2D::Vector{1000, 700}};
 
 
-	void dumpGraphicsInfo(NAS2D::RendererOpenGL& renderer)
+	void dumpGraphicsInfo(ActiveRenderer& renderer)
 	{
 		std::vector<std::string> info{
 			"- OpenGL System Info -",
@@ -57,7 +65,7 @@ namespace {
 int main(int argc, char *argv[])
 {
 	// Crude way of redirecting stream buffer when building in release (no console)
-	#ifdef NDEBUG
+	#if defined(NDEBUG) && !defined(__EMSCRIPTEN__)
 	// Save for later
 	std::streambuf* originalCoutBuffer = std::cout.rdbuf();
 	// Redirect output to log file
@@ -70,6 +78,12 @@ int main(int argc, char *argv[])
 	try
 	{
 		auto& filesystem = NAS2D::Utility<NAS2D::Filesystem>::init<NAS2D::Filesystem>("OutpostHD", "LairWorks");
+		#ifdef __EMSCRIPTEN__
+		filesystem.mountReadWrite(NAS2D::RealPath{"/saves"});
+		filesystem.mountSoftFail(NAS2D::RealPath{"/assets"});
+		filesystem.mountSoftFail(NAS2D::RealPath{"/audio"});
+		filesystem.mount(NAS2D::RealPath{"/data"});
+		#else
 		filesystem.mountReadWrite(filesystem.prefPath());
 		filesystem.mountSoftFail(NAS2D::RealPath{"assets"});
 		try
@@ -89,6 +103,7 @@ int main(int argc, char *argv[])
 		}
 		filesystem.mountSoftFail(NAS2D::RealPath{"data"});
 		filesystem.mount(filesystem.findInParents(NAS2D::RealPath{"data"}, filesystem.basePath()));
+		#endif
 
 		filesystem.makeDirectory(NAS2D::VirtualPath{constants::SaveGamePath});
 
@@ -137,8 +152,14 @@ int main(int argc, char *argv[])
 		WindowEventWrapper windowEventWrapper;
 
 		std::cout << "Starting OpenGL Renderer:" << std::endl;
-		const auto rendererOptions = NAS2D::RendererOpenGL::ReadConfigurationOptions(cf);
-		auto& renderer = NAS2D::Utility<NAS2D::Renderer>::init<NAS2D::RendererOpenGL>("OutpostHD", rendererOptions);
+		auto rendererOptions = ActiveRenderer::ReadConfigurationOptions(cf);
+		#ifdef __EMSCRIPTEN__
+		const int viewW = EM_ASM_INT({ return Math.max(1000, window.innerWidth); });
+		const int viewH = EM_ASM_INT({ return Math.max(700, window.innerHeight - 36); });
+		rendererOptions.resolution = {viewW, viewH};
+		rendererOptions.fullscreen = false;
+		#endif
+		auto& renderer = NAS2D::Utility<NAS2D::Renderer>::init<ActiveRenderer>("OutpostHD", rendererOptions);
 
 		dumpGraphicsInfo(renderer);
 
@@ -146,10 +167,12 @@ int main(int argc, char *argv[])
 		renderer.resizeable(true);
 
 		const auto& options = cf["options"];
+		#ifndef __EMSCRIPTEN__
 		if (options.get<bool>("maximized"))
 		{
 			renderer.maximize();
 		}
+		#endif
 
 		addCursor(PointerType::Normal, "ui/pointers/normal.png", {0, 0});
 		addCursor(PointerType::PlaceTile, "ui/pointers/place_tile.png", {16, 16});
@@ -185,7 +208,12 @@ int main(int argc, char *argv[])
 			}
 		}
 
+		#ifdef __EMSCRIPTEN__
+		auto* stateManagerPtr = new NAS2D::StateManager();
+		auto& stateManager = *stateManagerPtr;
+		#else
 		NAS2D::StateManager stateManager;
+		#endif
 
 		std::cout << std::endl << "** GAME START **" << std::endl << std::endl;
 
@@ -212,6 +240,29 @@ int main(int argc, char *argv[])
 			stateManager.setState(new MainMenuState());
 		}
 
+		#ifdef __EMSCRIPTEN__
+		struct WebLoopContext
+		{
+			NAS2D::StateManager* stateManager;
+			NAS2D::Renderer* renderer;
+			NAS2D::Configuration* config;
+		};
+		auto* ctx = new WebLoopContext{stateManagerPtr, &renderer, &cf};
+		emscripten_set_main_loop_arg([](void* arg) {
+			auto* loop = static_cast<WebLoopContext*>(arg);
+			if (loop->stateManager->update())
+			{
+				loop->renderer->update();
+			}
+			else
+			{
+				loop->config->save("config.xml");
+				syncWebPersistence();
+				emscripten_cancel_main_loop();
+			}
+		}, ctx, 0, 1);
+		return 0;
+		#else
 		// Game Loop
 		while (stateManager.update())
 		{
@@ -219,6 +270,7 @@ int main(int argc, char *argv[])
 		}
 
 		cf.save("config.xml"); // force configuration to save any changes.
+		#endif
 	}
 	catch(const std::exception& e)
 	{
@@ -235,7 +287,7 @@ int main(int argc, char *argv[])
 	NAS2D::Utility<NAS2D::Configuration>::clear();
 	NAS2D::Utility<NAS2D::Filesystem>::clear();
 
-	#ifdef NDEBUG
+	#if defined(NDEBUG) && !defined(__EMSCRIPTEN__)
 	// Reset to stdout again (prevents crashes on exit)
 	std::cout.rdbuf(originalCoutBuffer);
 	#endif

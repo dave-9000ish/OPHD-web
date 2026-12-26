@@ -18,6 +18,7 @@
 #include "ReportsState.h"
 
 #include "../CacheSound.h"
+#include "../WebSync.h"
 #include "../Constants/Strings.h"
 #include "../Constants/UiConstants.h"
 
@@ -668,6 +669,7 @@ void MapViewState::quickSave()
 		NAS2D::Xml::XmlMemoryBuffer buff;
 		savedGameFile.savedGameDocument().accept(&buff);
 		NAS2D::Utility<NAS2D::Filesystem>::get().writeFile(NAS2D::VirtualPath{saveGamePath}, buff.buffer());
+		syncWebPersistence();
 
 		playSoundEffect(SoundEffect::Click);
 		mNotificationArea.push({

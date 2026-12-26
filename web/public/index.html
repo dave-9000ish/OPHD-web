@@ -1,0 +1,309 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OutpostHD - Web Edition</title>
+  <meta name="description" content="Play OutpostHD in the browser (WebAssembly + WebGL port with ambient soundtrack, Colony Events, and Mass Driver victory).">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <style>
+    :root {
+      --bg: #0b0f16;
+      --bar-bg: #10151f;
+      --surface: #141b26;
+      --border: #2c3a4f;
+      --accent: #40ccec;
+      --text: #ebf2fa;
+      --muted: #9aaabd;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    #topbar {
+      height: 36px;
+      background: var(--bar-bg);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 12px;
+      gap: 10px;
+      font-size: 13px;
+    }
+    #topbar .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 600;
+      letter-spacing: 0.03em;
+      white-space: nowrap;
+    }
+    #topbar .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--accent);
+      display: inline-block;
+    }
+    #topbar .controls {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    #topbar button, #topbar label.btn {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 4px 10px;
+      font-size: 12px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    #topbar button:hover, #topbar label.btn:hover {
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+    #hints {
+      color: var(--muted);
+      font-size: 12px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    @media (max-width: 900px) { #hints { display: none; } }
+    #stage {
+      position: relative;
+      width: 100%;
+      height: calc(100vh - 36px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #000;
+    }
+    #canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      outline: none;
+    }
+    #loader {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at 50% 35%, #162235 0%, #0a0e15 70%);
+      z-index: 10;
+    }
+    .loader-card {
+      width: min(440px, calc(100% - 2rem));
+      background: rgba(18, 24, 34, 0.94);
+      border: 1px solid var(--border);
+      border-top: 3px solid var(--accent);
+      border-radius: 6px;
+      padding: 24px 26px;
+      text-align: center;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.55);
+    }
+    .loader-card h1 {
+      margin: 0 0 6px;
+      font-size: 24px;
+      letter-spacing: 0.04em;
+    }
+    .loader-card p {
+      margin: 0 0 18px;
+      color: var(--muted);
+      font-size: 14px;
+    }
+    .progress-track {
+      height: 10px;
+      background: #0e141d;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #2ab298, #40ccec);
+      transition: width 150ms ease;
+    }
+    #status {
+      margin-top: 10px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    #error-box {
+      display: none;
+      margin-top: 12px;
+      padding: 10px;
+      border: 1px solid #ee5c5c;
+      background: rgba(238, 92, 92, 0.12);
+      color: #ffb3b3;
+      border-radius: 4px;
+      font-size: 13px;
+      text-align: left;
+      word-break: break-word;
+    }
+    #import-save { display: none; }
+  </style>
+</head>
+<body>
+  <header id="topbar">
+    <div class="brand">
+      <span class="dot"></span>
+      <span>OutpostHD</span>
+    </div>
+    <div id="hints">F1 Reports &middot; O Goals &middot; H Guide &middot; F5/F9 Quick-Save/Load &middot; N/M Music &middot; Tab Idle Cycle</div>
+    <div class="controls">
+      <button id="btn-export" type="button" title="Download all saved games from browser storage">Export Saves</button>
+      <label class="btn" for="import-save" title="Import an .xml save file into browser storage">Import Save</label>
+      <input id="import-save" type="file" accept=".xml">
+      <button id="btn-fullscreen" type="button">Fullscreen</button>
+    </div>
+  </header>
+
+  <main id="stage">
+    <canvas id="canvas" tabindex="0" oncontextmenu="event.preventDefault()"></canvas>
+    <div id="loader">
+      <div class="loader-card">
+        <h1>OUTPOST HD</h1>
+        <p>Preparing colony simulation &amp; WebGL renderer</p>
+        <div class="progress-track">
+          <div class="progress-fill" id="progress-fill"></div>
+        </div>
+        <div id="status">Downloading game files...</div>
+        <div id="error-box"></div>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    const statusEl = document.getElementById('status');
+    const progressEl = document.getElementById('progress-fill');
+    const loaderEl = document.getElementById('loader');
+    const errorEl = document.getElementById('error-box');
+    const canvasEl = document.getElementById('canvas');
+
+    function showError(msg) {
+      errorEl.style.display = 'block';
+      errorEl.textContent = String(msg);
+      statusEl.textContent = 'Load failed';
+    }
+
+    function unlockAudio() {
+      try {
+        if (window.SDL2 && window.SDL2.audioContext && window.SDL2.audioContext.state === 'suspended') {
+          window.SDL2.audioContext.resume();
+        }
+      } catch (_) {}
+    }
+    window.addEventListener('pointerdown', unlockAudio, { once: false, passive: true });
+    window.addEventListener('keydown', unlockAudio, { once: false, passive: true });
+
+    document.getElementById('btn-fullscreen').addEventListener('click', () => {
+      const stage = document.getElementById('stage');
+      if (!document.fullscreenElement) {
+        (stage.requestFullscreen || canvasEl.requestFullscreen).call(stage);
+      } else {
+        document.exitFullscreen();
+      }
+      canvasEl.focus();
+    });
+
+    document.getElementById('btn-export').addEventListener('click', () => {
+      try {
+        const fs = Module.FS;
+        const dir = '/saves/saves';
+        if (!fs.analyzePath(dir).exists) {
+          alert('No saves found yet in browser storage.');
+          return;
+        }
+        const files = fs.readdir(dir).filter(f => f.endsWith('.xml'));
+        if (files.length === 0) {
+          alert('No .xml save files found yet.');
+          return;
+        }
+        files.forEach(name => {
+          const data = fs.readFile(dir + '/' + name);
+          const blob = new Blob([data], { type: 'application/xml' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = name;
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+        });
+      } catch (e) {
+        alert('Export failed: ' + e.message);
+      }
+    });
+
+    document.getElementById('import-save').addEventListener('change', async (ev) => {
+      const file = ev.target.files && ev.target.files[0];
+      if (!file) return;
+      try {
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        const fs = Module.FS;
+        try { fs.mkdir('/saves/saves'); } catch (_) {}
+        fs.writeFile('/saves/saves/' + file.name, bytes);
+        if (fs.syncfs) {
+          fs.syncfs(false, () => alert('Imported ' + file.name + '. Open Load Game (F3) to play it.'));
+        }
+      } catch (e) {
+        alert('Import failed: ' + e.message);
+      }
+      ev.target.value = '';
+    });
+
+    window.Module = {
+      canvas: canvasEl,
+      print: (t) => console.log(t),
+      printErr: (t) => console.warn(t),
+      preRun: [function() {
+        const fs = Module.FS;
+        try { fs.mkdir('/saves'); } catch (_) {}
+        fs.mount(Module.IDBFS, {}, '/saves');
+        Module.addRunDependency('idbfs');
+        fs.syncfs(true, function(err) {
+          if (err) console.warn('IDBFS initial load warning:', err);
+          Module.removeRunDependency('idbfs');
+        });
+      }],
+      setStatus: function(text) {
+        if (!text) {
+          progressEl.style.width = '100%';
+          loaderEl.style.display = 'none';
+          canvasEl.focus();
+          return;
+        }
+        statusEl.textContent = text;
+        const m = text.match(/\((\d+(?:\.\d+)?)\/(\d+)\)/);
+        if (m) {
+          const pct = Math.min(100, Math.round((parseFloat(m[1]) / parseFloat(m[2])) * 100));
+          progressEl.style.width = pct + '%';
+        }
+      },
+      monitorRunDependencies: function(left) {
+        if (left === 0) {
+          loaderEl.style.display = 'none';
+          canvasEl.focus();
+        }
+      },
+      onAbort: (what) => showError(what)
+    };
+  </script>
+  <script async src="/ophd.js"></script>
+</body>
+</html>
