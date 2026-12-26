@@ -419,4 +419,5 @@ private:
 	std::unique_ptr<NavControl> mNavControl;
 
 	NAS2D::Fade mFade;
+	bool mMedicineSupplied{false};
 };

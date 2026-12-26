@@ -1,10 +1,13 @@
 #include <libOPHD/Population/PopulationModel.h>
+#include <libOPHD/ProductCatalog.h>
 #include <libOPHD/SpaceProgram.h>
 #include <libOPHD/StorableResources.h>
 #include <libOPHD/Technology/ResearchEffects.h>
 #include <libOPHD/Technology/Technology.h>
 #include <libOPHD/Technology/TechnologyCatalog.h>
 
+#include <NAS2D/Filesystem.h>
+#include <NAS2D/Utility.h>
 #include <NAS2D/Xml/XmlDocument.h>
 
 #include <gtest/gtest.h>
@@ -271,6 +274,22 @@ TEST(ResearchEffects, UniversityUpskillsSurplusWorkersWithoutStarvingColony)
 		EXPECT_EQ(tight.trainedScientistCount(), 0);
 	}
 	EXPECT_LE(tight.getPopulations().scientist, 10);
+}
+
+
+TEST(ResearchEffects, ProductCatalogRegistersNewLuxuryGoods)
+{
+	auto& filesystem = NAS2D::Utility<NAS2D::Filesystem>::init<NAS2D::Filesystem>("OutpostHD", "LairWorks");
+	filesystem.mount(NAS2D::RealPath{"data"});
+	ProductCatalog::init("ProductTypes.xml");
+
+	for (const auto productType : {ProductType::PRODUCT_TOYS, ProductType::PRODUCT_ELECTRONICS, ProductType::PRODUCT_SPORTING_GOODS})
+	{
+		ASSERT_TRUE(ProductCatalog::has(productType));
+		const auto& product = ProductCatalog::get(productType);
+		EXPECT_FALSE(product.name.empty());
+		EXPECT_EQ(product.storageSpace, 1);
+	}
 }
 
 

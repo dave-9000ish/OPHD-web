@@ -47,6 +47,9 @@ namespace
 		{
 		case ProductType::PRODUCT_CLOTHING:
 		case ProductType::PRODUCT_MEDICINE:
+		case ProductType::PRODUCT_TOYS:
+		case ProductType::PRODUCT_ELECTRONICS:
+		case ProductType::PRODUCT_SPORTING_GOODS:
 		case ProductType::PRODUCT_MAINTENANCE_PARTS:
 			return true;
 		default:
@@ -65,7 +68,10 @@ namespace
 			{ProductType::PRODUCT_TRUCK, &getImage("ui/interface/product_truck.png")},
 			{ProductType::PRODUCT_MAINTENANCE_PARTS, &getImage("ui/interface/product_maintenance_parts.png")},
 			{ProductType::PRODUCT_CLOTHING, &getImage("ui/interface/product_clothing.png")},
-			{ProductType::PRODUCT_MEDICINE, &getImage("ui/interface/product_medicine.png")}
+			{ProductType::PRODUCT_MEDICINE, &getImage("ui/interface/product_medicine.png")},
+			{ProductType::PRODUCT_TOYS, &getImage("ui/interface/product_toys.png")},
+			{ProductType::PRODUCT_ELECTRONICS, &getImage("ui/interface/product_electronics.png")},
+			{ProductType::PRODUCT_SPORTING_GOODS, &getImage("ui/interface/product_sporting_goods.png")}
 		};
 		return *productImages.at(productType);
 	}
@@ -139,15 +145,18 @@ FactoryReport::FactoryReport(const StructureManager& structureManager, TakeMeThe
 	add(cboFilterByProduct, {330, viewFilterOriginRow2.y});
 	cboFilterByProduct.size({120, viewFilterButtonSize.y});
 
-	cboFilterByProduct.maxDisplayItems(10);
+	cboFilterByProduct.maxDisplayItems(12);
 	cboFilterByProduct.addItem(constants::None, ProductType::PRODUCT_NONE);
 	cboFilterByProduct.addItem(constants::Clothing, ProductType::PRODUCT_CLOTHING);
+	cboFilterByProduct.addItem(constants::Electronics, ProductType::PRODUCT_ELECTRONICS);
 	cboFilterByProduct.addItem(constants::Maintenance, ProductType::PRODUCT_MAINTENANCE_PARTS);
 	cboFilterByProduct.addItem(constants::Medicine, ProductType::PRODUCT_MEDICINE);
 	cboFilterByProduct.addItem(constants::Robodigger, ProductType::PRODUCT_DIGGER);
 	cboFilterByProduct.addItem(constants::Robodozer, ProductType::PRODUCT_DOZER);
 	cboFilterByProduct.addItem(constants::Roboexplorer, ProductType::PRODUCT_EXPLORER);
 	cboFilterByProduct.addItem(constants::Robominer, ProductType::PRODUCT_MINER);
+	cboFilterByProduct.addItem(constants::SportingGoods, ProductType::PRODUCT_SPORTING_GOODS);
+	cboFilterByProduct.addItem(constants::Toys, ProductType::PRODUCT_TOYS);
 	cboFilterByProduct.addItem(constants::Truck, ProductType::PRODUCT_TRUCK);
 
 	add(lstProducts, {cboFilterByProduct.area().position.x + cboFilterByProduct.area().size.x + 20, mRect.position.y + 230});

@@ -29,6 +29,9 @@ namespace
 		{
 		case ProductType::PRODUCT_CLOTHING:
 		case ProductType::PRODUCT_MEDICINE:
+		case ProductType::PRODUCT_TOYS:
+		case ProductType::PRODUCT_ELECTRONICS:
+		case ProductType::PRODUCT_SPORTING_GOODS:
 		case ProductType::PRODUCT_MAINTENANCE_PARTS:
 			return true;
 		default:

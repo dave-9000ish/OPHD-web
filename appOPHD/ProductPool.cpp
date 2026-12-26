@@ -162,6 +162,9 @@ NAS2D::Dictionary ProductPool::serialize() const
 		{constants::SaveGameProductMaintenanceParts, count(ProductType::PRODUCT_MAINTENANCE_PARTS)},
 		{constants::SaveGameProductClothing, count(ProductType::PRODUCT_CLOTHING)},
 		{constants::SaveGameProductMedicine, count(ProductType::PRODUCT_MEDICINE)},
+		{constants::SaveGameProductToys, count(ProductType::PRODUCT_TOYS)},
+		{constants::SaveGameProductElectronics, count(ProductType::PRODUCT_ELECTRONICS)},
+		{constants::SaveGameProductSportingGoods, count(ProductType::PRODUCT_SPORTING_GOODS)},
 	}};
 }
 
@@ -169,7 +172,8 @@ NAS2D::Dictionary ProductPool::serialize() const
 void ProductPool::deserialize(const NAS2D::Dictionary& dictionary)
 {
 	const auto required = std::vector<std::string>{constants::SaveGameProductDigger, constants::SaveGameProductDozer, constants::SaveGameProductMiner, constants::SaveGameProductExplorer, constants::SaveGameProductTruck, constants::SaveGameProductMaintenanceParts, constants::SaveGameProductClothing, constants::SaveGameProductMedicine};
-	NAS2D::reportMissingOrUnexpected(dictionary.keys(), required, {});
+	const auto optional = std::vector<std::string>{constants::SaveGameProductToys, constants::SaveGameProductElectronics, constants::SaveGameProductSportingGoods};
+	NAS2D::reportMissingOrUnexpected(dictionary.keys(), required, optional);
 
 	mProducts[ProductType::PRODUCT_DIGGER] = dictionary.get<int>(constants::SaveGameProductDigger);
 	mProducts[ProductType::PRODUCT_DOZER] = dictionary.get<int>(constants::SaveGameProductDozer);
@@ -179,6 +183,9 @@ void ProductPool::deserialize(const NAS2D::Dictionary& dictionary)
 	mProducts[ProductType::PRODUCT_MAINTENANCE_PARTS] = dictionary.get<int>(constants::SaveGameProductMaintenanceParts);
 	mProducts[ProductType::PRODUCT_CLOTHING] = dictionary.get<int>(constants::SaveGameProductClothing);
 	mProducts[ProductType::PRODUCT_MEDICINE] = dictionary.get<int>(constants::SaveGameProductMedicine);
+	mProducts[ProductType::PRODUCT_TOYS] = dictionary.get<int>(constants::SaveGameProductToys, 0);
+	mProducts[ProductType::PRODUCT_ELECTRONICS] = dictionary.get<int>(constants::SaveGameProductElectronics, 0);
+	mProducts[ProductType::PRODUCT_SPORTING_GOODS] = dictionary.get<int>(constants::SaveGameProductSportingGoods, 0);
 
 	mCurrentStorageCount = computeCurrentStorage(mProducts);
 }

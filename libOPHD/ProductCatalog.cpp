@@ -61,6 +61,34 @@ namespace
 void ProductCatalog::init(const std::string& filename)
 {
 	mProductTable = loadProductTypes(filename);
+
+	mProductTable.try_emplace(
+		ProductType::PRODUCT_TOYS,
+		ProductCatalog::Product{
+			static_cast<int>(ProductType::PRODUCT_TOYS),
+			"Toys",
+			"Games, puzzles, and childhood comforts that help families feel at home underground. Counts toward Commercial luxury demand and adds a Family Welfare morale bonus when children or Nurseries are present.",
+			1
+		}
+	);
+	mProductTable.try_emplace(
+		ProductType::PRODUCT_ELECTRONICS,
+		ProductCatalog::Product{
+			static_cast<int>(ProductType::PRODUCT_ELECTRONICS),
+			"Electronics",
+			"Personal tablets, displays, and entertainment devices made from refined metals and minerals. High-tier luxury item that satisfies Commercial demand and boosts Luxury Variety morale.",
+			1
+		}
+	);
+	mProductTable.try_emplace(
+		ProductType::PRODUCT_SPORTING_GOODS,
+		ProductCatalog::Product{
+			static_cast<int>(ProductType::PRODUCT_SPORTING_GOODS),
+			"Sporting Goods",
+			"Fitness gear and team equipment for low-gravity sports leagues. Satisfies Commercial luxury demand and adds a Recreation morale bonus when operational Recreation Centers are present.",
+			1
+		}
+	);
 }
 
 

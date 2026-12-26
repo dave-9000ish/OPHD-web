@@ -62,6 +62,9 @@ namespace constants
 
 	const std::string SaveGameProductClothing = "clothing";
 	const std::string SaveGameProductMedicine = "medicine";
+	const std::string SaveGameProductToys = "toys";
+	const std::string SaveGameProductElectronics = "electronics";
+	const std::string SaveGameProductSportingGoods = "sporting_goods";
 
 	// =====================================
 	// = FACTORY PRODUCTS
@@ -76,6 +79,9 @@ namespace constants
 
 	const std::string Clothing = "Clothing";
 	const std::string Medicine = "Medicine";
+	const std::string Toys = "Toys";
+	const std::string Electronics = "Electronics";
+	const std::string SportingGoods = "Sporting Goods";
 
 
 	// =====================================

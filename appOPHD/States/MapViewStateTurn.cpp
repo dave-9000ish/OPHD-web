@@ -130,6 +130,20 @@ namespace
 	}
 
 
+	int pullProductFromWarehouses(const StructureManager& structureManager, ProductType productType, int amount)
+	{
+		if (amount <= 0) { return 0; }
+		int pulled = 0;
+		for (auto* warehouse : structureManager.getStructures<Warehouse>())
+		{
+			if (!warehouse->operational()) { continue; }
+			pulled += warehouse->products().pull(productType, amount - pulled);
+			if (pulled >= amount) { break; }
+		}
+		return pulled;
+	}
+
+
 	int researchPointsProduced(const std::vector<ResearchFacility*>& researchFacilities, LabType labType)
 	{
 		int points = 0;
@@ -148,6 +162,9 @@ void MapViewState::updatePopulation()
 	const auto& commandCenters = mStructureManager.getStructures<CommandCenter>();
 	foodProducers.insert(foodProducers.end(), commandCenters.begin(), commandCenters.end());
 
+	mMedicineSupplied = mPopulationModel.getPopulations().size() > 0 &&
+		pullProductFromWarehouses(mStructureManager, ProductType::PRODUCT_MEDICINE, 1) > 0;
+
 	int amountToConsume = mPopulationModel.update({
 			mMorale.currentMorale(),
 			mFood,
@@ -156,7 +173,7 @@ void MapViewState::updatePopulation()
 			mStructureManager.operationalCount(StructureClass::Nursery),
 			mStructureManager.operationalCount(StructureClass::MedicalCenter),
 			mResearchEffects.populationFertilityBonus + mColonyEvents.totalFertilityModifier(),
-			mResearchEffects.populationMortalityReduction,
+			mResearchEffects.populationMortalityReduction + (mMedicineSupplied ? 0.20f : 0.0f),
 			mPopulationPool.availableWorkers()
 		});
 
@@ -166,49 +183,53 @@ void MapViewState::updatePopulation()
 
 void MapViewState::updateCommercial()
 {
-	const auto& warehouses = mStructureManager.getStructures<Warehouse>();
 	const auto& commercial = mStructureManager.structureList(StructureClass::Commercial);
 
 	// No need to do anything if there are no commercial structures.
 	if (commercial.empty()) { return; }
 
-	int luxuryCount = mStructureManager.operationalCount(StructureClass::Commercial);
-	int commercialCount = luxuryCount;
+	int luxuryRemaining = mStructureManager.operationalCount(StructureClass::Commercial);
+	const int commercialCount = luxuryRemaining;
 
-	for (auto* warehouse : warehouses)
+	static constexpr std::array LuxuryProducts{
+		ProductType::PRODUCT_CLOTHING,
+		ProductType::PRODUCT_TOYS,
+		ProductType::PRODUCT_ELECTRONICS,
+		ProductType::PRODUCT_SPORTING_GOODS,
+	};
+
+	int distinctTypes = 0;
+	bool toysSupplied = false;
+	bool sportingSupplied = false;
+
+	// Pass 1: pull one of each available luxury type to maximize variety morale.
+	for (const auto product : LuxuryProducts)
 	{
-		if (!warehouse->operational()) { continue; }
-		ProductPool& productPool = warehouse->products();
-
-		/**
-		 * inspect for luxury products.
-		 *
-		 * FIXME: I feel like this could be done better. At the moment there
-		 * is only one luxury item, clothing, but as this changes more
-		 * items may be seen as luxury.
-		 */
-		int clothing = productPool.count(ProductType::PRODUCT_CLOTHING);
-
-		if (clothing >= luxuryCount)
+		if (luxuryRemaining <= 0) { break; }
+		if (pullProductFromWarehouses(mStructureManager, product, 1) > 0)
 		{
-			productPool.pull(ProductType::PRODUCT_CLOTHING, luxuryCount);
-			luxuryCount = 0;
-			break;
+			++distinctTypes;
+			if (product == ProductType::PRODUCT_TOYS) { toysSupplied = true; }
+			if (product == ProductType::PRODUCT_SPORTING_GOODS) { sportingSupplied = true; }
+			--luxuryRemaining;
 		}
-		else if (clothing < luxuryCount)
-		{
-			productPool.pull(ProductType::PRODUCT_CLOTHING, clothing);
-			luxuryCount -= clothing;
-		}
+	}
 
-		if (luxuryCount == 0)
+	// Pass 2: satisfy any remaining commercial demand from any stocked luxury type.
+	for (const auto product : LuxuryProducts)
+	{
+		if (luxuryRemaining <= 0) { break; }
+		const int pulled = pullProductFromWarehouses(mStructureManager, product, luxuryRemaining);
+		if (pulled > 0)
 		{
-			break;
+			if (product == ProductType::PRODUCT_TOYS && !toysSupplied) { toysSupplied = true; ++distinctTypes; }
+			if (product == ProductType::PRODUCT_SPORTING_GOODS && !sportingSupplied) { sportingSupplied = true; ++distinctTypes; }
+			luxuryRemaining -= pulled;
 		}
 	}
 
 	auto commercialReverseIterator = commercial.rbegin();
-	for (std::size_t i = 0; i < static_cast<std::size_t>(luxuryCount) && commercialReverseIterator != commercial.rend(); ++i, ++commercialReverseIterator)
+	for (std::size_t i = 0; i < static_cast<std::size_t>(luxuryRemaining) && commercialReverseIterator != commercial.rend(); ++i, ++commercialReverseIterator)
 	{
 		if ((*commercialReverseIterator)->operational())
 		{
@@ -216,7 +237,19 @@ void MapViewState::updateCommercial()
 		}
 	}
 
-	mMorale.journalMoraleChange({"Commercial - Luxury", commercialCount - luxuryCount});
+	mMorale.journalMoraleChange({"Commercial - Luxury", commercialCount - luxuryRemaining});
+	if (distinctTypes >= 2)
+	{
+		mMorale.journalMoraleChange({"Luxury Variety", distinctTypes - 1});
+	}
+	if (toysSupplied && (mPopulationModel.getPopulations().child > 0 || mStructureManager.operationalCount(StructureClass::Nursery) > 0))
+	{
+		mMorale.journalMoraleChange({"Family Welfare - Toys", 1});
+	}
+	if (sportingSupplied && mStructureManager.operationalCount(StructureClass::RecreationCenter) > 0)
+	{
+		mMorale.journalMoraleChange({"Recreation - Sporting Goods", 1});
+	}
 }
 
 
@@ -698,7 +731,22 @@ void MapViewState::updateColonyEvents()
 	{
 		completedIds.push_back(id);
 	}
-	const auto countermeasures = ColonyEvents::countermeasuresFromTechIds(completedIds);
+	auto countermeasures = ColonyEvents::countermeasuresFromTechIds(completedIds);
+	if (mMedicineSupplied)
+	{
+		countermeasures.plaguePrediction = true;
+	}
+	else
+	{
+		for (const auto* warehouse : mStructureManager.getStructures<Warehouse>())
+		{
+			if (warehouse->operational() && warehouse->products().count(ProductType::PRODUCT_MEDICINE) > 0)
+			{
+				countermeasures.plaguePrediction = true;
+				break;
+			}
+		}
+	}
 	const uint32_t roll = static_cast<uint32_t>(mTurnCount) * 2654435761u + static_cast<uint32_t>(mPopulationModel.getPopulations().size()) * 97u + static_cast<uint32_t>(mStructureManager.count()) * 31u;
 	const auto outcome = mColonyEvents.evaluateTurn(mTurnCount, roll, countermeasures);
 

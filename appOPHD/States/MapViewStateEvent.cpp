@@ -88,6 +88,9 @@ void MapViewState::onFactoryProductionComplete(Factory& factory)
 	case ProductType::PRODUCT_MAINTENANCE_PARTS:
 	case ProductType::PRODUCT_CLOTHING:
 	case ProductType::PRODUCT_MEDICINE:
+	case ProductType::PRODUCT_TOYS:
+	case ProductType::PRODUCT_ELECTRONICS:
+	case ProductType::PRODUCT_SPORTING_GOODS:
 		{
 			Warehouse* warehouse = getAvailableWarehouse(productType, 1);
 			if (warehouse) { warehouse->products().store(productType, 1); factory.pullProduct(); }

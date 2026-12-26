@@ -50,6 +50,9 @@ namespace
 
 		{ProductType::PRODUCT_CLOTHING, ProductionCost{1, {0, 1, 0, 0}}},
 		{ProductType::PRODUCT_MEDICINE, ProductionCost{1, {0, 2, 0, 1}}},
+		{ProductType::PRODUCT_TOYS, ProductionCost{1, {0, 1, 0, 0}}},
+		{ProductType::PRODUCT_ELECTRONICS, ProductionCost{2, {1, 0, 1, 1}}},
+		{ProductType::PRODUCT_SPORTING_GOODS, ProductionCost{1, {1, 1, 0, 0}}},
 	};
 }
 
