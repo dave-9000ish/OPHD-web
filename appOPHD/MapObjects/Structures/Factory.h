@@ -52,6 +52,10 @@ public:
 	ProductType productType() const { return mProduct; }
 	void productType(ProductType type);
 
+	int productionRemaining() const { return mProductionRemaining; }
+	bool isContinuousProduction() const { return mProductionRemaining == 0; }
+	void productionRemaining(int count);
+
 	ProductType productWaiting() const { return mProductWaiting; }
 	void productWaiting(ProductType product) { mProductWaiting = product; }
 	ProductType pullProduct();
@@ -69,8 +73,11 @@ protected:
 	bool enoughResourcesAvailable();
 
 private:
+	void completeProductionUnit();
+
 	int mTurnsCompleted = 0;
 	int mTurnsToComplete = 0;
+	int mProductionRemaining = 0; /**< 0 = Always On (continuous), 1..99 = build N units then stop. */
 
 	ProductType mProduct;
 	ProductType mProductWaiting; /**< Product that is waiting to be pulled from the factory. */

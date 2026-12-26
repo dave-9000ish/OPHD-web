@@ -101,6 +101,12 @@ void Factory::productType(ProductType type)
 }
 
 
+void Factory::productionRemaining(int count)
+{
+	mProductionRemaining = std::clamp(count, 0, 99);
+}
+
+
 /**
  * Pulls a product that is in the waiting queue.
  *
@@ -139,11 +145,6 @@ void Factory::updateProduction()
 		return;
 	}
 
-	if (mProduct == ProductType::PRODUCT_NONE)
-	{
-		return;
-	}
-
 	if (mProductWaiting != ProductType::PRODUCT_NONE)
 	{
 		if (mProductionCompleteHandler) { mProductionCompleteHandler(*this); }
@@ -155,6 +156,11 @@ void Factory::updateProduction()
 			}
 			return;
 		}
+	}
+
+	if (mProduct == ProductType::PRODUCT_NONE)
+	{
+		return;
 	}
 
 	if (!enoughResourcesAvailable())
@@ -174,10 +180,24 @@ void Factory::updateProduction()
 
 	if (mTurnsCompleted > mTurnsToComplete)
 	{
-		productionResetTurns();
-		mProductWaiting = mProduct;
-		if (mProductionCompleteHandler) { mProductionCompleteHandler(*this); }
+		completeProductionUnit();
 	}
+}
+
+
+void Factory::completeProductionUnit()
+{
+	productionResetTurns();
+	mProductWaiting = mProduct;
+	if (mProductionRemaining > 0)
+	{
+		--mProductionRemaining;
+		if (mProductionRemaining == 0)
+		{
+			clearProduction();
+		}
+	}
+	if (mProductionCompleteHandler) { mProductionCompleteHandler(*this); }
 }
 
 
@@ -192,9 +212,7 @@ void Factory::advanceBonusTurn()
 
 	if (mTurnsCompleted > mTurnsToComplete)
 	{
-		productionResetTurns();
-		mProductWaiting = mProduct;
-		if (mProductionCompleteHandler) { mProductionCompleteHandler(*this); }
+		completeProductionUnit();
 	}
 }
 
@@ -211,6 +229,7 @@ NAS2D::Dictionary Factory::getDataDict() const
 	dictionary.set("production_completed", mTurnsCompleted);
 	dictionary.set("production_type", static_cast<int>(mProduct));
 	dictionary.set("production_waiting", static_cast<int>(mProductWaiting));
+	dictionary.set("production_remaining", mProductionRemaining);
 	return dictionary;
 }
 
@@ -239,5 +258,6 @@ void Factory::clearProduction()
 {
 	mTurnsCompleted = 0;
 	mTurnsToComplete = 0;
+	mProductionRemaining = 0;
 	mProduct = ProductType::PRODUCT_NONE;
 }

@@ -21,6 +21,7 @@
 #include <libOPHD/EnumIdleReason.h>
 #include <libOPHD/EnumStructureID.h>
 #include <libOPHD/MapObjects/OreDeposit.h>
+#include <libOPHD/ProductCatalog.h>
 
 #include <stdexcept>
 #include <array>
@@ -105,6 +106,16 @@ void MapViewState::onFactoryProductionComplete(Factory& factory)
 
 	default:
 		throw std::runtime_error("Unknown product completed");
+	}
+
+	if (factory.productType() == ProductType::PRODUCT_NONE && factory.productWaiting() == ProductType::PRODUCT_NONE)
+	{
+		mNotificationArea.push({
+			"Factory Order Complete",
+			factory.name() + " finished its queued order of " + ProductCatalog::get(productType).name + ".",
+			factory.xyz(),
+			NotificationArea::NotificationType::Information
+		});
 	}
 }
 

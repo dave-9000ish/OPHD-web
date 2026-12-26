@@ -35,6 +35,9 @@ protected:
 	void onOkay();
 	void onCancel();
 	void onCheckBoxIdleChange();
+	void onCheckBoxContinuousChange();
+	void onQtyMinus();
+	void onQtyPlus();
 
 	void clearProduct();
 
@@ -43,9 +46,14 @@ private:
 
 	ProductType mProduct;
 	ProductionCost mProductCost;
+	bool mContinuous = true;
+	int mQueueCount = 1;
 
 	IconGrid mProductGrid;
 
+	CheckBox chkContinuous;
+	Button btnQtyMinus;
+	Button btnQtyPlus;
 	CheckBox chkIdle;
 
 	Button btnClearSelection;

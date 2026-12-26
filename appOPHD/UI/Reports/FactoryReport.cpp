@@ -41,6 +41,20 @@ namespace
 	}
 
 
+	bool defaultContinuousFor(ProductType type)
+	{
+		switch (type)
+		{
+		case ProductType::PRODUCT_CLOTHING:
+		case ProductType::PRODUCT_MEDICINE:
+		case ProductType::PRODUCT_MAINTENANCE_PARTS:
+			return true;
+		default:
+			return false;
+		}
+	}
+
+
 	const NAS2D::Image& productImage(ProductType productType)
 	{
 		static const std::map<ProductType, const NAS2D::Image*> productImages{
@@ -78,6 +92,9 @@ FactoryReport::FactoryReport(const StructureManager& structureManager, TakeMeThe
 	btnClearProduction{"Clear Production", mainButtonSize, {this, &FactoryReport::onClearProduction}},
 	btnTakeMeThere{constants::TakeMeThere, mainButtonSize, {this, &FactoryReport::onTakeMeThere}},
 	btnApply{"Apply", mainButtonSize, {this, &FactoryReport::onApply}},
+	chkContinuous{"Always On", {this, &FactoryReport::onCheckBoxContinuousChange}},
+	btnQtyMinus{"-", {24, 22}, {this, &FactoryReport::onQtyMinus}},
+	btnQtyPlus{"+", {24, 22}, {this, &FactoryReport::onQtyPlus}},
 	cboFilterByProduct{{this, &FactoryReport::onProductFilterSelectionChange}},
 	lstFactoryList{{this, &FactoryReport::onListSelectionChange}},
 	lstProducts{{this, &FactoryReport::onProductSelectionChange}},
@@ -114,6 +131,10 @@ FactoryReport::FactoryReport(const StructureManager& structureManager, TakeMeThe
 	add(btnTakeMeThere, {positionX, 115});
 
 	add(btnApply, {0, 0});
+	chkContinuous.size({86, 22});
+	add(chkContinuous, {0, 0});
+	add(btnQtyMinus, {0, 0});
+	add(btnQtyPlus, {0, 0});
 
 	add(cboFilterByProduct, {330, viewFilterOriginRow2.y});
 	cboFilterByProduct.size({120, viewFilterButtonSize.y});
@@ -258,6 +279,10 @@ void FactoryReport::checkFactoryActionControls()
 	btnClearProduction.visible(actionControlVisible);
 	btnTakeMeThere.visible(actionControlVisible);
 	btnApply.visible(actionControlVisible);
+	const bool modeVisible = actionControlVisible && selectedFactory != nullptr && selectedFactory->isOperable();
+	chkContinuous.visible(modeVisible);
+	btnQtyMinus.visible(modeVisible);
+	btnQtyPlus.visible(modeVisible);
 	lstProducts.visible(actionControlVisible);
 
 	if (actionControlVisible) { lstFactoryList.selectedIndex(0); }
@@ -303,9 +328,15 @@ void FactoryReport::onResize()
 	lstProducts.size({prodListW, std::max(160, prodCardH - 64)});
 
 	const int descX = lstProducts.area().endPoint().x + 16 + 140;
+	const int progY = prodCardY + prodCardH - 118;
 	mTxtProductDescription.position({descX, prodCardY + 48});
 	mTxtProductDescription.width(std::max(120, detailPanelRect.endPoint().x - descX - 18));
-	mTxtProductDescription.height(std::max(80, prodCardH - 180));
+	mTxtProductDescription.height(std::max(60, prodCardH - 214));
+
+	const int rightX = lstProducts.area().endPoint().x + 16;
+	chkContinuous.position({rightX, progY - 30});
+	btnQtyMinus.position({rightX + chkContinuous.size().x + 8, progY - 30});
+	btnQtyPlus.position({btnQtyMinus.area().endPoint().x + 48, progY - 30});
 
 	btnApply.position({detailPanelRect.endPoint().x - mainButtonSize.x - 16, prodCardY + 10});
 }
@@ -321,9 +352,11 @@ void FactoryReport::onVisibilityChange(bool visible)
 
 	checkFactoryActionControls();
 
-	if (!selectedFactory) { return; }
-
-	btnApply.visible(visible && selectedFactory->isOperable());
+	const bool canEdit = visible && selectedFactory != nullptr && selectedFactory->isOperable();
+	btnApply.visible(canEdit);
+	chkContinuous.visible(canEdit);
+	btnQtyMinus.visible(canEdit);
+	btnQtyPlus.visible(canEdit);
 }
 
 
@@ -415,7 +448,51 @@ void FactoryReport::onTakeMeThere()
 void FactoryReport::onApply()
 {
 	selectedFactory->productType(selectedProductType);
+	if (selectedProductType != ProductType::PRODUCT_NONE)
+	{
+		selectedFactory->productionRemaining(mContinuous ? 0 : mQueueCount);
+	}
 	onProductFilterSelectionChange();
+}
+
+
+void FactoryReport::onCheckBoxContinuousChange()
+{
+	mContinuous = chkContinuous.checked();
+	if (!mContinuous && mQueueCount < 1)
+	{
+		mQueueCount = 1;
+	}
+}
+
+
+void FactoryReport::onQtyMinus()
+{
+	if (mContinuous)
+	{
+		mContinuous = false;
+		chkContinuous.checked(false);
+		mQueueCount = 1;
+	}
+	else
+	{
+		mQueueCount = std::max(1, mQueueCount - 1);
+	}
+}
+
+
+void FactoryReport::onQtyPlus()
+{
+	if (mContinuous)
+	{
+		mContinuous = false;
+		chkContinuous.checked(false);
+		mQueueCount = 2;
+	}
+	else
+	{
+		mQueueCount = std::min(99, mQueueCount + 1);
+	}
 }
 
 
@@ -448,7 +525,14 @@ void FactoryReport::onListSelectionChange()
 	}
 	lstProducts.selectIf([productType = selectedFactory->productType()](const auto& item){ return item.userData == productType; });
 
-	btnApply.visible(selectedFactory->isOperable());
+	const bool operable = selectedFactory->isOperable();
+	btnApply.visible(operable);
+	chkContinuous.visible(operable);
+	btnQtyMinus.visible(operable);
+	btnQtyPlus.visible(operable);
+	mContinuous = selectedFactory->isContinuousProduction();
+	mQueueCount = mContinuous ? 1 : selectedFactory->productionRemaining();
+	chkContinuous.checked(mContinuous);
 }
 
 
@@ -456,6 +540,20 @@ void FactoryReport::onProductSelectionChange()
 {
 	selectedProductType = lstProducts.isItemSelected() ? static_cast<ProductType>(lstProducts.selected().userData) : ProductType::PRODUCT_NONE;
 	mTxtProductDescription.text(productTypeInRange(selectedProductType) ? ProductCatalog::get(selectedProductType).description : "");
+	if (selectedFactory && selectedProductType != ProductType::PRODUCT_NONE)
+	{
+		if (selectedProductType == selectedFactory->productType())
+		{
+			mContinuous = selectedFactory->isContinuousProduction();
+			mQueueCount = mContinuous ? 1 : selectedFactory->productionRemaining();
+		}
+		else
+		{
+			mContinuous = defaultContinuousFor(selectedProductType);
+			mQueueCount = 1;
+		}
+		chkContinuous.checked(mContinuous);
+	}
 }
 
 
@@ -531,6 +629,16 @@ void FactoryReport::drawProductPane(NAS2D::Renderer& renderer) const
 		renderer.drawImage(productImage(selectedProductType), NAS2D::Point<int>{rightX, prodCard.position.y + 48});
 	}
 
+	if (selectedFactory->isOperable())
+	{
+		const std::string qtyText = mContinuous ? "Loop" : ("x" + std::to_string(mQueueCount));
+		const int slotLeft = btnQtyMinus.area().endPoint().x;
+		const int slotWidth = btnQtyPlus.position().x - slotLeft;
+		const int qtyX = slotLeft + (slotWidth - font.width(qtyText)) / 2;
+		const int qtyY = btnQtyMinus.position().y + (btnQtyMinus.size().y - font.height()) / 2;
+		renderer.drawText(font, qtyText, NAS2D::Point<int>{qtyX, qtyY}, mContinuous ? reportTheme::TextSecondary : reportTheme::AccentCyan);
+	}
+
 	if (selectedFactory->productType() == ProductType::PRODUCT_NONE)
 	{
 		return;
@@ -552,7 +660,10 @@ void FactoryReport::drawProductPane(NAS2D::Renderer& renderer) const
 		progressBarArea
 	);
 
-	const auto text = "Turns: " + std::to_string(selectedFactory->productionTurnsCompleted()) + " / " + std::to_string(selectedFactory->productionTurnsToComplete());
+	const auto modeSuffix = selectedFactory->isContinuousProduction()
+		? "   |   Mode: Always On"
+		: ("   |   Queue: " + std::to_string(selectedFactory->productionRemaining()) + " left");
+	const auto text = "Turns: " + std::to_string(selectedFactory->productionTurnsCompleted()) + " / " + std::to_string(selectedFactory->productionTurnsToComplete()) + modeSuffix;
 	renderer.drawText(font, text, NAS2D::Point<int>{progBox.position.x + 12, progBox.position.y + 80}, reportTheme::TextSecondary);
 }
 

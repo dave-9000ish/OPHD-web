@@ -23,6 +23,19 @@ namespace
 {
 	constexpr auto progressBarHeight = 16;
 
+	bool defaultContinuousFor(ProductType type)
+	{
+		switch (type)
+		{
+		case ProductType::PRODUCT_CLOTHING:
+		case ProductType::PRODUCT_MEDICINE:
+		case ProductType::PRODUCT_MAINTENANCE_PARTS:
+			return true;
+		default:
+			return false;
+		}
+	}
+
 	std::string factoryIdleStatusText(const Factory& factory)
 	{
 		if (!factory.isIdle() || factory.forceIdle())
@@ -84,6 +97,9 @@ FactoryProduction::FactoryProduction() :
 	mFactory{nullptr},
 	mProduct{ProductType::PRODUCT_NONE},
 	mProductGrid{{this, &FactoryProduction::onProductSelectionChange}, "ui/factory.png", 32, constants::MarginTight, true},
+	chkContinuous{"Always On", {this, &FactoryProduction::onCheckBoxContinuousChange}},
+	btnQtyMinus{"-", {22, 20}, {this, &FactoryProduction::onQtyMinus}},
+	btnQtyPlus{"+", {22, 20}, {this, &FactoryProduction::onQtyPlus}},
 	chkIdle{"Idle", {this, &FactoryProduction::onCheckBoxIdleChange}},
 	btnClearSelection{"Clear Selection", {this, &FactoryProduction::onClearSelection}},
 	btnApply{"Apply", {this, &FactoryProduction::onApply}},
@@ -99,12 +115,20 @@ FactoryProduction::FactoryProduction() :
 	stringTable.position(mProductGrid.area().crossXPoint() + NAS2D::Vector{constants::Margin, 0});
 	stringTable.computeRelativeCellPositions();
 
+	const auto modeRowPos = (stringTable.area().crossYPoint() - NAS2D::Point{0, 0}) + NAS2D::Vector{0, progressBarHeight + constants::Margin * 2};
+	chkContinuous.size({84, 20});
+	add(chkContinuous, modeRowPos);
+	add(btnQtyMinus, modeRowPos + NAS2D::Vector{chkContinuous.size().x + 6, 0});
+	add(btnQtyPlus, modeRowPos + NAS2D::Vector{chkContinuous.size().x + 6 + 22 + 46, 0});
+
 	chkIdle.size({50, 20});
-	add(chkIdle, stringTable.area().crossYPoint() - NAS2D::Point{0, 0} + NAS2D::Vector{0, progressBarHeight + constants::Margin * 2});
+	add(chkIdle, modeRowPos + NAS2D::Vector{0, 26});
 
 	mProductGrid.height(chkIdle.area().endPoint().y - mProductGrid.area().position.y);
 
-	const auto buttonArea = NAS2D::Rectangle{mProductGrid.area().endPoint() + NAS2D::Vector{constants::Margin, constants::MarginTight}, {std::max(162, stringTable.area().size.x), 22}};
+	const auto rowRightWidth = chkContinuous.size().x + 6 + 22 + 46 + 22;
+	const auto rightColWidth = std::max({162, stringTable.area().size.x, rowRightWidth});
+	const auto buttonArea = NAS2D::Rectangle{mProductGrid.area().endPoint() + NAS2D::Vector{constants::Margin, constants::MarginTight}, {rightColWidth, 22}};
 	const auto buttonSize = NAS2D::Vector{(buttonArea.size.x - (constants::MarginTight * 2)) / 3, buttonArea.size.y};
 	const auto buttonSpacing = buttonSize.x + constants::MarginTight;
 
@@ -144,6 +168,17 @@ void FactoryProduction::onProductSelectionChange(const IconGridItem* item)
 
 	mProduct = static_cast<ProductType>(item->meta);
 	mProductCost = productCost(mProduct);
+	if (mProduct == mFactory->productType())
+	{
+		mContinuous = mFactory->isContinuousProduction();
+		mQueueCount = mContinuous ? 1 : mFactory->productionRemaining();
+	}
+	else
+	{
+		mContinuous = defaultContinuousFor(mProduct);
+		mQueueCount = 1;
+	}
+	chkContinuous.checked(mContinuous);
 }
 
 
@@ -157,12 +192,16 @@ void FactoryProduction::onClearSelection()
 void FactoryProduction::onApply()
 {
 	mFactory->productType(mProduct);
+	if (mProduct != ProductType::PRODUCT_NONE)
+	{
+		mFactory->productionRemaining(mContinuous ? 0 : mQueueCount);
+	}
 }
 
 
 void FactoryProduction::onOkay()
 {
-	mFactory->productType(mProduct);
+	onApply();
 	hide();
 }
 
@@ -178,6 +217,46 @@ void FactoryProduction::onCheckBoxIdleChange()
 	if (!mFactory) { return; }
 
 	mFactory->forceIdle(chkIdle.checked());
+}
+
+
+void FactoryProduction::onCheckBoxContinuousChange()
+{
+	mContinuous = chkContinuous.checked();
+	if (!mContinuous && mQueueCount < 1)
+	{
+		mQueueCount = 1;
+	}
+}
+
+
+void FactoryProduction::onQtyMinus()
+{
+	if (mContinuous)
+	{
+		mContinuous = false;
+		chkContinuous.checked(false);
+		mQueueCount = 1;
+	}
+	else
+	{
+		mQueueCount = std::max(1, mQueueCount - 1);
+	}
+}
+
+
+void FactoryProduction::onQtyPlus()
+{
+	if (mContinuous)
+	{
+		mContinuous = false;
+		chkContinuous.checked(false);
+		mQueueCount = 2;
+	}
+	else
+	{
+		mQueueCount = std::min(99, mQueueCount + 1);
+	}
 }
 
 
@@ -227,6 +306,13 @@ void FactoryProduction::factory(Factory* newFactory)
 
 	mProduct = mFactory->productType();
 	mProductCost = productCost(mFactory->productType());
+	mContinuous = mFactory->isContinuousProduction();
+	mQueueCount = mContinuous ? 1 : mFactory->productionRemaining();
+	chkContinuous.checked(mContinuous);
+	chkIdle.enabled(true);
+	chkContinuous.enabled(true);
+	btnQtyMinus.enabled(true);
+	btnQtyPlus.enabled(true);
 }
 
 
@@ -246,12 +332,19 @@ void FactoryProduction::drawClientArea(NAS2D::Renderer& renderer) const
 	const int progressTurns = (mFactory && mProduct != ProductType::PRODUCT_NONE && mFactory->productType() == mProduct) ? mFactory->productionTurnsCompleted() : 0;
 	drawProgressBar(progressTurns, mProductCost.turnsToBuild, barRect, 2);
 
+	const auto& font = Control::getDefaultFont();
+	const std::string qtyText = mContinuous ? "Loop" : ("x" + std::to_string(mQueueCount));
+	const int slotLeft = btnQtyMinus.area().endPoint().x;
+	const int slotWidth = btnQtyPlus.position().x - slotLeft;
+	const int qtyX = slotLeft + (slotWidth - font.width(qtyText)) / 2;
+	const int qtyY = btnQtyMinus.position().y + (btnQtyMinus.size().y - font.height()) / 2;
+	renderer.drawText(font, qtyText, NAS2D::Point<int>{qtyX, qtyY}, mContinuous ? NAS2D::Color{155, 170, 190} : NAS2D::Color{64, 204, 236});
+
 	if (mFactory)
 	{
 		const auto statusText = factoryIdleStatusText(*mFactory);
 		if (!statusText.empty())
 		{
-			const auto& font = Control::getDefaultFont();
 			const auto textPos = NAS2D::Point{chkIdle.area().crossXPoint().x + constants::Margin, chkIdle.position().y + (chkIdle.size().y - font.height()) / 2};
 			renderer.drawText(font, statusText, textPos, NAS2D::Color{255, 200, 0});
 		}

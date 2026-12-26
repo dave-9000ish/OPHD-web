@@ -7,6 +7,7 @@
 #include <libOPHD/EnumProductType.h>
 
 #include <libControls/Button.h>
+#include <libControls/CheckBox.h>
 #include <libControls/ComboBox.h>
 #include <libControls/TextArea.h>
 
@@ -58,6 +59,9 @@ private:
 	void onTakeMeThere();
 
 	void onApply();
+	void onCheckBoxContinuousChange();
+	void onQtyMinus();
+	void onQtyPlus();
 
 	void filterButtonClicked(bool clearCbo);
 
@@ -101,6 +105,9 @@ private:
 	Button btnTakeMeThere;
 
 	Button btnApply;
+	CheckBox chkContinuous;
+	Button btnQtyMinus;
+	Button btnQtyPlus;
 
 	ComboBox cboFilterByProduct;
 
@@ -112,4 +119,6 @@ private:
 
 	Factory* selectedFactory = nullptr;
 	ProductType selectedProductType;
+	bool mContinuous = true;
+	int mQueueCount = 1;
 };
