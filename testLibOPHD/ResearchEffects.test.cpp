@@ -194,6 +194,39 @@ TEST(ResearchEffects, PopulationModelAcceptsFertilityAndMortalityModifiers)
 }
 
 
+TEST(ResearchEffects, NurseryBoostsChildGrowth)
+{
+	PopulationModel noNurseries;
+	noNurseries.addPopulation({0, 0, 20, 10, 0});
+	PopulationModel withNurseries;
+	withNurseries.addPopulation({0, 0, 20, 10, 0});
+
+	for (int turn = 0; turn < 20; ++turn)
+	{
+		noNurseries.update({500, 700, 2, 0, 0, 0, 0.0f, 0.0f});
+		withNurseries.update({500, 700, 2, 0, 2, 0, 0.0f, 0.0f});
+	}
+
+	EXPECT_GT(withNurseries.getPopulations().child, noNurseries.getPopulations().child);
+}
+
+
+TEST(ResearchEffects, HappyColonyGrowsWorkforce)
+{
+	PopulationModel colony;
+	colony.addPopulation({8, 8, 20, 10, 0});
+
+	for (int turn = 0; turn < 180; ++turn)
+	{
+		colony.update({1000, 750, 3, 1, 1, 1, 0.0f, 0.0f});
+	}
+
+	EXPECT_GE(colony.getPopulations().size(), 75);
+	EXPECT_GT(colony.getPopulations().worker, 20);
+	EXPECT_GT(colony.getPopulations().scientist, 10);
+}
+
+
 TEST(ResearchEffects, NewOverhaulUpgradeTokensApplyAndDescribe)
 {
 	auto comm = makeTech(1020, "Radio Signal Amplification");

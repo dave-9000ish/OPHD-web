@@ -521,6 +521,7 @@ void MapViewState::readStructures(NAS2D::Xml::XmlElement* element)
 		const auto age = dictionary.get<int>("age");
 		const auto state = static_cast<StructureState>(dictionary.get<int>("state"));
 		const auto forcedIdle = dictionary.get<bool>("forced_idle");
+		const auto highPriority = dictionary.get<bool>("high_priority", false);
 		const auto disabledReason = static_cast<DisabledReason>(dictionary.get<int>("disabled_reason"));
 		const auto idleReason = static_cast<IdleReason>(dictionary.get<int>("idle_reason"));
 
@@ -545,6 +546,7 @@ void MapViewState::readStructures(NAS2D::Xml::XmlElement* element)
 		structure.age(age);
 		structure.forcedStateChange(state, disabledReason, idleReason);
 		if (forcedIdle) { structure.forceIdle(forcedIdle); }
+		if (highPriority) { structure.highPriority(true); }
 		structure.integrity(integrity);
 		structure.production() = readResourcesOptional(*structureElement, "production");
 		structure.storage() = readResourcesOptional(*structureElement, "storage");

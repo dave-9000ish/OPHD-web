@@ -14,7 +14,7 @@
 namespace
 {
 	constexpr auto StudentToScientistRate = 35;
-	constexpr auto StudentToAdultBase = 190;
+	constexpr auto StudentToAdultBase = 120;
 	constexpr auto AdultToRetireeBase = 2000;
 	constexpr auto MinRetireeGrowthThreshold = 1200; // Prevents retirees for approximately 150 turns
 
@@ -62,9 +62,15 @@ namespace
 	}
 
 
-	int childGrowth(int residences, int nurseries, PopulationTable& population)
+	int childGrowth(int residences, int nurseries, const PopulationTable& population)
 	{
-		return (residences > 0 || nurseries > 0) ? population.scientist / 4 + population.worker / 2 : 0;
+		if (residences <= 0 && nurseries <= 0)
+		{
+			return 0;
+		}
+		const int baseGrowth = population.scientist / 4 + population.worker / 2;
+		const int nurseryBonusPercent = 25 * std::min(std::max(0, nurseries), 4);
+		return (baseGrowth * (100 + nurseryBonusPercent) + 50) / 100;
 	}
 }
 
@@ -98,8 +104,8 @@ void PopulationModel::spawnPopulation(int morale, int residences, int nurseries,
 
 	const int baseDivisorChild = MoraleModifierTable[moraleIndex(morale)].fertilityResistance;
 	const int divisorChild = std::max(5, static_cast<int>(std::lround(static_cast<float>(baseDivisorChild) / (1.0f + std::max(0.0f, fertilityBonus)))));
-	const int divisorStudent = ((std::max(mPopulation.adults(), StudentToAdultBase) / 40) * 3 + 13) * 4;
-	const int divisorAdult = ((std::max(mPopulation.adults(), StudentToAdultBase) / 40) * 3 + 38) * 4;
+	const int divisorStudent = ((std::max(mPopulation.adults(), StudentToAdultBase) / 40) * 3 + 10) * 3;
+	const int divisorAdult = ((std::max(mPopulation.adults(), StudentToAdultBase) / 40) * 3 + 22) * 3;
 	const int divisorRetiree = (mPopulationGrowth.retiree < MinRetireeGrowthThreshold) ?
 		std::numeric_limits<int>::max() : ((std::max(totalAdults, AdultToRetireeBase) / 40) * 3 + 40) * 4;
 

@@ -71,9 +71,18 @@ namespace
 	}
 
 
+	bool canPinPriority(const Structure& structure)
+	{
+		if (structure.underConstruction() || structure.destroyed()) { return false; }
+		if (structure.energyProducedMax() > 0 || structure.isChap()) { return false; }
+		const auto& req = structure.populationRequirements();
+		return req.workers > 0 || req.scientists > 0 || dynamic_cast<const ResearchFacility*>(&structure) != nullptr;
+	}
+
+
 	StringTable buildGenericStructureAttributesStringTable(const Structure& structure)
 	{
-		StringTable stringTable{2, 9};
+		StringTable stringTable{2, structure.highPriority() ? std::size_t{10} : std::size_t{9}};
 
 		stringTable[{0, 0}].text = "Type:";
 		stringTable[{1, 0}].text = structure.classDescription();
@@ -124,6 +133,13 @@ namespace
 		{
 			stringTable[{0, 8}].text = "Crime Rate:";
 			stringTable[{1, 8}].text = std::to_string(structure.crimeRate()) + "%";
+		}
+
+		if (structure.highPriority())
+		{
+			stringTable[{0, 9}].text = "Staffing:";
+			stringTable[{1, 9}].text = "High Priority (Pinned)";
+			stringTable[{1, 9}].textColor = NAS2D::Color{64, 204, 236};
 		}
 
 		return stringTable;
@@ -417,6 +433,7 @@ StructureInspector::StructureInspector(const StructureManager& structureManager,
 	btnOpenReport{"Open Report", {95, 22}, {this, &StructureInspector::onOpenReport}},
 	btnRemoveCrew{"- Crew", {68, 22}, {this, &StructureInspector::onRemoveCrew}},
 	btnAddCrew{"+ Crew", {68, 22}, {this, &StructureInspector::onAddCrew}},
+	btnPriority{"Priority: Normal", {126, 22}, {this, &StructureInspector::onTogglePriority}},
 	btnClose{"Close", {56, 22}, {this, &StructureInspector::onClose}},
 	mIcons{getImage("ui/icons.png")}
 {
@@ -424,10 +441,13 @@ StructureInspector::StructureInspector(const StructureManager& structureManager,
 	add(btnOpenReport, {constants::Margin, area().size.y - btnOpenReport.size().y - constants::Margin});
 	add(btnRemoveCrew, {constants::Margin, area().size.y - btnRemoveCrew.size().y - constants::Margin});
 	add(btnAddCrew, {constants::Margin + 74, area().size.y - btnAddCrew.size().y - constants::Margin});
+	btnPriority.type(Button::Type::Toggle);
+	add(btnPriority, {constants::Margin, area().size.y - btnPriority.size().y - constants::Margin});
 	add(btnClose, area().size - btnClose.size() - NAS2D::Vector{constants::Margin, constants::Margin});
 	btnOpenReport.visible(false);
 	btnRemoveCrew.visible(false);
 	btnAddCrew.visible(false);
+	btnPriority.visible(false);
 }
 
 
@@ -455,15 +475,45 @@ void StructureInspector::showStructure(Structure& structure)
 	show();
 
 	const int buttonY = area().endPoint().y - btnClose.size().y - constants::Margin;
-	btnOpenReport.position({area().position.x + constants::Margin, buttonY});
-	btnOpenReport.visible(mOpenReportHandler && hasMatchingReport(structure));
+	int nextButtonX = area().position.x + constants::Margin;
+
+	if (mOpenReportHandler && hasMatchingReport(structure))
+	{
+		btnOpenReport.position({nextButtonX, buttonY});
+		btnOpenReport.visible(true);
+		nextButtonX += btnOpenReport.size().x + 6;
+	}
+	else
+	{
+		btnOpenReport.visible(false);
+	}
 
 	const bool isMaintenance = dynamic_cast<MaintenanceFacility*>(mEditableStructure) != nullptr;
-	btnRemoveCrew.position({area().position.x + constants::Margin, buttonY});
-	btnAddCrew.position({area().position.x + constants::Margin + btnRemoveCrew.size().x + 6, buttonY});
-	btnRemoveCrew.visible(isMaintenance);
-	btnAddCrew.visible(isMaintenance);
-	updateCrewButtons();
+	if (isMaintenance)
+	{
+		btnRemoveCrew.position({nextButtonX, buttonY});
+		btnAddCrew.position({nextButtonX + btnRemoveCrew.size().x + 6, buttonY});
+		btnRemoveCrew.visible(true);
+		btnAddCrew.visible(true);
+		updateCrewButtons();
+		nextButtonX += btnRemoveCrew.size().x + 6 + btnAddCrew.size().x + 6;
+	}
+	else
+	{
+		btnRemoveCrew.visible(false);
+		btnAddCrew.visible(false);
+	}
+
+	if (canPinPriority(structure))
+	{
+		btnPriority.position({nextButtonX, buttonY});
+		btnPriority.visible(true);
+		updatePriorityButton();
+	}
+	else
+	{
+		btnPriority.visible(false);
+	}
 
 	btnClose.position(area().endPoint() - btnClose.size() - NAS2D::Vector{constants::Margin, constants::Margin});
 }
@@ -534,6 +584,27 @@ void StructureInspector::updateCrewButtons()
 	{
 		btnRemoveCrew.enabled(facility->personnel() > 1);
 		btnAddCrew.enabled(facility->personnel() < 10);
+	}
+}
+
+
+void StructureInspector::onTogglePriority()
+{
+	if (mEditableStructure)
+	{
+		mEditableStructure->highPriority(!mEditableStructure->highPriority());
+		updatePriorityButton();
+	}
+}
+
+
+void StructureInspector::updatePriorityButton()
+{
+	if (mEditableStructure)
+	{
+		const bool high = mEditableStructure->highPriority();
+		btnPriority.toggle(high);
+		btnPriority.text(high ? "Priority: High" : "Priority: Normal");
 	}
 }
 

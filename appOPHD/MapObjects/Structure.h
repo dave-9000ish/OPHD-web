@@ -69,6 +69,9 @@ public:
 	void forceIdle(bool forcedIdle);
 	bool forceIdle() const { return mForcedIdle; }
 
+	bool highPriority() const { return mHighPriority; }
+	void highPriority(bool value) { mHighPriority = value; }
+
 	// RESOURCES AND RESOURCE MANAGEMENT
 	const StorableResources& resourcesIn() const;
 
@@ -189,4 +192,5 @@ protected:
 
 	bool mConnected{false};
 	bool mForcedIdle{false}; /**< Indicates that the Structure was manually set to Idle by the user and should remain that way until the user says otherwise. */
+	bool mHighPriority{false};
 };

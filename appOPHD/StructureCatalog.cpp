@@ -218,6 +218,14 @@ void StructureCatalog::init(const std::string& filename)
 	structureTypes[typeIndex(StructureID::SeedFactory)].spritePath = "structures/seed_factory.sprite";
 	structureTypes[typeIndex(StructureID::SeedSmelter)].spritePath = "structures/seed_smelter.sprite";
 	structureTypes[typeIndex(StructureID::Chap)].operationalCost.resources[0] = 1;
+	structureTypes[typeIndex(StructureID::Warehouse)].priority = 2050;
+	structureTypes[typeIndex(StructureID::Recycling)].priority = 1850;
+	structureTypes[typeIndex(StructureID::SurfacePolice)].priority = 1750;
+	structureTypes[typeIndex(StructureID::UndergroundPolice)].priority = 1750;
+	structureTypes[typeIndex(StructureID::SurfacePolice)].populationRequirements.workers = 2;
+	structureTypes[typeIndex(StructureID::UndergroundPolice)].populationRequirements.workers = 2;
+	structureTypes[typeIndex(StructureID::Park)].priority = 1650;
+	structureTypes[typeIndex(StructureID::University)].priority = 1600;
 	recycleValueTable = buildRecycleValueTable(defaultRecyclePercent);
 }
 

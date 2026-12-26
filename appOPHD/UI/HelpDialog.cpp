@@ -97,7 +97,9 @@ namespace
 			"\n"
 			"## Housing & Morale\n"
 			"- Build Residences underground via Air Shafts and Tubes.\n"
-			"- Parks, Recreation Centers, Commercial structures, and research upgrades raise morale and support population growth."
+			"- Parks, Recreation Centers, Commercial structures, and research upgrades raise morale and support population growth.\n"
+			"- Nurseries boost birth rates (+25% each, up to +100%) and protect children; Universities train students into workers and scientists.\n"
+			"- Click any staffed building and toggle Priority: High to pin its workers/scientists ahead of non-essential structures."
 		},
 		HelpTopic{
 			"COLONY HANDBOOK",

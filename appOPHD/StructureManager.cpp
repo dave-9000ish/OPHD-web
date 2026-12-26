@@ -716,7 +716,13 @@ void StructureManager::updateStructures(StorableResources& resources, Population
 	std::ranges::stable_sort(
 		mDeployedStructures,
 		std::ranges::greater(),
-		[](const Structure* structure) { return structure->type().priority; }
+		[](const Structure* structure)
+		{
+			const int tier = structure->energyProducedMax() > 0 ? 3
+				: (structure->isSmelter() ? 2
+				: (structure->highPriority() ? 1 : 0));
+			return std::pair<int, int>{tier, structure->type().priority};
+		}
 	);
 
 	const auto structuresSnapshot = structures;

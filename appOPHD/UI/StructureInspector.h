@@ -32,6 +32,8 @@ protected:
 	void onAddCrew();
 	void onRemoveCrew();
 	void updateCrewButtons();
+	void onTogglePriority();
+	void updatePriorityButton();
 
 	StringTable buildGenericStringTable() const;
 	StringTable buildSpecificStringTable(NAS2D::Point<int> position) const;
@@ -42,6 +44,7 @@ private:
 	Button btnOpenReport;
 	Button btnRemoveCrew;
 	Button btnAddCrew;
+	Button btnPriority;
 	Button btnClose;
 	const NAS2D::Image& mIcons;
 	const Structure* mStructure = nullptr;

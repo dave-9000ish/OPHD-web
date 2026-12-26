@@ -481,6 +481,7 @@ NAS2D::Dictionary Structure::getDataDict() const
 		{"age", mAge},
 		{"state", static_cast<int>(mStructureState)},
 		{"forced_idle", mForcedIdle},
+		{"high_priority", mHighPriority},
 		{"disabled_reason", static_cast<int>(mDisabledReason)},
 		{"idle_reason", static_cast<int>(mIdleReason)},
 		{"type", static_cast<std::size_t>(mStructureId)},
