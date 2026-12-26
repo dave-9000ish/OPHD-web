@@ -5,6 +5,21 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>OutpostHD - Web Edition</title>
   <meta name="description" content="Play OutpostHD in the browser (WebAssembly + WebGL port with ambient soundtrack, Colony Events, and Mass Driver victory).">
+  <link rel="canonical" href="https://outpost.9000ish.uk/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="OutpostHD Web Edition">
+  <meta property="og:title" content="OutpostHD - Web Edition">
+  <meta property="og:description" content="Colonize a hostile world in your browser - from Seed Lander to Mass Driver. Features Space Program victory, Colony Events, and an original ambient soundtrack.">
+  <meta property="og:url" content="https://outpost.9000ish.uk/">
+  <meta property="og:image" content="https://outpost.9000ish.uk/og-card.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="OutpostHD Web Edition - Play in browser at outpost.9000ish.uk">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="OutpostHD - Web Edition">
+  <meta name="twitter:description" content="Colonize a hostile world in your browser - from Seed Lander to Mass Driver.">
+  <meta name="twitter:image" content="https://outpost.9000ish.uk/og-card.png">
+  <meta name="theme-color" content="#0b0f16">
   <link rel="icon" href="/favicon.ico" sizes="any">
   <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -190,7 +205,7 @@
       <span class="dot"></span>
       <span>OutpostHD</span>
     </div>
-    <div id="hints">F1 Reports &middot; O Goals &middot; H Guide &middot; F5/F9 Quick-Save/Load &middot; N/M Music &middot; Tab Idle Cycle</div>
+    <div id="hints">Drag Map to Pan &middot; Wheel Depth &middot; C Command Center &middot; F1 Reports &middot; O Goals &middot; H Guide &middot; F5/F9 Save/Load</div>
     <div class="controls">
       <button id="btn-inspect" type="button" title="Toggle right-click inspect mode for the next tap">Inspect</button>
       <button id="btn-esc" type="button" title="Cancel placement or close dialog (Escape)">Esc</button>
@@ -360,7 +375,7 @@
 
     window.Module = {
       canvas: canvasEl,
-      locateFile: (path) => '/' + path + '?v=3',
+      locateFile: (path) => '/' + path + '?v=6',
       onRuntimeInitialized: function() {
         runtimeReady = true;
         scheduleCanvasResize();
@@ -400,6 +415,6 @@
       onAbort: (what) => showError(what)
     };
   </script>
-  <script async src="/ophd.js?v=3"></script>
+  <script async src="/ophd.js?v=6"></script>
 </body>
 </html>

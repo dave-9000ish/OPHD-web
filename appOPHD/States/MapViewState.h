@@ -43,6 +43,8 @@
 
 #include <libOPHD/Technology/ResearchEffects.h>
 #include <libOPHD/Technology/ResearchTracker.h>
+
+#include <NAS2D/EnumMouseButton.h>
 #include <libOPHD/Technology/TechnologyCatalog.h>
 
 #include <libControls/WindowStack.h>
@@ -101,6 +103,7 @@ public:
 	void mapChangedHandler(EventDelegate newMapChangedHandler) { mMapChangedHandler = newMapChangedHandler; }
 
 	void focusOnStructure(const Structure* s);
+	void focusOnCommandCenter();
 
 	Difficulty difficulty() const { return mDifficulty; }
 	void difficulty(Difficulty difficulty);
@@ -119,6 +122,9 @@ private:
 	// EVENT HANDLERS
 	void onKeyDown(NAS2D::KeyCode key, NAS2D::KeyModifier mod, bool repeat);
 	void onMouseDown(NAS2D::MouseButton button, NAS2D::Point<int> position);
+	void onMouseUp(NAS2D::MouseButton button, NAS2D::Point<int> position);
+	void onMouseMove(NAS2D::Point<int> position, NAS2D::Vector<int> relative);
+	void onMouseWheel(NAS2D::Vector<int> scrollAmount);
 	void onMouseDoubleClick(NAS2D::MouseButton button, NAS2D::Point<int> position);
 	void onWindowResized(NAS2D::Vector<int> newSize);
 
@@ -150,7 +156,7 @@ private:
 	void onDeployCargoLander();
 	void onDeployColonistLander();
 	void onDeploySeedLander(NAS2D::Point<int> point);
-	void insertSeedLander(NAS2D::Point<int> point);
+	bool insertSeedLander(NAS2D::Point<int> point);
 
 	void updateAllTubeConnectorDir();
 	void updateSurroundingTubeConnectorDir(const MapCoordinate& updatedLocation);
@@ -350,9 +356,16 @@ private:
 	Control mTooltipCurrentTurns;
 	mutable Control mTooltipColonyShipOrbit;
 	mutable NAS2D::Rectangle<int> mHudReportsRect{};
+	mutable NAS2D::Rectangle<int> mHudCommandCenterRect{};
 	mutable NAS2D::Rectangle<int> mHudGuideRect{};
 	mutable NAS2D::Rectangle<int> mHudGoalsRect{};
 	mutable NAS2D::Rectangle<int> mHudResearchRect{};
+
+	bool mMapDragActive = false;
+	bool mMapDragMoved = false;
+	NAS2D::MouseButton mMapDragButton = NAS2D::MouseButton::Left;
+	NAS2D::Point<int> mMapDragStart{};
+	NAS2D::Point<float> mMapDragAnchor{};
 
 	ToolTip mToolTip;
 

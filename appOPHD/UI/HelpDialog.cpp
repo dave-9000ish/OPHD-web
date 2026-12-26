@@ -115,7 +115,10 @@ namespace
 		HelpTopic{
 			"Controls & Shortcuts",
 			"Camera & Depth:\n"
+			"- Click & Drag (LMB / RMB / MMB / Touch): Pan the map directly\n"
+			"- Mouse Wheel over map: Change depth (Surface <-> Underground 1-4)\n"
 			"- W / A / S / D or Arrow keys: Pan map (hold Shift to move 5 tiles)\n"
+			"- C (or CC [C] HUD button): Jump to Command Center / Seed Lander\n"
 			"- 0: Surface   1-4: Underground levels 1-4\n"
 			"- Page Up / Page Down: Move up/down one depth level\n"
 			"- Home / End: Jump to surface / max depth\n"

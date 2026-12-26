@@ -189,7 +189,11 @@ int main(int argc, char *argv[])
 						{"sfxvolume", 128},
 						{"channels", 2},
 						{"mixrate", 44100},
+						#ifdef __EMSCRIPTEN__
+						{"bufferlength", 2048}
+						#else
 						{"bufferlength", 1024}
+						#endif
 					}}
 				},
 				{

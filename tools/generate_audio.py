@@ -324,29 +324,26 @@ def gen_deploy_robot(out_path: Path) -> None:
 
 
 def gen_bulldoze(out_path: Path) -> None:
-    dur = 0.55
+    """Warm low-frequency mechanical rumble with zero random noise."""
+    dur = 0.50
     left, right = make_buffers(dur)
-    rng = random.Random(404)
-    s1_l = 0.0
-    s2_l = 0.0
-    s1_r = 0.0
-    s2_r = 0.0
     phase = 0.0
     for i in range(len(left)):
         t = i / SAMPLE_RATE
-        env = smoothstep(0.0, 0.025, t) * math.exp(-t * 4.8)
-        s1_l = s1_l * 0.95 + (rng.random() * 2.0 - 1.0) * 0.05
-        s2_l = s2_l * 0.95 + s1_l * 0.05
-        s1_r = s1_r * 0.95 + (rng.random() * 2.0 - 1.0) * 0.05
-        s2_r = s2_r * 0.95 + s1_r * 0.05
-        freq = 58.0 - 24.0 * (t / dur)
+        env = smoothstep(0.0, 0.02, t) * math.exp(-t * 5.2)
+        freq = 56.0 - 22.0 * (t / dur)
         phase += TWO_PI * freq / SAMPLE_RATE
-        sub = math.sin(phase) * 0.62 + math.sin(TWO_PI * 87.0 * t) * 0.22
-        left[i] = (s2_l * 1.6 + sub) * env
-        right[i] = (s2_r * 1.6 + sub) * env
+        lfo = 0.85 + 0.15 * math.sin(TWO_PI * 14.0 * t)
+        rumble = (
+            math.sin(phase) * 0.62
+            + math.sin(phase * 1.5) * 0.24
+            + math.sin(phase * 2.0) * 0.14
+        ) * lfo
+        left[i] = rumble * env
+        right[i] = rumble * env * 0.98
     write_wav_and_encode(
         left, right, out_path,
-        "lowpass=f=280:poles=2,highpass=f=28,aecho=0.8:0.5:50:0.16,volume=-2dB",
+        "lowpass=f=320:poles=2,highpass=f=30,aecho=0.8:0.45:45:0.14,volume=-2dB",
     )
 
 
@@ -482,35 +479,44 @@ def gen_alert_critical(out_path: Path) -> None:
 
 
 def gen_lander_deploy(out_path: Path) -> None:
-    dur = 1.05
+    """Clean tonal descent beacon + warm touchdown thump (zero random noise)."""
+    dur = 0.62
     left, right = make_buffers(dur)
-    rng = random.Random(505)
-    s1_l = 0.0
-    s2_l = 0.0
-    s1_r = 0.0
-    s2_r = 0.0
-    phase = 0.0
+    sweep_phase = 0.0
+    thump_phase = 0.0
     for i in range(len(left)):
         t = i / SAMPLE_RATE
-        # Doubly-smoothed warm sub-rumble transitioning into soft touchdown thump
-        wash_env = smoothstep(0.0, 0.09, t) * (1.0 - smoothstep(0.35, 0.82, t))
-        s1_l = s1_l * 0.95 + (rng.random() * 2.0 - 1.0) * 0.05
-        s2_l = s2_l * 0.95 + s1_l * 0.05
-        s1_r = s1_r * 0.95 + (rng.random() * 2.0 - 1.0) * 0.05
-        s2_r = s2_r * 0.95 + s1_r * 0.05
+        # Immediate descending tonal retro-beacon sweep (0.00s - 0.18s)
+        sweep = 0.0
+        if t < 0.20:
+            u = min(1.0, t / 0.18)
+            sweep_hz = 260.0 - 165.0 * u
+            sweep_phase += TWO_PI * sweep_hz / SAMPLE_RATE
+            sweep_env = smoothstep(0.0, 0.008, t) * (1.0 - smoothstep(0.11, 0.20, t))
+            sweep = (
+                math.sin(sweep_phase) * 0.42
+                + math.sin(sweep_phase * 1.5) * 0.12
+            ) * sweep_env
 
+        # Warm touchdown thump + mechanical lock-in harmonic (0.14s - 0.60s)
         thump = 0.0
-        if t >= 0.48:
-            tt = t - 0.48
-            freq = 92.0 * math.exp(-tt * 7.0) + 38.0
-            phase += TWO_PI * freq / SAMPLE_RATE
-            thump = math.sin(phase) * smoothstep(0.0, 0.008, tt) * math.exp(-tt * 6.5) * 0.88
+        lock = 0.0
+        if t >= 0.14:
+            tt = t - 0.14
+            freq = 92.0 * math.exp(-tt * 7.5) + 38.0
+            thump_phase += TWO_PI * freq / SAMPLE_RATE
+            thump = math.sin(thump_phase) * smoothstep(0.0, 0.006, tt) * math.exp(-tt * 7.0) * 0.85
+            lock = (
+                math.sin(TWO_PI * 180.0 * tt) * 0.22
+                + math.sin(TWO_PI * 270.0 * tt) * 0.11
+            ) * smoothstep(0.0, 0.008, tt) * math.exp(-tt * 14.0)
 
-        left[i] = s2_l * wash_env * 1.8 + thump
-        right[i] = s2_r * wash_env * 1.8 + thump
+        v = sweep + thump + lock
+        left[i] = v
+        right[i] = v * 0.98
     write_wav_and_encode(
         left, right, out_path,
-        "lowpass=f=320:poles=2,highpass=f=30,aecho=0.8:0.55:75:0.18,volume=-2dB",
+        "lowpass=f=1200:poles=2,highpass=f=35,aecho=0.8:0.45:40:0.12,volume=-2dB",
     )
 
 

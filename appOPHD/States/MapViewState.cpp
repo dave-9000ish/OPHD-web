@@ -57,6 +57,7 @@
 #include <NAS2D/Math/PointInRectangleRange.h>
 
 #include <algorithm>
+#include <cmath>
 #include <sstream>
 #include <vector>
 
@@ -270,6 +271,9 @@ MapViewState::~MapViewState()
 	auto& eventHandler = NAS2D::Utility<NAS2D::EventHandler>::get();
 	eventHandler.keyDown().disconnect({this, &MapViewState::onKeyDown});
 	eventHandler.mouseButtonDown().disconnect({this, &MapViewState::onMouseDown});
+	eventHandler.mouseButtonUp().disconnect({this, &MapViewState::onMouseUp});
+	eventHandler.mouseMotion().disconnect({this, &MapViewState::onMouseMove});
+	eventHandler.mouseWheel().disconnect({this, &MapViewState::onMouseWheel});
 	eventHandler.mouseDoubleClick().disconnect({this, &MapViewState::onMouseDoubleClick});
 	eventHandler.windowResized().disconnect({this, &MapViewState::onWindowResized});
 
@@ -318,6 +322,9 @@ void MapViewState::initialize()
 
 	eventHandler.keyDown().connect({this, &MapViewState::onKeyDown});
 	eventHandler.mouseButtonDown().connect({this, &MapViewState::onMouseDown});
+	eventHandler.mouseButtonUp().connect({this, &MapViewState::onMouseUp});
+	eventHandler.mouseMotion().connect({this, &MapViewState::onMouseMove});
+	eventHandler.mouseWheel().connect({this, &MapViewState::onMouseWheel});
 	eventHandler.mouseDoubleClick().connect({this, &MapViewState::onMouseDoubleClick});
 }
 
@@ -330,6 +337,8 @@ void MapViewState::onActivate()
 
 void MapViewState::onDeactivate()
 {
+	mMapDragActive = false;
+	mMapDragMoved = false;
 	mGameOverDialog.enabled(false);
 	mGameOptionsDialog.enabled(false);
 	mVictoryDialog.enabled(false);
@@ -342,6 +351,23 @@ void MapViewState::focusOnStructure(const Structure* structure)
 {
 	if (!structure) { return; }
 	onTakeMeThere(structure->xyz());
+}
+
+
+void MapViewState::focusOnCommandCenter()
+{
+	if (mStructureManager.hasCommandCenter())
+	{
+		focusOnStructure(&mStructureManager.firstCc());
+	}
+	else
+	{
+		const auto seedLanders = mStructureManager.getStructures<SeedLander>();
+		if (!seedLanders.empty())
+		{
+			focusOnStructure(seedLanders.front());
+		}
+	}
 }
 
 
@@ -406,6 +432,8 @@ void MapViewState::updatePlayerResources()
 
 void MapViewState::onWindowResized(NAS2D::Vector<int> newSize)
 {
+	mMapDragActive = false;
+	mMapDragMoved = false;
 	setupUiPositions(newSize);
 }
 
@@ -523,10 +551,7 @@ void MapViewState::onKeyDown(NAS2D::KeyCode key, NAS2D::KeyModifier mod, bool /*
 			break;
 
 		case NAS2D::KeyCode::C:
-			if (mStructureManager.hasCommandCenter())
-			{
-				focusOnStructure(&mStructureManager.firstCc());
-			}
+			focusOnCommandCenter();
 			break;
 
 		case NAS2D::KeyCode::O:
@@ -569,24 +594,6 @@ void MapViewState::onMouseDown(NAS2D::MouseButton button, NAS2D::Point<int> posi
 
 	mDetailMap->updateMousePosition(position);
 
-	if (button == NAS2D::MouseButton::Right || button == NAS2D::MouseButton::Middle)
-	{
-		if (mMapObjectPicker.isInserting())
-		{
-			resetUi();
-			return;
-		}
-
-		if (!mDetailMap->isMouseOverTile()) { return; }
-		const auto tilePosition = mDetailMap->mouseTilePosition();
-		if (!mTileMap->isValidPosition(tilePosition)) { return; }
-
-		const bool inspectModifier = NAS2D::Utility<NAS2D::EventHandler>::get().shift() ||
-			button == NAS2D::MouseButton::Middle;
-
-		onInspect(tilePosition, inspectModifier);
-	}
-
 	if (button == NAS2D::MouseButton::Left)
 	{
 		if (mTooltipSystemButton.area().contains(position))
@@ -597,6 +604,11 @@ void MapViewState::onMouseDown(NAS2D::MouseButton button, NAS2D::Point<int> posi
 		if (mHudReportsRect.contains(position))
 		{
 			mReportsState.showReport();
+			return;
+		}
+		if (mHudCommandCenterRect.size.x > 0 && mHudCommandCenterRect.contains(position))
+		{
+			focusOnCommandCenter();
 			return;
 		}
 		if (mHudGuideRect.contains(position))
@@ -621,12 +633,115 @@ void MapViewState::onMouseDown(NAS2D::MouseButton button, NAS2D::Point<int> posi
 		{
 			onChangeDepth(oldDepth, mMapView->currentDepth());
 		}
+		if (mNavControl->area().contains(position))
+		{
+			return;
+		}
+	}
 
-		// Click was within the bounds of the TileMap.
+	if ((button == NAS2D::MouseButton::Left || button == NAS2D::MouseButton::Right || button == NAS2D::MouseButton::Middle) &&
+		mDetailMap->area().contains(position) &&
+		!mBottomUiRect.contains(position) &&
+		!mNotificationArea.area().contains(position))
+	{
+		mMapDragActive = true;
+		mMapDragMoved = false;
+		mMapDragButton = button;
+		mMapDragStart = position;
+		mMapDragAnchor = position.to<float>();
+		return;
+	}
+}
+
+
+void MapViewState::onMouseMove(NAS2D::Point<int> position, NAS2D::Vector<int> /*relative*/)
+{
+	if (!active() || modalUiElementDisplayed())
+	{
+		mMapDragActive = false;
+		mMapDragMoved = false;
+		return;
+	}
+
+	if (!mMapDragActive) { return; }
+
+	if (!mMapDragMoved)
+	{
+		if ((position - mMapDragStart).lengthSquared() < 12 * 12) { return; }
+		mMapDragMoved = true;
+	}
+
+	const auto move = mMapDragAnchor - position.to<float>();
+	constexpr float tileW = 128.0f;
+	constexpr float tileH = 55.0f;
+	const float exactX = (move.x * tileH + move.y * tileW) / (tileW * tileH);
+	const float exactY = (move.y * tileW - move.x * tileH) / (tileW * tileH);
+	const int stepX = static_cast<int>(std::trunc(exactX));
+	const int stepY = static_cast<int>(std::trunc(exactY));
+
+	if (stepX != 0 || stepY != 0)
+	{
+		moveView({{stepX, stepY}, 0});
+		mMapDragAnchor.x -= static_cast<float>(stepX - stepY) * (tileW * 0.5f);
+		mMapDragAnchor.y -= static_cast<float>(stepX + stepY) * (tileH * 0.5f);
+		mDetailMap->updateMousePosition(position);
+	}
+}
+
+
+void MapViewState::onMouseUp(NAS2D::MouseButton button, NAS2D::Point<int> position)
+{
+	if (!mMapDragActive || button != mMapDragButton) { return; }
+
+	const bool wasDragged = mMapDragMoved;
+	mMapDragActive = false;
+	mMapDragMoved = false;
+
+	if (wasDragged || !active() || modalUiElementDisplayed()) { return; }
+
+	mDetailMap->updateMousePosition(position);
+
+	if (button == NAS2D::MouseButton::Right || button == NAS2D::MouseButton::Middle)
+	{
+		if (mMapObjectPicker.isInserting())
+		{
+			resetUi();
+			return;
+		}
+
+		if (!mDetailMap->isMouseOverTile()) { return; }
+		const auto tilePosition = mDetailMap->mouseTilePosition();
+		if (!mTileMap->isValidPosition(tilePosition)) { return; }
+
+		const bool inspectModifier = NAS2D::Utility<NAS2D::EventHandler>::get().shift() ||
+			button == NAS2D::MouseButton::Middle;
+
+		onInspect(tilePosition, inspectModifier);
+		return;
+	}
+
+	if (button == NAS2D::MouseButton::Left)
+	{
 		if (mDetailMap->isMouseOverTile())
 		{
 			onClickMap();
 		}
+	}
+}
+
+
+void MapViewState::onMouseWheel(NAS2D::Vector<int> scrollAmount)
+{
+	if (!active() || modalUiElementDisplayed() || mWindowStack.pointInWindow(MOUSE_COORDS)) { return; }
+	if (!mDetailMap->area().contains(MOUSE_COORDS)) { return; }
+
+	if (scrollAmount.y > 0)
+	{
+		moveView(MapOffsetUp);
+	}
+	else if (scrollAmount.y < 0)
+	{
+		moveView(MapOffsetDown);
 	}
 }
 
@@ -929,8 +1044,14 @@ void MapViewState::placeStructure(Tile& tile, StructureID structureID)
 	// The player may only place one seed lander per game.
 	if (structureID == StructureID::SeedLander)
 	{
-		insertSeedLander(tile.xy());
-		playSoundEffect(SoundEffect::LanderDeploy);
+		if (insertSeedLander(tile.xy()))
+		{
+			playSoundEffect(SoundEffect::LanderDeploy);
+		}
+		else
+		{
+			playSoundEffect(SoundEffect::InvalidAction);
+		}
 	}
 	else if (structureID == StructureID::ColonistLander)
 	{
@@ -1306,7 +1427,7 @@ void MapViewState::populateRobotMenu()
  * Checks that the clicked tile is a suitable spot for the SEED Lander and
  * then inserts it into the TileMap.
  */
-void MapViewState::insertSeedLander(NAS2D::Point<int> point)
+bool MapViewState::insertSeedLander(NAS2D::Point<int> point)
 {
 	// Has to be built away from the edges of the map
 	if (mTileMap->area().inset(4).contains(point))
@@ -1314,7 +1435,7 @@ void MapViewState::insertSeedLander(NAS2D::Point<int> point)
 		// check for obstructions
 		if (!landingSiteSuitable(*mTileMap, point))
 		{
-			return;
+			return false;
 		}
 
 		auto& tile = mTileMap->getTile({point, 0}); // Can only ever be placed on depth level 0
@@ -1325,10 +1446,12 @@ void MapViewState::insertSeedLander(NAS2D::Point<int> point)
 
 		mStructures.clear();
 		mBtnTurns.enabled(true);
+		return true;
 	}
 	else
 	{
 		doAlertMessage(constants::AlertLanderLocation, constants::AlertSeedEdgeBuffer);
+		return false;
 	}
 }
 

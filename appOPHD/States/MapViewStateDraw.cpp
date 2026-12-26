@@ -8,6 +8,7 @@
 #include "../StructureCatalog.h"
 #include "../StructureManager.h"
 #include "../Constants/UiConstants.h"
+#include "../MapObjects/Structures/SeedLander.h"
 #include "../MapObjects/RobotTypeIndex.h"
 
 #include <libOPHD/EnumStructureID.h>
@@ -65,9 +66,9 @@ void MapViewState::drawSystemButton() const
 	const int pillY = 1;
 	const auto drawPill = [&](const std::string& label, const NAS2D::Color& accent, const NAS2D::Color& textColor, NAS2D::Rectangle<int>& outRect)
 	{
-		const int pillW = font.width(label) + 14;
+		const int pillW = font.width(label) + 10;
 		const int pillX = rightEdgeX - pillW;
-		if (pillX < 765)
+		if (pillX < 742)
 		{
 			outRect = {{0, 0}, {0, 0}};
 			return;
@@ -79,15 +80,27 @@ void MapViewState::drawSystemButton() const
 		renderer.drawText(
 			font,
 			label,
-			NAS2D::Point<int>{pillX + 7, pillY + (pillHeight - font.height()) / 2},
+			NAS2D::Point<int>{pillX + 5, pillY + (pillHeight - font.height()) / 2},
 			hovered ? NAS2D::Color::White : textColor
 		);
-		rightEdgeX = pillX - 6;
+		rightEdgeX = pillX - 4;
 	};
 
 	drawPill("Guide [H]", NAS2D::Color{64, 204, 236}, NAS2D::Color{185, 205, 225}, mHudGuideRect);
 	drawPill("Goals [O]", NAS2D::Color{82, 224, 146}, NAS2D::Color{185, 230, 200}, mHudGoalsRect);
 	drawPill("Reports [F1]", NAS2D::Color{64, 204, 236}, NAS2D::Color{215, 230, 245}, mHudReportsRect);
+	if (mStructureManager.hasCommandCenter())
+	{
+		drawPill("CC [C]", NAS2D::Color{242, 188, 78}, NAS2D::Color{245, 225, 175}, mHudCommandCenterRect);
+	}
+	else if (!mStructureManager.getStructures<SeedLander>().empty())
+	{
+		drawPill("Lander [C]", NAS2D::Color{242, 188, 78}, NAS2D::Color{245, 225, 175}, mHudCommandCenterRect);
+	}
+	else
+	{
+		mHudCommandCenterRect = {{0, 0}, {0, 0}};
+	}
 
 	const int stdLabs = mStructureManager.operationalCount(StructureID::Laboratory);
 	const int hotLabs = mStructureManager.operationalCount(StructureID::HotLaboratory);
