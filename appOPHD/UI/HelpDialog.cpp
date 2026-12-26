@@ -261,30 +261,30 @@ namespace
 
 HelpDialog::HelpDialog() :
 	Window{"OutpostHD - Colony Guide & Structure Details"},
-	btnGuideTab{"Colony Guide", {106, 24}, {this, &HelpDialog::onGuideTab}},
-	btnStructuresTab{"Structures", {106, 24}, {this, &HelpDialog::onStructuresTab}},
+	btnGuideTab{"Colony Guide", {119, 24}, {this, &HelpDialog::onGuideTab}},
+	btnStructuresTab{"Structures", {119, 24}, {this, &HelpDialog::onStructuresTab}},
 	lstTopics{{this, &HelpDialog::onTopicSelected}},
 	lstStructures{{this, &HelpDialog::onStructureSelected}},
 	btnClose{"Close", {84, 26}, {this, &HelpDialog::onClose}}
 {
-	size({860, 550});
+	size({886, 550});
 
 	btnGuideTab.type(Button::Type::Toggle);
 	btnStructuresTab.type(Button::Type::Toggle);
 	btnGuideTab.toggle(true);
 	add(btnGuideTab, {12, sWindowTitleBarHeight + 10});
-	add(btnStructuresTab, {124, sWindowTitleBarHeight + 10});
+	add(btnStructuresTab, {137, sWindowTitleBarHeight + 10});
 
 	const int listY = sWindowTitleBarHeight + 40;
 	const int listH = mRect.size.y - listY - 12;
-	lstTopics.size({218, listH});
+	lstTopics.size({244, listH});
 	for (std::size_t i = 0; i < HelpTopics.size(); ++i)
 	{
 		lstTopics.add(HelpTopics[i].title, static_cast<int>(i));
 	}
 	add(lstTopics, {12, listY});
 
-	lstStructures.size({218, listH});
+	lstStructures.size({244, listH});
 	if (StructureCatalog::count() > 0)
 	{
 		for (std::size_t i = 0; i < StructureCatalogRefs.size(); ++i)
@@ -329,6 +329,16 @@ NAS2D::Rectangle<int> HelpDialog::contentCardRect() const
 	const int w = mRect.size.x - lstTopics.size().x - 34;
 	const int h = mRect.size.y - sWindowTitleBarHeight - btnClose.size().y - 28;
 	return {{x, y}, {w, h}};
+}
+
+
+void HelpDialog::onVisibilityChange(bool visible)
+{
+	Window::onVisibilityChange(visible);
+	if (visible)
+	{
+		applyMode();
+	}
 }
 
 

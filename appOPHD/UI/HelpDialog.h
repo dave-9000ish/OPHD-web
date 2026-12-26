@@ -30,6 +30,7 @@ public:
 
 protected:
 	void drawClientArea(NAS2D::Renderer& renderer) const override;
+	void onVisibilityChange(bool visible) override;
 
 private:
 	enum class Mode
