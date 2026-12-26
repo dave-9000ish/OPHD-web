@@ -1,5 +1,6 @@
 #include "IconGrid.h"
 
+#include "../CacheFont.h"
 #include "../CacheImage.h"
 
 #include <libControls/LoadRectangleSkin.h>
@@ -172,6 +173,37 @@ void IconGrid::setSelectionByMeta(int selectionMetaValue)
 }
 
 
+void IconGrid::headerTitle(std::string title)
+{
+	mHeaderTitle = std::move(title);
+	onResize();
+}
+
+
+const IconGridItem* IconGrid::highlightedItem() const
+{
+	return (mHighlightIndex < mIconItemList.size()) ? &mIconItemList[mHighlightIndex] : nullptr;
+}
+
+
+const IconGridItem* IconGrid::selectedItem() const
+{
+	return (mSelectedIndex < mIconItemList.size()) ? &mIconItemList[mSelectedIndex] : nullptr;
+}
+
+
+int IconGrid::headerHeight() const
+{
+	return mHeaderTitle.empty() ? 0 : 18;
+}
+
+
+int IconGrid::slotSize() const
+{
+	return mIconSize + 6;
+}
+
+
 void IconGrid::hide()
 {
 	Control::hide();
@@ -181,40 +213,77 @@ void IconGrid::hide()
 
 void IconGrid::draw(NAS2D::Renderer& renderer) const
 {
-	mSkin.draw(renderer, mRect);
+	// Obsidian-slate tray frame
+	renderer.drawBoxFilled(mRect, NAS2D::Color{14, 19, 28});
+	renderer.drawBox(mRect, NAS2D::Color{42, 56, 76});
+
+	const int hdrH = headerHeight();
+	if (hdrH > 0)
+	{
+		const NAS2D::Rectangle<int> headerRect{{mRect.position.x + 1, mRect.position.y + 1}, {mRect.size.x - 2, hdrH - 1}};
+		renderer.drawBoxFilled(headerRect, NAS2D::Color{19, 26, 38});
+		renderer.drawLine(
+			NAS2D::Point<int>{mRect.position.x + 1, mRect.position.y + hdrH},
+			NAS2D::Point<int>{mRect.endPoint().x - 1, mRect.position.y + hdrH},
+			NAS2D::Color{38, 52, 70}
+		);
+		const auto& hdrFont = getFontBold();
+		const int tx = mRect.position.x + 6;
+		const int ty = mRect.position.y + (hdrH - hdrFont.height()) / 2;
+		renderer.drawText(hdrFont, mHeaderTitle, NAS2D::Point<int>{tx, ty}, NAS2D::Color{136, 162, 190});
+	}
 
 	if (mGridSizeInIcons.x == 0) { return; }
 
 	for (Index i = 0; i < mIconItemList.size(); ++i)
 	{
-		const auto iconArea = indexToArea(i);
-		const auto highlightColor = mIconItemList[i].available ? NAS2D::Color::White : NAS2D::Color::Red;
-		renderer.drawSubImage(mIconSheet, iconArea.position, NAS2D::Rectangle{mIconItemList[i].pos, iconArea.size}, highlightColor);
-	}
+		const auto slotArea = indexToArea(i);
+		const bool isSelected = (i == mSelectedIndex);
+		const bool isHovered = (i == mHighlightIndex);
+		const bool isAvailable = mIconItemList[i].available;
 
-	if (mSelectedIndex != NoSelection)
-	{
-		const auto iconArea = indexToArea(mSelectedIndex);
-		renderer.drawBox(iconArea, NAS2D::Color{0, 100, 255});
-	}
+		const auto slotFill = isSelected
+			? NAS2D::Color{22, 48, 66}
+			: isHovered
+				? NAS2D::Color{28, 42, 58}
+				: NAS2D::Color{21, 28, 40};
+		const auto slotBorder = isSelected
+			? NAS2D::Color{64, 204, 236}
+			: isHovered
+				? NAS2D::Color{64, 204, 236}
+				: isAvailable
+					? NAS2D::Color{40, 54, 74}
+					: NAS2D::Color{125, 58, 62};
 
-	if (mHighlightIndex != NoSelection)
-	{
-		const auto iconArea = indexToArea(mHighlightIndex);
-		renderer.drawBox(iconArea, NAS2D::Color{0, 180, 0});
-
-		// Name Tooltip
-		if (mShowTooltip)
+		renderer.drawBoxFilled(slotArea, slotFill);
+		renderer.drawBox(slotArea, slotBorder);
+		if (isSelected)
 		{
-			const auto& highlightedName = mIconItemList[mHighlightIndex].name;
-			const auto textMargin = NAS2D::Vector{2, 0};
-			const auto textBoxSize = mFont.size(highlightedName) + textMargin * 2;
-			const auto textBoxOffset = NAS2D::Vector{0, -textBoxSize.y};
-			const auto tooltipRect = NAS2D::Rectangle{iconArea.position + textBoxOffset, textBoxSize};
-			renderer.drawBoxFilled(tooltipRect, NAS2D::Color{245, 245, 245});
-			renderer.drawBox(tooltipRect, NAS2D::Color{175, 175, 175});
-			renderer.drawText(mFont, highlightedName, tooltipRect.position + textMargin, NAS2D::Color::Black);
+			renderer.drawBox(slotArea.inset(1), NAS2D::Color{82, 224, 146});
 		}
+
+		const auto iconPos = slotArea.position + NAS2D::Vector<int>{3, 3};
+		const auto tint = isAvailable ? NAS2D::Color::White : NAS2D::Color{185, 112, 112, 210};
+		renderer.drawSubImage(mIconSheet, iconPos, NAS2D::Rectangle{mIconItemList[i].pos, {mIconSize, mIconSize}}, tint);
+
+		if (!isAvailable)
+		{
+			renderer.drawBoxFilled(NAS2D::Rectangle<int>{{slotArea.endPoint().x - 8, slotArea.position.y + 3}, {5, 5}}, NAS2D::Color{238, 92, 92});
+		}
+	}
+
+	// Name Tooltip (obsidian-slate card)
+	if (mHighlightIndex != NoSelection && mShowTooltip)
+	{
+		const auto slotArea = indexToArea(mHighlightIndex);
+		const auto& highlightedName = mIconItemList[mHighlightIndex].name;
+		const auto textMargin = NAS2D::Vector{6, 3};
+		const auto textBoxSize = mFont.size(highlightedName) + textMargin * 2;
+		const auto textBoxOffset = NAS2D::Vector{0, -textBoxSize.y - 3};
+		const auto tooltipRect = NAS2D::Rectangle{slotArea.position + textBoxOffset, textBoxSize};
+		renderer.drawBoxFilled(tooltipRect, NAS2D::Color{16, 22, 32, 242});
+		renderer.drawBox(tooltipRect, NAS2D::Color{64, 204, 236});
+		renderer.drawText(mFont, highlightedName, tooltipRect.position + textMargin, NAS2D::Color{238, 244, 252});
 	}
 }
 
@@ -223,7 +292,10 @@ void IconGrid::onResize()
 {
 	Control::onResize();
 
-	mGridSizeInIcons = (mRect.size - NAS2D::Vector{mIconMargin, mIconMargin} * 2) / (mIconSize + mIconMargin);
+	const int step = slotSize() + mIconMargin;
+	const int usableW = std::max(0, mRect.size.x - mIconMargin * 2);
+	const int usableH = std::max(0, mRect.size.y - headerHeight() - mIconMargin * 2);
+	mGridSizeInIcons = {usableW / step, usableH / step};
 }
 
 
@@ -246,15 +318,19 @@ void IconGrid::onMouseMove(NAS2D::Point<int> position, NAS2D::Vector<int> /*rela
 
 bool IconGrid::isInGridArea(NAS2D::Point<int> position) const
 {
-	return !mIconItemList.empty() && NAS2D::Rectangle{mRect.position, mGridSizeInIcons * (mIconSize + mIconMargin)}.contains(position);
+	const auto gridOrigin = NAS2D::Point<int>{mRect.position.x + mIconMargin, mRect.position.y + headerHeight() + mIconMargin};
+	const int step = slotSize() + mIconMargin;
+	return !mIconItemList.empty() && NAS2D::Rectangle{gridOrigin, mGridSizeInIcons * step}.contains(position);
 }
 
 
 IconGrid::Index IconGrid::positionToIndex(NAS2D::Point<int> position) const
 {
 	if (!isInGridArea(position)) { return NoSelection; }
-	const auto relativeOffset = position - mRect.position;
-	const auto gridOffset = (relativeOffset / (mIconSize + mIconMargin)).to<Index>();
+	const auto gridOrigin = NAS2D::Point<int>{mRect.position.x + mIconMargin, mRect.position.y + headerHeight() + mIconMargin};
+	const auto relativeOffset = position - gridOrigin;
+	const int step = slotSize() + mIconMargin;
+	const auto gridOffset = (relativeOffset / step).to<Index>();
 	const auto index = gridOffset.x + (static_cast<Index>(mGridSizeInIcons.x) * gridOffset.y);
 	return (index >= mIconItemList.size()) ? NoSelection : index;
 }
@@ -262,17 +338,19 @@ IconGrid::Index IconGrid::positionToIndex(NAS2D::Point<int> position) const
 
 NAS2D::Point<int> IconGrid::indexToPosition(Index index) const
 {
-	// Assume a width of a least one grid icon, so we avoid division by 0
+	// Assume a width of at least one grid icon, so we avoid division by 0
 	const auto divisor = std::max(mGridSizeInIcons.x, 1);
 	const auto linearOffset = static_cast<int>(index);
 	const auto offset = NAS2D::Vector{linearOffset % divisor, linearOffset / divisor};
-	return mRect.position + NAS2D::Vector{mIconMargin, mIconMargin} + offset * (mIconSize + mIconMargin);
+	const int step = slotSize() + mIconMargin;
+	return mRect.position + NAS2D::Vector{mIconMargin, headerHeight() + mIconMargin} + offset * step;
 }
 
 
 NAS2D::Rectangle<int> IconGrid::indexToArea(Index index) const
 {
-	return NAS2D::Rectangle{indexToPosition(index), {mIconSize, mIconSize}};
+	const int slot = slotSize();
+	return NAS2D::Rectangle{indexToPosition(index), {slot, slot}};
 }
 
 

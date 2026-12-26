@@ -5,6 +5,9 @@
 #include "MapViewState.h"
 #include "ColonyShip.h"
 
+#include "../CacheFont.h"
+#include "../CacheImage.h"
+#include "../Map/MapView.h"
 #include "../StructureCatalog.h"
 #include "../StructureManager.h"
 #include "../UI/DetailMap.h"
@@ -19,7 +22,9 @@
 #include <NAS2D/Utility.h>
 #include <NAS2D/Renderer/Renderer.h>
 #include <NAS2D/Resource/Font.h>
+#include <NAS2D/Resource/Sprite.h>
 
+#include <algorithm>
 #include <cmath>
 #include <string>
 
@@ -144,105 +149,240 @@ void MapViewState::drawSystemButton() const
 
 void MapViewState::drawPlacementBanner(NAS2D::Renderer& renderer) const
 {
-	if (modalUiElementDisplayed() || !mMapObjectPicker.isInserting())
+	if (modalUiElementDisplayed())
 	{
 		return;
 	}
 
-	const auto& font = Control::getDefaultFont();
-	std::string text;
-	NAS2D::Color accent{64, 204, 236};
-	NAS2D::Color textColor{235, 242, 250};
+	enum class PreviewKind { None, Structure, Tube, Robot };
+	PreviewKind kind = PreviewKind::None;
+	bool isSelected = false;
+	StructureID structureId = StructureID::None;
+	RobotTypeIndex robotType = RobotTypeIndex::None;
 
-	if (mMapObjectPicker.isInsertingTube())
+	if (const auto* hovered = mMapObjectPicker.structures().highlightedItem())
 	{
-		text = "Placing Tube - Connects structures to Command Center   |   LMB: Place   |   RMB / Esc: Cancel";
+		structureId = static_cast<StructureID>(hovered->meta);
+		if (structureId != StructureID::None)
+		{
+			kind = PreviewKind::Structure;
+			isSelected = mMapObjectPicker.isInsertingStructure() && mMapObjectPicker.selectedStructureId() == structureId;
+		}
+	}
+	else if (mMapObjectPicker.tubes().highlightedItem() != nullptr)
+	{
+		kind = PreviewKind::Tube;
+		isSelected = mMapObjectPicker.isInsertingTube();
+	}
+	else if (const auto* hoveredRobot = mMapObjectPicker.robots().highlightedItem())
+	{
+		robotType = static_cast<RobotTypeIndex>(hoveredRobot->meta);
+		if (robotType != RobotTypeIndex::None)
+		{
+			kind = PreviewKind::Robot;
+			isSelected = mMapObjectPicker.isInsertingRobot() && mMapObjectPicker.selectedRobotIndex() == robotType;
+		}
+	}
+	else if (mMapObjectPicker.isInsertingTube())
+	{
+		kind = PreviewKind::Tube;
+		isSelected = true;
 	}
 	else if (mMapObjectPicker.isInsertingRobot())
 	{
-		const auto robotType = mMapObjectPicker.selectedRobotIndex();
-		std::string robotName = "Robot";
-		std::string roleTip = "Select a valid tile to deploy";
-		switch (robotType)
-		{
-		case RobotTypeIndex::Miner:
-			robotName = "RoboMiner";
-			roleTip = "Build Mine on surface ore deposit in Comm Range";
-			break;
-		case RobotTypeIndex::Digger:
-			robotName = "RoboDigger";
-			roleTip = "Excavate cavern / dig Air Shaft";
-			break;
-		case RobotTypeIndex::Dozer:
-			robotName = "RoboDozer";
-			roleTip = "Clear terrain or salvage structures";
-			break;
-		default:
-			break;
-		}
-		text = "Deploy " + robotName + " - " + roleTip + "   |   LMB: Deploy   |   RMB / Esc: Cancel";
-		accent = NAS2D::Color{82, 224, 146};
+		kind = PreviewKind::Robot;
+		robotType = mMapObjectPicker.selectedRobotIndex();
+		isSelected = true;
 	}
 	else if (mMapObjectPicker.isInsertingStructure())
 	{
 		const auto id = mMapObjectPicker.selectedStructureId();
-		if (id == StructureID::None || id == StructureID::Tube)
+		if (id == StructureID::Tube)
 		{
-			return;
+			kind = PreviewKind::Tube;
+			isSelected = true;
 		}
-
-		const auto& type = StructureCatalog::getType(id);
-		const auto adjustedCost = mResearchEffects.applyStructureCost(type.buildCost);
-		const bool canAfford = adjustedCost <= mResourcesCount;
-		if (!canAfford)
+		else if (id != StructureID::None)
 		{
-			accent = NAS2D::Color{238, 92, 92};
+			kind = PreviewKind::Structure;
+			structureId = id;
+			isSelected = true;
 		}
-
-		text = type.name +
-			"   |   Cost CM:" + std::to_string(adjustedCost.resources[0]) +
-			" CN:" + std::to_string(adjustedCost.resources[1]) +
-			" RM:" + std::to_string(adjustedCost.resources[2]) +
-			" RN:" + std::to_string(adjustedCost.resources[3]);
-
-		if (type.energyProduced > 0)
-		{
-			text += "   |   Power: +" + std::to_string(type.energyProduced);
-		}
-		else if (type.energyRequired > 0)
-		{
-			text += "   |   Power: -" + std::to_string(type.energyRequired);
-		}
-
-		if (type.populationRequirements.workers > 0 || type.populationRequirements.scientists > 0)
-		{
-			text += "   |   Staff:";
-			if (type.populationRequirements.workers > 0) { text += " " + std::to_string(type.populationRequirements.workers) + "W"; }
-			if (type.populationRequirements.scientists > 0) { text += " " + std::to_string(type.populationRequirements.scientists) + "S"; }
-		}
-
-		if (type.turnsToBuild > 0)
-		{
-			text += "   |   Build: " + std::to_string(type.turnsToBuild) + (type.turnsToBuild == 1 ? " turn" : " turns");
-		}
-
-		text += "   |   LMB: Place | RMB/Esc: Cancel";
 	}
-	else
+
+	if (kind == PreviewKind::None)
 	{
 		return;
 	}
 
-	const int bannerW = std::min(renderer.size().x - 24, font.width(text) + 28);
-	const int bannerH = 34;
-	const int bannerX = (renderer.size().x - bannerW) / 2;
-	const int bannerY = mBottomUiRect.position.y - bannerH - 8;
+	std::string kicker;
+	std::string name;
+	std::string descLine;
+	std::string costLine;
+	std::string statsLine;
+	std::string hintLine = isSelected
+		? "Click tile to place  |  RMB / Esc: Cancel"
+		: "Click icon to select for placement";
+	std::string spritePath;
+	std::string spriteAction = "operational";
+	NAS2D::Color accent{64, 204, 236};
+	bool affordable = true;
 
-	const NAS2D::Rectangle<int> rect{{bannerX, bannerY}, {bannerW, bannerH}};
-	renderer.drawBoxFilled(rect, NAS2D::Color{18, 24, 34, 238});
-	renderer.drawBox(rect, NAS2D::Color{48, 62, 82});
-	renderer.drawBoxFilled(NAS2D::Rectangle<int>{rect.position, {rect.size.x, 2}}, accent);
-	renderer.drawText(font, text, NAS2D::Point<int>{bannerX + 14, bannerY + (bannerH - font.height()) / 2 + 1}, textColor);
+	if (kind == PreviewKind::Tube)
+	{
+		kicker = isSelected ? "SELECTED CONNECTOR" : "COLONY TUBE";
+		name = "Tube";
+		descLine = "Connects structures to Command Center";
+		statsLine = "Required for power, air & resource flow";
+		spritePath = (mMapView->currentDepth() > 0) ? "structures/tubes_ug.sprite" : "structures/tubes.sprite";
+		spriteAction = "operational";
+	}
+	else if (kind == PreviewKind::Robot)
+	{
+		accent = NAS2D::Color{82, 224, 146};
+		kicker = isSelected ? "DEPLOY ROBOT" : "FIELD ROBOT";
+		spriteAction = "running";
+		switch (robotType)
+		{
+		case RobotTypeIndex::Miner:
+			name = "RoboMiner";
+			descLine = "Establishes Mine Facility on surface ore";
+			statsLine = "Requires surface deposit in Comm Range";
+			spritePath = "robots/robominer.sprite";
+			break;
+		case RobotTypeIndex::Digger:
+			name = "RoboDigger";
+			descLine = "Excavates caverns & digs Air Shafts";
+			statsLine = "Unlocks underground building levels";
+			spritePath = "robots/robodigger.sprite";
+			break;
+		case RobotTypeIndex::Dozer:
+			name = "RoboDozer";
+			descLine = "Clears rough terrain & salvages ruins";
+			statsLine = "Prepares tiles for construction";
+			spritePath = "robots/robodozer.sprite";
+			break;
+		default:
+			return;
+		}
+		if (isSelected)
+		{
+			hintLine = "Click tile to deploy  |  RMB / Esc: Cancel";
+		}
+	}
+	else if (kind == PreviewKind::Structure)
+	{
+		const auto& type = StructureCatalog::getType(structureId);
+		const auto adjustedCost = mResearchEffects.applyStructureCost(type.buildCost);
+		affordable = adjustedCost <= mResourcesCount;
+		accent = affordable ? NAS2D::Color{64, 204, 236} : NAS2D::Color{238, 92, 92};
+		kicker = !affordable
+			? "INSUFFICIENT RESOURCES"
+			: isSelected
+				? "SELECTED STRUCTURE"
+				: "STRUCTURE PREVIEW";
+		name = type.name;
+		descLine = type.description;
+		costLine = "Cost  CM:" + std::to_string(adjustedCost.resources[0]) +
+			"  CN:" + std::to_string(adjustedCost.resources[1]) +
+			"  RM:" + std::to_string(adjustedCost.resources[2]) +
+			"  RN:" + std::to_string(adjustedCost.resources[3]);
+
+		if (type.energyProduced > 0)
+		{
+			statsLine = "Power: +" + std::to_string(type.energyProduced);
+		}
+		else if (type.energyRequired > 0)
+		{
+			statsLine = "Power: -" + std::to_string(type.energyRequired);
+		}
+		if (type.populationRequirements.workers > 0 || type.populationRequirements.scientists > 0)
+		{
+			if (!statsLine.empty()) { statsLine += "   "; }
+			statsLine += "Staff:";
+			if (type.populationRequirements.workers > 0) { statsLine += " " + std::to_string(type.populationRequirements.workers) + "W"; }
+			if (type.populationRequirements.scientists > 0) { statsLine += " " + std::to_string(type.populationRequirements.scientists) + "S"; }
+		}
+		if (type.turnsToBuild > 0)
+		{
+			if (!statsLine.empty()) { statsLine += "   "; }
+			statsLine += "Build: " + std::to_string(type.turnsToBuild) + "t";
+		}
+		spritePath = (mMapView->currentDepth() > 0 && !type.spritePathUnderground.empty())
+			? type.spritePathUnderground
+			: type.spritePath;
+		spriteAction = "operational";
+	}
+
+	constexpr int cardW = 456;
+	constexpr int cardH = 164;
+	const int x = 10;
+	const int y = mBottomUiRect.position.y - cardH - 8;
+	const NAS2D::Rectangle<int> card{{x, y}, {std::min(cardW, renderer.size().x - 20), cardH}};
+
+	renderer.drawBoxFilled(card, NAS2D::Color{16, 22, 32, 240});
+	renderer.drawBox(card, NAS2D::Color{50, 66, 88});
+	renderer.drawBoxFilled(NAS2D::Rectangle<int>{card.position, {card.size.x, 3}}, accent);
+
+	// Left isometric sprite pedestal
+	const NAS2D::Rectangle<int> pedestal{{card.position.x + 8, card.position.y + 10}, {132, 144}};
+	renderer.drawBoxFilled(pedestal, NAS2D::Color{11, 16, 24});
+	renderer.drawBox(pedestal, NAS2D::Color{40, 54, 74});
+	renderer.drawLine(
+		NAS2D::Point<int>{pedestal.position.x + 10, pedestal.position.y + 108},
+		NAS2D::Point<int>{pedestal.endPoint().x - 10, pedestal.position.y + 108},
+		NAS2D::Color{28, 40, 56}
+	);
+
+	if (!spritePath.empty())
+	{
+		try
+		{
+			NAS2D::Sprite sprite{getAnimationSet(spritePath), spriteAction};
+			const auto anchorOffset = NAS2D::Point<int>{0, 0} - sprite.origin({0, 0});
+			const auto topLeft = pedestal.position + (pedestal.size - sprite.size()) / 2;
+			renderer.clipRect(pedestal.inset(1).to<float>());
+			sprite.draw(topLeft + anchorOffset);
+			renderer.clipRectClear();
+		}
+		catch (...)
+		{
+			// Leave pedestal cleanly blank if a sprite asset is unavailable
+		}
+	}
+
+	// Right specs column
+	const auto& bodyFont = Control::getDefaultFont();
+	const auto& boldFont = getFontBold();
+	const auto& titleFont = getFontMediumBold();
+	const int textX = card.position.x + 152;
+	int textY = card.position.y + 11;
+
+	renderer.drawText(boldFont, kicker, NAS2D::Point<int>{textX, textY}, accent);
+	textY += boldFont.height() + 2;
+
+	renderer.drawText(titleFont, name, NAS2D::Point<int>{textX, textY}, NAS2D::Color{240, 246, 252});
+	textY += titleFont.height() + 4;
+
+	if (!descLine.empty())
+	{
+		renderer.drawText(bodyFont, descLine, NAS2D::Point<int>{textX, textY}, NAS2D::Color{170, 186, 206});
+		textY += bodyFont.height() + 6;
+	}
+
+	if (!costLine.empty())
+	{
+		const auto costColor = affordable ? NAS2D::Color{220, 232, 244} : NAS2D::Color{244, 146, 146};
+		renderer.drawText(boldFont, costLine, NAS2D::Point<int>{textX, textY}, costColor);
+		textY += boldFont.height() + 4;
+	}
+
+	if (!statsLine.empty())
+	{
+		renderer.drawText(bodyFont, statsLine, NAS2D::Point<int>{textX, textY}, NAS2D::Color{185, 205, 224});
+	}
+
+	renderer.drawText(bodyFont, hintLine, NAS2D::Point<int>{textX, card.endPoint().y - bodyFont.height() - 10}, NAS2D::Color{128, 148, 172});
 }
 
 

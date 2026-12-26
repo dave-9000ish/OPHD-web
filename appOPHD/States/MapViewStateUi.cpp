@@ -162,7 +162,7 @@ void MapViewState::setupUiPositions(NAS2D::Vector<int> size)
 	mTooltipSystemButton.position({size.x - (constants::ResourceIconSize + constants::MarginTight * 2), 0});
 	mTooltipCurrentTurns.position({size.x - 80 , 0});
 
-	mRobotDeploymentSummary.area({{8, mBottomUiRect.position.y - 8 - 100}, {200, 100}});
+	mRobotDeploymentSummary.area({{8, 30}, {96, 112}});
 
 	// Mini Map
 	mMiniMap->area({{size.x - 300 - constants::Margin, mBottomUiRect.position.y + constants::Margin}, {300, 150}});
@@ -399,7 +399,7 @@ void MapViewState::drawUI()
 	mMiniMap->draw(renderer);
 	mNavControl->draw(renderer);
 	drawZoomControl(renderer);
-	mRobotDeploymentSummary.draw(renderer);
+	if (!mResourceInfoBar.isResourcePanelVisible()) { mRobotDeploymentSummary.draw(renderer); }
 
 	if (mResourceInfoBar.isPopulationPanelVisible()) { mPopulationPanel.update(); }
 	if (mResourceInfoBar.isResourcePanelVisible()) { mResourceBreakdownPanel.update(); }

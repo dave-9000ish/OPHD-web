@@ -112,10 +112,13 @@ MapObjectPicker::MapObjectPicker(const StorableResources& resources, SelectionCh
 	mInsertMode{InsertMode::None},
 	mCurrentStructure{StructureID::None},
 	mCurrentRobot{RobotTypeIndex::None},
-	mStructures{{this, &MapObjectPicker::onStructuresSelectionChange}, "ui/structures.png", StructureIconSize, constants::MarginTight, true},
-	mRobots{{this, &MapObjectPicker::onRobotsSelectionChange}, "ui/robots.png", RobotIconSize, constants::MarginTight, true},
-	mConnections{{this, &MapObjectPicker::onConnectionsSelectionChange}, "ui/structures.png", StructureIconSize, constants::MarginTight}
+	mStructures{{this, &MapObjectPicker::onStructuresSelectionChange}, "ui/structures.png", StructureIconSize, constants::MarginTight, false},
+	mRobots{{this, &MapObjectPicker::onRobotsSelectionChange}, "ui/robots.png", RobotIconSize, constants::MarginTight, false},
+	mConnections{{this, &MapObjectPicker::onConnectionsSelectionChange}, "ui/structures.png", StructureIconSize, constants::MarginTight, false}
 {
+	mStructures.headerTitle("STRUCTURES");
+	mConnections.headerTitle("TUBES");
+	mRobots.headerTitle("ROBOTS");
 }
 
 
@@ -274,11 +277,13 @@ void MapObjectPicker::onRobotsSelectionChange(const IconGridItem* item)
 
 void MapObjectPicker::onResize()
 {
-	mRobots.position(mRect.crossXPoint() - NAS2D::Vector{52, 0});
-	mConnections.position({mRobots.position().x - constants::MarginTight - 52, mRect.position.y});
+	constexpr int tubesColumnWidth = 64;
+	constexpr int robotsColumnWidth = 120;
+	mRobots.position(mRect.crossXPoint() - NAS2D::Vector{robotsColumnWidth, 0});
+	mConnections.position({mRobots.position().x - constants::MarginTight - tubesColumnWidth, mRect.position.y});
 	mStructures.position(mRect.position);
 
-	mRobots.size({52, mRect.size.y});
-	mConnections.size({52, mRect.size.y});
-	mStructures.size({mRect.size.x - 52 * 2 - constants::MarginTight * 2, mRect.size.y});
+	mRobots.size({robotsColumnWidth, mRect.size.y});
+	mConnections.size({tubesColumnWidth, mRect.size.y});
+	mStructures.size({mRect.size.x - robotsColumnWidth - tubesColumnWidth - constants::MarginTight * 2, mRect.size.y});
 }

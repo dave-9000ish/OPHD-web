@@ -62,6 +62,10 @@ public:
 	void setSelection(Index newSelection);
 	void setSelectionByMeta(int selectionMetaValue);
 
+	void headerTitle(std::string title);
+	const IconGridItem* highlightedItem() const;
+	const IconGridItem* selectedItem() const;
+
 	void hide() override;
 	void draw(NAS2D::Renderer& renderer) const override;
 
@@ -75,6 +79,8 @@ protected:
 	Index positionToIndex(NAS2D::Point<int> position) const;
 	NAS2D::Point<int> indexToPosition(Index index) const;
 	NAS2D::Rectangle<int> indexToArea(Index index) const;
+	int headerHeight() const;
+	int slotSize() const;
 
 	void setSelectionInternal(Index newSelection);
 
@@ -83,6 +89,8 @@ private:
 	const NAS2D::Font& mFont;
 	const NAS2D::Image& mIconSheet;
 	const bool mShowTooltip;
+
+	std::string mHeaderTitle;
 
 	const int mIconSize;
 	const int mIconMargin;

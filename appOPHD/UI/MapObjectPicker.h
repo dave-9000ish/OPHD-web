@@ -26,6 +26,9 @@ public:
 	IconGrid& structures() { return mStructures; }
 	IconGrid& tubes() { return mConnections; }
 	IconGrid& robots() { return mRobots; }
+	const IconGrid& structures() const { return mStructures; }
+	const IconGrid& tubes() const { return mConnections; }
+	const IconGrid& robots() const { return mRobots; }
 
 	void setStructureIds(const std::vector<StructureID>& structureIds);
 	void setTubesAboveGround();

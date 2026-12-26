@@ -19,7 +19,12 @@ void RobotDeploymentSummary::draw(NAS2D::Renderer& renderer) const
 {
 	if (mRobotPool.currentControlCount() == 0 && mRobotPool.robotControlMax() == 0) { return; }
 
-	auto position = mRect.position;
+	const NAS2D::Rectangle<int> card{mRect.position, {96, 112}};
+	renderer.drawBoxFilled(card, NAS2D::Color{16, 22, 32, 220});
+	renderer.drawBox(card, NAS2D::Color{44, 58, 76});
+	renderer.drawBoxFilled(NAS2D::Rectangle<int>{card.position, {card.size.x, 2}}, NAS2D::Color{64, 204, 236});
+
+	auto position = mRect.position + NAS2D::Vector{6, 6};
 	constexpr auto textOffset = NAS2D::Vector{30, 7};
 
 	const auto robotCommandImageRect = NAS2D::Rectangle<int>{{231, 43}, {25, 25}};
