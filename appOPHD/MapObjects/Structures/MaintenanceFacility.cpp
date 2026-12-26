@@ -15,7 +15,7 @@
 
 namespace
 {
-	constexpr int MaintenanceSuppliesCapacity{100};
+	constexpr int MaintenanceSuppliesCapacity{25};
 	constexpr int MaximumPersonnel{10};
 	constexpr int MinimumPersonnel{1};
 }
@@ -197,13 +197,20 @@ void MaintenanceFacility::repairStructure(Structure* structure)
 
 void MaintenanceFacility::think()
 {
-	if (mMaterialsLevel == MaintenanceSuppliesCapacity) { return; }
+	mAssignedPersonnel = 0;
 
-	StorableResources maintenanceSuppliesCost{1, 1, 1, 1};
+	if (mMaterialsLevel >= MaintenanceSuppliesCapacity) { return; }
 
-	if (resources() >= maintenanceSuppliesCost)
+	const int skipChance = static_cast<int>(std::lround(std::clamp(mMaintenanceCostReduction, 0.0f, 0.50f) * 100.0f));
+	const int maxRefills = std::min(2, MaintenanceSuppliesCapacity - mMaterialsLevel);
+
+	for (int i = 0; i < maxRefills; ++i)
 	{
-		const int skipChance = static_cast<int>(std::lround(std::clamp(mMaintenanceCostReduction, 0.0f, 0.50f) * 100.0f));
+		if (mMaterialsLevel >= 5 && resources().resources[0] < 15) { break; }
+
+		StorableResources maintenanceSuppliesCost{1, 1, 0, 0};
+		if (!(resources() >= maintenanceSuppliesCost)) { break; }
+
 		if (skipChance > 0 && randomNumber.generate(1, 100) <= skipChance)
 		{
 			mMaterialsLevel = std::clamp(mMaterialsLevel + 1, 0, MaintenanceSuppliesCapacity);
@@ -217,8 +224,6 @@ void MaintenanceFacility::think()
 			}
 		}
 	}
-
-	mAssignedPersonnel = 0;
 }
 
 

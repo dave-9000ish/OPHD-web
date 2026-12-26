@@ -501,7 +501,7 @@
 
     window.Module = {
       canvas: canvasEl,
-      locateFile: (path) => '/' + path + '?v=32',
+      locateFile: (path) => '/' + path + '?v=33',
       onRuntimeInitialized: function() {
         runtimeReady = true;
         scheduleCanvasResize();
@@ -573,6 +573,6 @@
       onAbort: (what) => showError(what)
     };
   </script>
-  <script async src="/ophd.js?v=32"></script>
+  <script async src="/ophd.js?v=33"></script>
 </body>
 </html>
