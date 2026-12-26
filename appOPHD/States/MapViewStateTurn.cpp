@@ -953,6 +953,7 @@ void MapViewState::nextTurn()
 	renderer.update();
 
 	mNotificationWindow.hide();
+	mDiggerDirection.hide();
 	mNotificationArea.clear();
 
 	mMorale.closeJournal();

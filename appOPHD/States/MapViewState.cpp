@@ -1204,6 +1204,7 @@ void MapViewState::placeRobodozer(Tile& tile)
 {
 	if (tile.mapObject() && !tile.hasStructure())
 	{
+		doAlertMessage(constants::AlertInvalidRobotPlacement, "Another robot is already operating on this tile.");
 		return;
 	}
 	else if (tile.isBulldozed() && !tile.hasStructure())
@@ -1330,8 +1331,37 @@ void MapViewState::placeRobodigger(Tile& tile)
 		return;
 	}
 
-	// Check for obstructions underneath the digger location.
-	if (tile.depth() != mTileMap->maxDepth() && mTileMap->getTile({tile.xy(), tile.depth() + 1}).hasMapObject())
+	// Reject occupied tiles before prompting to clear ore deposits.
+	if (tile.hasMapObject())
+	{
+		if (tile.hasRobot() || !tile.hasStructure())
+		{
+			doAlertMessage(constants::AlertInvalidRobotPlacement, "Another robot is already operating on this tile.");
+			return;
+		}
+		if (!tile.isSurface())
+		{
+			if (!tile.structure()->isAirShaft())
+			{
+				doAlertMessage(constants::AlertInvalidRobotPlacement, constants::AlertStructureInWay);
+				return;
+			}
+			else if (tile.depth() == mTileMap->maxDepth())
+			{
+				doAlertMessage(constants::AlertInvalidRobotPlacement, constants::AlertMaxDigDepth);
+				return;
+			}
+		}
+		else
+		{
+			doAlertMessage(constants::AlertInvalidRobotPlacement, constants::AlertStructureInWay);
+			return;
+		}
+	}
+
+	// Only check obstructions below when digging down (surface or Air Shaft).
+	const bool diggingDown = tile.isSurface() || (tile.hasStructure() && tile.structure()->isAirShaft());
+	if (diggingDown && tile.depth() != mTileMap->maxDepth() && mTileMap->getTile({tile.xy(), tile.depth() + 1}).hasMapObject())
 	{
 		doAlertMessage(constants::AlertInvalidRobotPlacement, constants::AlertDiggerBlockedBelow);
 		return;
@@ -1348,29 +1378,6 @@ void MapViewState::placeRobodigger(Tile& tile)
 			tile.xyz(),
 			NotificationArea::NotificationType::Information});
 		mTileMap->removeOreDepositLocation(position);
-	}
-
-	// Die if tile is occupied or not excavated.
-	if (tile.hasMapObject())
-	{
-		if (!tile.isSurface())
-		{
-			if (tile.hasStructure() && !tile.structure()->isAirShaft())
-			{
-				doAlertMessage(constants::AlertInvalidRobotPlacement, constants::AlertStructureInWay);
-				return;
-			}
-			else if (tile.hasStructure() && tile.structure()->isAirShaft() && tile.depth() == mTileMap->maxDepth())
-			{
-				doAlertMessage(constants::AlertInvalidRobotPlacement, constants::AlertMaxDigDepth);
-				return;
-			}
-		}
-		else
-		{
-			doAlertMessage(constants::AlertInvalidRobotPlacement, constants::AlertStructureInWay);
-			return;
-		}
 	}
 
 	if (!tile.mapObject() && mMapView->currentDepth() > 0) { mDiggerDirection.cardinalOnlyEnabled(); }

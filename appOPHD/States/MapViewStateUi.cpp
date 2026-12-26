@@ -547,16 +547,48 @@ void MapViewState::onShowResearchReport()
 
 void MapViewState::onDiggerSelectionDialog(Direction direction, Tile& tile)
 {
-	// Before doing anything, if we're going down and the depth is not the surface,
-	// the assumption is that we've already checked and determined that there's an air shaft
-	// so clear it from the tile, disconnect the tile and run a connectedness search.
-	if (tile.depth() > 0 && direction == Direction::Down)
+	mDiggerDirection.visible(false);
+
+	if (!mRobotPool.robotAvailable(RobotTypeIndex::Digger) || !mRobotPool.isControlCapacityAvailable())
 	{
-		mStructureManager.removeStructure(*tile.structure());
-		updateConnectedness();
+		return;
 	}
 
-	// Assumes a digger is available.
+	if (tile.hasRobot())
+	{
+		doAlertMessage(constants::AlertInvalidRobotPlacement, "Another robot is already operating on this tile.");
+		return;
+	}
+
+	if (direction == Direction::Down)
+	{
+		if (tile.depth() > 0)
+		{
+			if (!tile.hasStructure() || !tile.structure()->isAirShaft())
+			{
+				doAlertMessage(constants::AlertInvalidRobotPlacement, constants::AlertStructureInWay);
+				return;
+			}
+			if (tile.depth() >= mTileMap->maxDepth())
+			{
+				doAlertMessage(constants::AlertInvalidRobotPlacement, constants::AlertMaxDigDepth);
+				return;
+			}
+			mStructureManager.removeStructure(*tile.structure());
+			updateConnectedness();
+		}
+		else if (tile.hasMapObject())
+		{
+			doAlertMessage(constants::AlertInvalidRobotPlacement, constants::AlertStructureInWay);
+			return;
+		}
+	}
+	else if (tile.hasMapObject())
+	{
+		doAlertMessage(constants::AlertInvalidRobotPlacement, constants::AlertStructureInWay);
+		return;
+	}
+
 	mRobotPool.deployDigger(tile, direction);
 	playSoundEffect(SoundEffect::DeployRobot);
 
@@ -570,8 +602,6 @@ void MapViewState::onDiggerSelectionDialog(Direction direction, Tile& tile)
 		mRobots.removeItem(constants::Robodigger);
 		mMapObjectPicker.clearBuildMode();
 	}
-
-	mDiggerDirection.visible(false);
 }
 
 
