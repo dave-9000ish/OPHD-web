@@ -315,7 +315,7 @@ void MapViewState::drawPlacementBanner(NAS2D::Renderer& renderer) const
 	}
 
 	constexpr int cardW = 456;
-	constexpr int cardH = 160;
+	constexpr int cardH = 166;
 	const int x = 10;
 	const int y = mBottomUiRect.position.y - cardH - 8;
 	const NAS2D::Rectangle<int> card{{x, y}, {std::min(cardW, renderer.size().x - 20), cardH}};
@@ -325,7 +325,7 @@ void MapViewState::drawPlacementBanner(NAS2D::Renderer& renderer) const
 	renderer.drawBoxFilled(NAS2D::Rectangle<int>{card.position, {card.size.x, 3}}, accent);
 
 	// Left isometric sprite pedestal
-	const NAS2D::Rectangle<int> pedestal{{card.position.x + 8, card.position.y + 10}, {132, 140}};
+	const NAS2D::Rectangle<int> pedestal{{card.position.x + 8, card.position.y + 10}, {132, 146}};
 	renderer.drawBoxFilled(pedestal, NAS2D::Color{11, 16, 24});
 	renderer.drawBox(pedestal, NAS2D::Color{40, 54, 74});
 	renderer.drawLine(
@@ -412,9 +412,11 @@ void MapViewState::drawPlacementBanner(NAS2D::Renderer& renderer) const
 	if (!statsLine.empty())
 	{
 		renderer.drawText(bodyFont, statsLine, NAS2D::Point<int>{textX, textY}, NAS2D::Color{185, 205, 224});
+		textY += bodyFont.height() + 6;
 	}
 
-	renderer.drawText(bodyFont, hintLine, NAS2D::Point<int>{textX, card.endPoint().y - bodyFont.height() - 9}, NAS2D::Color{128, 148, 172});
+	const int hintY = std::max(textY, card.endPoint().y - bodyFont.height() - 10);
+	renderer.drawText(bodyFont, hintLine, NAS2D::Point<int>{textX, hintY}, NAS2D::Color{128, 148, 172});
 }
 
 

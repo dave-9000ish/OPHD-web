@@ -4,8 +4,11 @@
   X-Frame-Options: DENY
   Permissions-Policy: camera=(), microphone=(), geolocation=()
 
+/
+  Cache-Control: public, max-age=0, must-revalidate
+
 /*.html
-  Cache-Control: public, max-age=300
+  Cache-Control: public, max-age=0, must-revalidate
 
 /ophd.js
   Cache-Control: public, max-age=0, must-revalidate
