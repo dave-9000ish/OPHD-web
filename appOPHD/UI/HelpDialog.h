@@ -21,6 +21,9 @@ public:
 	HelpDialog();
 	~HelpDialog() override;
 
+	void showTopic(std::size_t index);
+	void showAbout();
+
 private:
 	void onKeyDown(NAS2D::KeyCode key, NAS2D::KeyModifier mod, bool repeat);
 	void onTopicSelected();

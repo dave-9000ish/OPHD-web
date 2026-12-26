@@ -43,6 +43,10 @@ using ActiveRenderer = NAS2D::RendererOpenGL;
 namespace {
 	constexpr auto MinimumWindowSize{NAS2D::Vector{1000, 700}};
 
+	#ifdef __EMSCRIPTEN__
+	ActiveRenderer* gWebRenderer = nullptr;
+	#endif
+
 
 	void dumpGraphicsInfo(ActiveRenderer& renderer)
 	{
@@ -60,6 +64,64 @@ namespace {
 		}
 	}
 }
+
+
+#ifdef __EMSCRIPTEN__
+extern "C" {
+EMSCRIPTEN_KEEPALIVE void ophd_resize_canvas(int w, int h)
+{
+	if (!gWebRenderer) { return; }
+	const int clampedW = std::max(MinimumWindowSize.x, w);
+	const int clampedH = std::max(MinimumWindowSize.y, h);
+	gWebRenderer->size({clampedW, clampedH});
+
+	SDL_Event event{};
+	event.type = SDL_WINDOWEVENT;
+	event.window.event = SDL_WINDOWEVENT_RESIZED;
+	event.window.data1 = clampedW;
+	event.window.data2 = clampedH;
+	SDL_PushEvent(&event);
+}
+
+EMSCRIPTEN_KEEPALIVE void ophd_right_click(int x, int y)
+{
+	SDL_Event motion{};
+	motion.type = SDL_MOUSEMOTION;
+	motion.motion.x = x;
+	motion.motion.y = y;
+	SDL_PushEvent(&motion);
+
+	SDL_Event down{};
+	down.type = SDL_MOUSEBUTTONDOWN;
+	down.button.button = SDL_BUTTON_RIGHT;
+	down.button.state = SDL_PRESSED;
+	down.button.clicks = 1;
+	down.button.x = x;
+	down.button.y = y;
+	SDL_PushEvent(&down);
+
+	SDL_Event up = down;
+	up.type = SDL_MOUSEBUTTONUP;
+	up.button.state = SDL_RELEASED;
+	SDL_PushEvent(&up);
+}
+
+EMSCRIPTEN_KEEPALIVE void ophd_press_escape()
+{
+	SDL_Event down{};
+	down.type = SDL_KEYDOWN;
+	down.key.state = SDL_PRESSED;
+	down.key.keysym.sym = SDLK_ESCAPE;
+	down.key.keysym.scancode = SDL_SCANCODE_ESCAPE;
+	SDL_PushEvent(&down);
+
+	SDL_Event up = down;
+	up.type = SDL_KEYUP;
+	up.key.state = SDL_RELEASED;
+	SDL_PushEvent(&up);
+}
+}
+#endif
 
 
 int main(int argc, char *argv[])
@@ -133,7 +195,7 @@ int main(int argc, char *argv[])
 				{
 					"options",
 					NAS2D::Dictionary{{
-						{"skip-splash", false},
+						{"skip-splash", true},
 						{"maximized", true},
 						{"autosave", true}
 					}}
@@ -154,12 +216,15 @@ int main(int argc, char *argv[])
 		std::cout << "Starting OpenGL Renderer:" << std::endl;
 		auto rendererOptions = ActiveRenderer::ReadConfigurationOptions(cf);
 		#ifdef __EMSCRIPTEN__
-		const int viewW = EM_ASM_INT({ return Math.max(1000, window.innerWidth); });
-		const int viewH = EM_ASM_INT({ return Math.max(700, window.innerHeight - 36); });
+		const int viewW = EM_ASM_INT({ return window.ophdComputeLogicalSize ? window.ophdComputeLogicalSize().w : Math.max(1000, window.innerWidth); });
+		const int viewH = EM_ASM_INT({ return window.ophdComputeLogicalSize ? window.ophdComputeLogicalSize().h : Math.max(700, window.innerHeight - 36); });
 		rendererOptions.resolution = {viewW, viewH};
 		rendererOptions.fullscreen = false;
 		#endif
 		auto& renderer = NAS2D::Utility<NAS2D::Renderer>::init<ActiveRenderer>("OutpostHD", rendererOptions);
+		#ifdef __EMSCRIPTEN__
+		gWebRenderer = &renderer;
+		#endif
 
 		dumpGraphicsInfo(renderer);
 
@@ -278,6 +343,9 @@ int main(int argc, char *argv[])
 	}
 
 	getImageCache().clear();
+	#ifdef __EMSCRIPTEN__
+	gWebRenderer = nullptr;
+	#endif
 	NAS2D::Utility<NAS2D::Renderer>::clear();
 	std::cout << "OpenGL Renderer Terminated." << std::endl;
 	NAS2D::Utility<NAS2D::EventHandler>::clear();

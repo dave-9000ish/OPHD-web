@@ -85,6 +85,7 @@ namespace constants
 	const std::string MainMenuContinue = "Continue";
 	const std::string MainMenuOptions = "Options";
 	const std::string MainMenuHelp = "Help";
+	const std::string MainMenuAbout = "About";
 	const std::string MainMenuQuit = "Quit";
 
 	const std::string WindowFactoryProduction = "Factory Production";

@@ -22,7 +22,10 @@ MainMenuState::MainMenuState() :
 		{constants::MainMenuNewGame, {this, &MainMenuState::onNewGame}},
 		{constants::MainMenuContinue, {this, &MainMenuState::onContinueGame}},
 		{constants::MainMenuHelp, {this, &MainMenuState::onHelp}},
+		{constants::MainMenuAbout, {this, &MainMenuState::onAbout}},
+#ifndef __EMSCRIPTEN__
 		{constants::MainMenuQuit, {this, &MainMenuState::onQuit}}
+#endif
 	}},
 	lblVersion{constants::Version},
 	mReturnState{this},
@@ -84,7 +87,7 @@ void MainMenuState::positionButtons()
 	auto& renderer = NAS2D::Utility<NAS2D::Renderer>::get();
 	const auto center = renderer.center().to<int>();
 
-	auto buttonPosition = center - NAS2D::Vector{100, (35 * 4) / 2};
+	auto buttonPosition = center - NAS2D::Vector{100, static_cast<int>(35 * buttons.size()) / 2};
 
 	for (auto& button : buttons)
 	{
@@ -217,7 +220,17 @@ void MainMenuState::onOptions()
 void MainMenuState::onHelp()
 {
 	if (mFileIoDialog.visible() || mHelpDialog.visible()) { return; }
-	mHelpDialog.show();
+	mHelpDialog.showTopic(0);
+}
+
+
+/**
+ * Click handler for the About button.
+ */
+void MainMenuState::onAbout()
+{
+	if (mFileIoDialog.visible() || mHelpDialog.visible()) { return; }
+	mHelpDialog.showAbout();
 }
 
 

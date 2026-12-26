@@ -189,9 +189,15 @@ void DetailMap::drawGrid(NAS2D::Renderer& renderer) const
 }
 
 
-void DetailMap::onMouseMove(NAS2D::Point<int> position, NAS2D::Vector<int> /*relative*/)
+void DetailMap::updateMousePosition(NAS2D::Point<int> position)
 {
 	const auto pixelOffset = position - mOriginPixelPosition;
 	const auto tileOffset = NAS2D::Vector{pixelOffset.x * TileSize.y + pixelOffset.y * TileSize.x, pixelOffset.y * TileSize.x - pixelOffset.x * TileSize.y} / (TileSize.x * TileSize.y);
 	mMouseTilePosition = mMapView.viewTileRect().position + tileOffset;
+}
+
+
+void DetailMap::onMouseMove(NAS2D::Point<int> position, NAS2D::Vector<int> /*relative*/)
+{
+	updateMousePosition(position);
 }

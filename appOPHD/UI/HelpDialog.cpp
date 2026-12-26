@@ -146,6 +146,23 @@ namespace
 			"4. Once at least 1 satellite is in orbit, fire the Orbital Colony\n"
 			"   Payload from the Space Ports tab to trigger Colony Victory!"
 		},
+		HelpTopic{
+			"About & Credits",
+			"OutpostHD\n"
+			"Copyright (c) 2015-2020 Leeor Dicker and Outpost Universe contributors.\n"
+			"Distributed under the BSD 3-Clause License.\n\n"
+			"NAS2D Game Engine\n"
+			"Copyright (c) 2008-2017 LairWorks Entertainment.\n"
+			"Distributed under the zlib License.\n\n"
+			"Inspiration\n"
+			"Inspired by Sierra On-Line's classic strategy game Outpost (1994).\n\n"
+			"This Edition\n"
+			"Includes the WebAssembly / WebGL browser port, Space Program and\n"
+			"Mass Driver endgame victory, Colony Events and countermeasures,\n"
+			"modernized obsidian-slate UI, and an original ambient soundtrack.\n\n"
+			"Tip: Startup splash logos are skipped by default; set\n"
+			"skip-splash=false in config.xml to view the classic intro logos."
+		},
 	};
 }
 
@@ -156,16 +173,16 @@ HelpDialog::HelpDialog() :
 	txtContent{getFontMedium(), constants::PrimaryTextColor},
 	btnClose{"Close", {80, 24}, {this, &HelpDialog::onClose}}
 {
-	size({720, 460});
+	size({760, 470});
 
-	lstTopics.size({185, 390});
+	lstTopics.size({215, 400});
 	for (std::size_t i = 0; i < HelpTopics.size(); ++i)
 	{
 		lstTopics.add(HelpTopics[i].title, static_cast<int>(i));
 	}
 	add(lstTopics, {constants::Margin, sWindowTitleBarHeight + constants::Margin});
 
-	txtContent.size({mRect.size.x - lstTopics.size().x - constants::Margin * 3, 390});
+	txtContent.size({mRect.size.x - lstTopics.size().x - constants::Margin * 3, 400});
 	add(txtContent, {lstTopics.size().x + constants::Margin * 2, sWindowTitleBarHeight + constants::Margin});
 
 	add(btnClose, {mRect.size.x - btnClose.size().x - constants::Margin, mRect.size.y - btnClose.size().y - constants::Margin});
@@ -211,6 +228,23 @@ void HelpDialog::onTopicSelected()
 	{
 		txtContent.text(HelpTopics[index].body);
 	}
+}
+
+
+void HelpDialog::showTopic(std::size_t index)
+{
+	if (index < HelpTopics.size())
+	{
+		lstTopics.selectedIndex(index);
+		onTopicSelected();
+	}
+	show();
+}
+
+
+void HelpDialog::showAbout()
+{
+	showTopic(HelpTopics.size() - 1);
 }
 
 

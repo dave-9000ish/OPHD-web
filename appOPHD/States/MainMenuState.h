@@ -46,13 +46,18 @@ private:
 	void onContinueGame();
 	void onOptions();
 	void onHelp();
+	void onAbout();
 	void onQuit();
 
 	void onLoadGame(const std::string& filePath);
 
 private:
 	const NAS2D::Image mBgImage;
+#ifdef __EMSCRIPTEN__
 	std::array<Button, 4> buttons;
+#else
+	std::array<Button, 5> buttons;
+#endif
 	Label lblVersion;
 	NAS2D::State* mReturnState = this;
 	NAS2D::Fade mFade;

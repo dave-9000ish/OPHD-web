@@ -23,22 +23,29 @@
       margin: 0;
       padding: 0;
       width: 100%;
-      height: 100%;
+      height: 100vh;
+      height: 100dvh;
       overflow: hidden;
       background: var(--bg);
       color: var(--text);
       font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     }
+    body {
+      display: flex;
+      flex-direction: column;
+    }
     #topbar {
+      flex: 0 0 36px;
       height: 36px;
       background: var(--bar-bg);
       border-bottom: 1px solid var(--border);
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 0 12px;
-      gap: 10px;
+      padding: 0 10px;
+      gap: 8px;
       font-size: 13px;
+      overflow: hidden;
     }
     #topbar .brand {
       display: flex;
@@ -74,6 +81,12 @@
       border-color: var(--accent);
       color: #ffffff;
     }
+    #topbar button.active {
+      background: #1b3648;
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    .label-short { display: none; }
     #hints {
       color: var(--muted);
       font-size: 12px;
@@ -82,10 +95,18 @@
       white-space: nowrap;
     }
     @media (max-width: 900px) { #hints { display: none; } }
+    @media (max-width: 640px) {
+      #topbar { padding: 0 6px; gap: 4px; font-size: 12px; }
+      #topbar .controls { gap: 4px; }
+      #topbar button, #topbar label.btn { padding: 3px 6px; font-size: 11px; }
+      .label-full { display: none; }
+      .label-short { display: inline; }
+    }
     #stage {
+      flex: 1 1 auto;
+      min-height: 0;
       position: relative;
       width: 100%;
-      height: calc(100vh - 36px);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -96,6 +117,10 @@
       width: 100%;
       height: 100%;
       outline: none;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
     }
     #loader {
       position: absolute;
@@ -167,10 +192,12 @@
     </div>
     <div id="hints">F1 Reports &middot; O Goals &middot; H Guide &middot; F5/F9 Quick-Save/Load &middot; N/M Music &middot; Tab Idle Cycle</div>
     <div class="controls">
-      <button id="btn-export" type="button" title="Download all saved games from browser storage">Export Saves</button>
-      <label class="btn" for="import-save" title="Import an .xml save file into browser storage">Import Save</label>
+      <button id="btn-inspect" type="button" title="Toggle right-click inspect mode for the next tap">Inspect</button>
+      <button id="btn-esc" type="button" title="Cancel placement or close dialog (Escape)">Esc</button>
+      <button id="btn-export" type="button" title="Download all saved games from browser storage"><span class="label-full">Export Saves</span><span class="label-short">Export</span></button>
+      <label class="btn" for="import-save" title="Import an .xml save file into browser storage"><span class="label-full">Import Save</span><span class="label-short">Import</span></label>
       <input id="import-save" type="file" accept=".xml">
-      <button id="btn-fullscreen" type="button">Fullscreen</button>
+      <button id="btn-fullscreen" type="button"><span class="label-full">Fullscreen</span><span class="label-short">Full</span></button>
     </div>
   </header>
 
@@ -195,6 +222,68 @@
     const loaderEl = document.getElementById('loader');
     const errorEl = document.getElementById('error-box');
     const canvasEl = document.getElementById('canvas');
+    const stageEl = document.getElementById('stage');
+    const inspectBtn = document.getElementById('btn-inspect');
+    let inspectMode = false;
+    let runtimeReady = false;
+
+    window.ophdComputeLogicalSize = function() {
+      const stageW = Math.max(1, Math.round(stageEl ? stageEl.clientWidth : window.innerWidth));
+      const stageH = Math.max(1, Math.round(stageEl ? stageEl.clientHeight : (window.innerHeight - 36)));
+      const scale = Math.max(1, 1000 / stageW, 700 / stageH);
+      return {
+        w: Math.round(stageW * scale),
+        h: Math.round(stageH * scale)
+      };
+    };
+
+    function setInspectMode(active) {
+      inspectMode = Boolean(active);
+      inspectBtn.classList.toggle('active', inspectMode);
+    }
+
+    inspectBtn.addEventListener('click', () => {
+      setInspectMode(!inspectMode);
+      canvasEl.focus();
+    });
+
+    document.getElementById('btn-esc').addEventListener('click', () => {
+      setInspectMode(false);
+      if (runtimeReady && Module._ophd_press_escape) {
+        Module._ophd_press_escape();
+      }
+      canvasEl.focus();
+    });
+
+    function handleInspectTap(ev) {
+      if (!inspectMode || !runtimeReady || !Module._ophd_right_click) { return; }
+      const pt = (ev.touches && ev.touches[0]) ? ev.touches[0] : ev;
+      const rect = canvasEl.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) { return; }
+      const logicalX = Math.round(((pt.clientX - rect.left) / rect.width) * canvasEl.width);
+      const logicalY = Math.round(((pt.clientY - rect.top) / rect.height) * canvasEl.height);
+      ev.preventDefault();
+      ev.stopPropagation();
+      setInspectMode(false);
+      Module._ophd_right_click(logicalX, logicalY);
+    }
+    canvasEl.addEventListener('touchstart', handleInspectTap, { capture: true, passive: false });
+    canvasEl.addEventListener('pointerdown', (ev) => {
+      if (ev.pointerType === 'touch') { return; }
+      handleInspectTap(ev);
+    }, { capture: true, passive: false });
+
+    let resizeTimer = null;
+    function scheduleCanvasResize() {
+      if (resizeTimer) { clearTimeout(resizeTimer); }
+      resizeTimer = setTimeout(() => {
+        if (!runtimeReady || !Module._ophd_resize_canvas) { return; }
+        const sz = window.ophdComputeLogicalSize();
+        Module._ophd_resize_canvas(sz.w, sz.h);
+      }, 120);
+    }
+    window.addEventListener('resize', scheduleCanvasResize);
+    window.addEventListener('orientationchange', scheduleCanvasResize);
 
     function showError(msg) {
       errorEl.style.display = 'block';
@@ -271,7 +360,11 @@
 
     window.Module = {
       canvas: canvasEl,
-      locateFile: (path) => '/' + path + '?v=2',
+      locateFile: (path) => '/' + path + '?v=3',
+      onRuntimeInitialized: function() {
+        runtimeReady = true;
+        scheduleCanvasResize();
+      },
       print: (t) => console.log(t),
       printErr: (t) => console.warn(t),
       preRun: [function() {
@@ -307,6 +400,6 @@
       onAbort: (what) => showError(what)
     };
   </script>
-  <script async src="/ophd.js?v=2"></script>
+  <script async src="/ophd.js?v=3"></script>
 </body>
 </html>

@@ -22,6 +22,8 @@ public:
 	MapCoordinate mouseTilePosition() const;
 	Tile& mouseTile();
 
+	void updateMousePosition(NAS2D::Point<int> position);
+
 	void update() override;
 	void draw(NAS2D::Renderer& renderer) const override;
 

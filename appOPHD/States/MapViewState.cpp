@@ -255,6 +255,7 @@ MapViewState::MapViewState(GameState& gameState, const PlanetAttributes& planetA
 	mDetailMap{std::make_unique<DetailMap>(*mMapView, *mTileMap, planetAttributes.tilesetPath)},
 	mNavControl{std::make_unique<NavControl>(*mMapView)}
 {
+	mMapView->mapViewLocation({{8, 8}, 0});
 	setMeanSolarDistance(mPlanetAttributes.meanSolarDistance);
 	NAS2D::Utility<NAS2D::EventHandler>::get().windowResized().connect({this, &MapViewState::onWindowResized});
 }
@@ -566,6 +567,8 @@ void MapViewState::onMouseDown(NAS2D::MouseButton button, NAS2D::Point<int> posi
 		return;
 	}
 
+	mDetailMap->updateMousePosition(position);
+
 	if (button == NAS2D::MouseButton::Right || button == NAS2D::MouseButton::Middle)
 	{
 		if (mMapObjectPicker.isInserting())
@@ -635,6 +638,7 @@ void MapViewState::onMouseDoubleClick(NAS2D::MouseButton button, NAS2D::Point<in
 	if (button == NAS2D::MouseButton::Left)
 	{
 		if (mWindowStack.pointInWindow(position)) { return; }
+		mDetailMap->updateMousePosition(position);
 		if (!mDetailMap->isMouseOverTile()) { return; }
 		const auto tilePosition = mDetailMap->mouseTilePosition();
 		if (!mTileMap->isValidPosition(tilePosition)) { return; }
