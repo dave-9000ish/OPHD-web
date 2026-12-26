@@ -12,11 +12,19 @@
 #include <NAS2D/Renderer/Renderer.h>
 #include <NAS2D/Resource/Font.h>
 
+#include <algorithm>
 #include <string>
 
 
 namespace
 {
+	constexpr int LeftMargin = 16;
+	constexpr int ListWidth = 260;
+	constexpr int ListTop = 98;
+	constexpr int DividerX = 292;
+	constexpr int CardX = 308;
+	constexpr int RightContentX = 326;
+
 	std::string formatCost(const StorableResources& cost)
 	{
 		return "CM:" + std::to_string(cost.resources[0]) +
@@ -53,12 +61,12 @@ SpaceportsReport::SpaceportsReport(const StructureManager& structureManager, Tak
 	btnLaunchSurveySat{"Launch Survey Satellite", {210, 28}, {this, &SpaceportsReport::onLaunchSurveySat}},
 	btnLaunchPayload{"FIRE MASS DRIVER - Launch Orbital Payload", {390, 38}, {this, &SpaceportsReport::onLaunchOrbitalPayload}}
 {
-	add(lstSpaceports, {16, 94});
-	add(btnTakeMeThere, {16, 420});
-	add(btnLaunchCommsat, {386, 152});
-	add(btnLaunchSolarSat, {386, 226});
-	add(btnLaunchSurveySat, {386, 300});
-	add(btnLaunchPayload, {386, 412});
+	add(lstSpaceports, {LeftMargin, ListTop});
+	add(btnTakeMeThere, {LeftMargin, 420});
+	add(btnLaunchCommsat, {RightContentX, 162});
+	add(btnLaunchSolarSat, {RightContentX, 236});
+	add(btnLaunchSurveySat, {RightContentX, 310});
+	add(btnLaunchPayload, {RightContentX, 426});
 }
 
 
@@ -114,7 +122,7 @@ void SpaceportsReport::fillLists()
 	lstSpaceports.clear();
 	for (auto* structure : mStructureManager.structureList(StructureID::MassDriver))
 	{
-		lstSpaceports.addItem(structure);
+		lstSpaceports.addItem(structure, structure->stateDescription());
 	}
 	updateButtonStates();
 }
@@ -129,6 +137,7 @@ void SpaceportsReport::refresh()
 
 void SpaceportsReport::onVisibilityChange(bool visible)
 {
+	Report::onVisibilityChange(visible);
 	if (visible)
 	{
 		refresh();
@@ -227,11 +236,11 @@ void SpaceportsReport::update()
 	{
 		const auto origin = area().startPoint();
 		const bool orbitalUnlocked = hasTech(mResearchTracker, 6120);
-		renderer.drawText(font, "No Mass Drivers constructed yet.", NAS2D::Point<int>{origin.x + 28, origin.y + 112}, reportTheme::TextSecondary);
+		renderer.drawText(font, "No Mass Drivers constructed yet.", NAS2D::Point<int>{origin.x + LeftMargin + 12, origin.y + ListTop + 16}, reportTheme::TextSecondary);
 		renderer.drawText(
 			font,
 			orbitalUnlocked ? "Build one from the surface menu." : "Research Orbital Mechanics first.",
-			NAS2D::Point<int>{origin.x + 28, origin.y + 134},
+			NAS2D::Point<int>{origin.x + LeftMargin + 12, origin.y + ListTop + 38},
 			reportTheme::StatusWarn
 		);
 	}
@@ -241,15 +250,15 @@ void SpaceportsReport::update()
 void SpaceportsReport::onResize()
 {
 	const auto origin = area().startPoint();
-	const int listWidth = 320;
-	const int listHeight = area().size.y - 144;
+	const int listHeight = std::max(120, area().size.y - 156);
 
-	lstSpaceports.position(origin + NAS2D::Vector{16, 94});
-	lstSpaceports.size({listWidth, listHeight});
+	lstSpaceports.position(origin + NAS2D::Vector{LeftMargin, ListTop});
+	lstSpaceports.size({ListWidth, listHeight});
 
-	btnTakeMeThere.position(origin + NAS2D::Vector{16, 94 + listHeight + 10});
+	btnTakeMeThere.position(origin + NAS2D::Vector{LeftMargin, ListTop + listHeight + 12});
+	btnTakeMeThere.size({ListWidth, 28});
 
-	const int rightX = origin.x + 386;
+	const int rightX = origin.x + RightContentX;
 	btnLaunchCommsat.position({rightX, origin.y + 162});
 	btnLaunchSolarSat.position({rightX, origin.y + 236});
 	btnLaunchSurveySat.position({rightX, origin.y + 310});
@@ -262,21 +271,27 @@ void SpaceportsReport::draw(NAS2D::Renderer& renderer) const
 	const auto origin = area().startPoint();
 	const int operationalCount = mStructureManager.operationalCount(StructureID::MassDriver);
 
-	renderer.drawText(fontBigBold, "Space Ports & Mass Driver Control", NAS2D::Point<int>{origin.x + 16, origin.y + 12}, reportTheme::TextPrimary);
-	renderer.drawLine(NAS2D::Point<int>{origin.x + 16, origin.y + 54}, NAS2D::Point<int>{area().endPoint().x - 16, origin.y + 54}, reportTheme::DividerColor);
+	renderer.drawText(fontBigBold, "Space Ports & Mass Driver Control", NAS2D::Point<int>{origin.x + LeftMargin, origin.y + 12}, reportTheme::TextPrimary);
+	if (mResources != nullptr)
+	{
+		const std::string stockpileText = "Stockpile: " + formatCost(*mResources);
+		const int textX = area().endPoint().x - LeftMargin - font.width(stockpileText);
+		renderer.drawText(font, stockpileText, NAS2D::Point<int>{textX, origin.y + 22}, reportTheme::AccentCyan);
+	}
+	renderer.drawLine(NAS2D::Point<int>{origin.x + LeftMargin, origin.y + 54}, NAS2D::Point<int>{area().endPoint().x - LeftMargin, origin.y + 54}, reportTheme::DividerColor);
 
 	// Left column header
-	renderer.drawText(fontMediumBold, "Mass Drivers", NAS2D::Point<int>{origin.x + 16, origin.y + 68}, reportTheme::TextPrimary);
+	renderer.drawText(fontMediumBold, "Mass Drivers", NAS2D::Point<int>{origin.x + LeftMargin, origin.y + 68}, reportTheme::TextPrimary);
 	renderer.drawLine(
-		NAS2D::Point<int>{origin.x + 352, origin.y + 66},
-		NAS2D::Point<int>{origin.x + 352, area().endPoint().y - 16},
+		NAS2D::Point<int>{origin.x + DividerX, origin.y + 66},
+		NAS2D::Point<int>{origin.x + DividerX, area().endPoint().y - 16},
 		reportTheme::DividerColor
 	);
 
 	// Right column cards
-	const int cardX = origin.x + 368;
-	const int cardW = area().endPoint().x - cardX - 16;
-	const int rightX = origin.x + 386;
+	const int cardX = origin.x + CardX;
+	const int cardW = area().endPoint().x - cardX - LeftMargin;
+	const int rightX = origin.x + RightContentX;
 
 	// Card 1: Orbital Satellite Launches
 	const NAS2D::Rectangle<int> satCardRect{{cardX, origin.y + 68}, {cardW, 286}};

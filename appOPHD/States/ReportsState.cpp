@@ -144,10 +144,14 @@ namespace
 		for (std::size_t i = 0; i < panels.size() - 1; ++i)
 		{
 			auto& panel = panels[i];
-			panel.tabArea = NAS2D::Rectangle{panelPosition, panelSize};
-			panel.textPosition = panelPosition + (panelSize - font.size(panel.name)) / 2 + NAS2D::Vector{20, 0};
+			const auto thisWidth = (i == panels.size() - 2)
+				? (width - exitPanel.tabArea.size.x - panelPosition.x)
+				: panelSize.x;
+			const auto thisSize = NAS2D::Vector{thisWidth, 48};
+			panel.tabArea = NAS2D::Rectangle{panelPosition, thisSize};
+			panel.textPosition = panelPosition + (thisSize - font.size(panel.name)) / 2 + NAS2D::Vector{20, 0};
 			panel.iconPosition = {panel.textPosition.x - 40, 8};
-			panelPosition.x += panelSize.x;
+			panelPosition.x += thisWidth;
 		}
 	}
 
@@ -240,7 +244,7 @@ void ReportsState::onActivate()
 		{
 			panel.report->fillLists();
 			panel.report->refresh();
-			panel.report->show();
+			panel.report->visible(panel.selected());
 		}
 	}
 	if (!anySelected && panels[ResearchPanelIndex].report)
@@ -329,6 +333,20 @@ void ReportsState::onMouseDown(NAS2D::MouseButton button, NAS2D::Point<int> posi
 
 	if (button == NAS2D::MouseButton::Left)
 	{
+		bool matchedAny = false;
+		for (const Panel& panel : panels)
+		{
+			if (panel.tabArea.contains(position))
+			{
+				matchedAny = true;
+				break;
+			}
+		}
+		if (!matchedAny)
+		{
+			return;
+		}
+
 		for (Panel& panel : panels)
 		{
 			bool selected = panel.tabArea.contains(position);
@@ -378,6 +396,10 @@ void ReportsState::deselectAllPanels()
 	for (auto& panel : panels)
 	{
 		panel.selected(false);
+		if (panel.report)
+		{
+			panel.report->visible(false);
+		}
 	}
 }
 
@@ -395,15 +417,13 @@ void ReportsState::showReport(Structure& structure)
 {
 	for (auto& panel : panels)
 	{
-		if (panel.report)
+		if (panel.report && panel.report->canView(structure))
 		{
-			if (panel.report->canView(structure))
-			{
-				deselectAllPanels();
-				showReport();
-				panel.select(structure);
-				return;
-			}
+			deselectAllPanels();
+			panel.selected(true);
+			showReport();
+			panel.select(structure);
+			return;
 		}
 	}
 }

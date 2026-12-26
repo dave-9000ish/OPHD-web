@@ -9,21 +9,21 @@ namespace
 {
 	const std::map<StructureState, NAS2D::Color> structureColorTable
 	{
-		{StructureState::UnderConstruction, NAS2D::Color{150, 150, 150, 100}},
-		{StructureState::Operational, NAS2D::Color{0, 185, 0}},
-		{StructureState::Idle, NAS2D::Color{0, 185, 0, 100}},
-		{StructureState::Disabled, NAS2D::Color{220, 0, 0}},
-		{StructureState::Destroyed, NAS2D::Color{220, 0, 0}}
+		{StructureState::UnderConstruction, NAS2D::Color{155, 170, 190, 150}},
+		{StructureState::Operational, NAS2D::Color{82, 224, 146}},
+		{StructureState::Idle, NAS2D::Color{82, 224, 146, 125}},
+		{StructureState::Disabled, NAS2D::Color{238, 92, 92}},
+		{StructureState::Destroyed, NAS2D::Color{238, 92, 92}}
 	};
 
 
 	const std::map<StructureState, NAS2D::Color> structureTextColorTable
 	{
-		{StructureState::UnderConstruction, NAS2D::Color{185, 185, 185, 100}},
-		{StructureState::Operational, NAS2D::Color{0, 185, 0}},
-		{StructureState::Idle, NAS2D::Color{0, 185, 0, 100}},
-		{StructureState::Disabled, NAS2D::Color{220, 0, 0}},
-		{StructureState::Destroyed, NAS2D::Color{220, 0, 0}}
+		{StructureState::UnderConstruction, NAS2D::Color{175, 190, 210, 180}},
+		{StructureState::Operational, NAS2D::Color{82, 224, 146}},
+		{StructureState::Idle, NAS2D::Color{82, 224, 146, 125}},
+		{StructureState::Disabled, NAS2D::Color{238, 92, 92}},
+		{StructureState::Destroyed, NAS2D::Color{238, 92, 92}}
 	};
 }
 
