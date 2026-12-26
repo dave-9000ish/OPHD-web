@@ -459,18 +459,20 @@ void ReportsState::injectSpaceProgram(
 	const SpaceProgram& spaceProgram,
 	const StorableResources& resources,
 	const ResearchTracker& researchTracker,
+	const PopulationModel& populationModel,
 	LaunchSatelliteDelegate launchSatelliteHandler,
 	LaunchPayloadDelegate launchPayloadHandler
 )
 {
 	auto* satellitesPanel = panels[SatellitesPanelIndex].report;
-	dynamic_cast<SatellitesReport&>(*satellitesPanel).injectSpaceProgram(spaceProgram, researchTracker);
+	dynamic_cast<SatellitesReport&>(*satellitesPanel).injectSpaceProgram(spaceProgram, researchTracker, populationModel);
 
 	auto* spaceportsPanel = panels[SpaceportsPanelIndex].report;
 	dynamic_cast<SpaceportsReport&>(*spaceportsPanel).injectSpaceProgram(
 		spaceProgram,
 		resources,
 		researchTracker,
+		populationModel,
 		launchSatelliteHandler,
 		launchPayloadHandler,
 		{this, &ReportsState::onExit}

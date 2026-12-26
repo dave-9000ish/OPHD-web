@@ -12,6 +12,7 @@ class Structure;
 class OreHaulRoutes;
 class TechnologyCatalog;
 class ResearchTracker;
+class PopulationModel;
 enum class SatelliteType;
 struct SpaceProgram;
 struct StorableResources;
@@ -53,6 +54,7 @@ public:
 		const SpaceProgram& spaceProgram,
 		const StorableResources& resources,
 		const ResearchTracker& researchTracker,
+		const PopulationModel& populationModel,
 		LaunchSatelliteDelegate launchSatelliteHandler,
 		LaunchPayloadDelegate launchPayloadHandler
 	);

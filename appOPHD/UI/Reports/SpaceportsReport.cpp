@@ -6,6 +6,7 @@
 #include "../../MapObjects/Structure.h"
 
 #include <libOPHD/EnumStructureID.h>
+#include <libOPHD/Population/PopulationModel.h>
 #include <libOPHD/Technology/ResearchTracker.h>
 
 #include <NAS2D/Utility.h>
@@ -66,7 +67,7 @@ SpaceportsReport::SpaceportsReport(const StructureManager& structureManager, Tak
 	add(btnLaunchCommsat, {RightContentX, 162});
 	add(btnLaunchSolarSat, {RightContentX, 236});
 	add(btnLaunchSurveySat, {RightContentX, 310});
-	add(btnLaunchPayload, {RightContentX, 426});
+	add(btnLaunchPayload, {RightContentX, 504});
 }
 
 
@@ -79,6 +80,7 @@ void SpaceportsReport::injectSpaceProgram(
 	const SpaceProgram& spaceProgram,
 	const StorableResources& resources,
 	const ResearchTracker& researchTracker,
+	const PopulationModel& populationModel,
 	LaunchSatelliteDelegate launchSatelliteHandler,
 	LaunchPayloadDelegate launchPayloadHandler,
 	CloseReportsDelegate closeReportsHandler
@@ -87,6 +89,7 @@ void SpaceportsReport::injectSpaceProgram(
 	mSpaceProgram = &spaceProgram;
 	mResources = &resources;
 	mResearchTracker = &researchTracker;
+	mPopulationModel = &populationModel;
 	mLaunchSatelliteHandler = launchSatelliteHandler;
 	mLaunchPayloadHandler = launchPayloadHandler;
 	mCloseReportsHandler = closeReportsHandler;
@@ -210,17 +213,32 @@ void SpaceportsReport::updateButtonStates()
 	btnTakeMeThere.enabled(mSelectedStructure != nullptr);
 
 	const bool hasOperationalMassDriver = mStructureManager.operationalCount(StructureID::MassDriver) > 0;
+	const bool hasOperationalFusion = mStructureManager.operationalCount(StructureID::FusionReactor) > 0;
+	const bool hasOrbitalArch = hasTech(mResearchTracker, SpaceProgram::TechIdOrbitalArchitecture);
+	const int colonyPop = mPopulationModel ? static_cast<int>(mPopulationModel->getPopulations().size()) : 0;
+
 	const auto canAfford = [this](const StorableResources& cost) {
 		return mResources != nullptr && cost <= *mResources;
 	};
 
-	btnLaunchCommsat.enabled(hasOperationalMassDriver && canAfford(SpaceProgram::satelliteCost(SatelliteType::Commsat)));
-	btnLaunchSolarSat.enabled(hasOperationalMassDriver && canAfford(SpaceProgram::satelliteCost(SatelliteType::SolarPowerSat)));
-	btnLaunchSurveySat.enabled(hasOperationalMassDriver && canAfford(SpaceProgram::satelliteCost(SatelliteType::SurveySat)));
+	const auto canLaunchSat = [this, hasOperationalMassDriver, &canAfford](SatelliteType type) {
+		return hasOperationalMassDriver &&
+			hasTech(mResearchTracker, SpaceProgram::requiredTechForSatellite(type)) &&
+			canAfford(SpaceProgram::satelliteCost(type));
+	};
 
-	const bool canLaunchPayload = hasOperationalMassDriver &&
-		mSpaceProgram != nullptr &&
-		mSpaceProgram->canLaunchOrbitalPayload(hasOperationalMassDriver) &&
+	btnLaunchCommsat.enabled(canLaunchSat(SatelliteType::Commsat));
+	btnLaunchSolarSat.enabled(canLaunchSat(SatelliteType::SolarPowerSat));
+	btnLaunchSurveySat.enabled(canLaunchSat(SatelliteType::SurveySat));
+
+	const OrbitalPayloadRequirements requirements{
+		hasOperationalMassDriver,
+		hasOperationalFusion,
+		hasOrbitalArch,
+		colonyPop
+	};
+	const bool canLaunchPayload = mSpaceProgram != nullptr &&
+		mSpaceProgram->canLaunchOrbitalPayload(requirements) &&
 		canAfford(SpaceProgram::orbitalColonyPayloadCost());
 	btnLaunchPayload.enabled(canLaunchPayload);
 }
@@ -235,14 +253,23 @@ void SpaceportsReport::update()
 	if (mStructureManager.structureList(StructureID::MassDriver).empty())
 	{
 		const auto origin = area().startPoint();
-		const bool orbitalUnlocked = hasTech(mResearchTracker, 6120);
+		const bool massDriverUnlocked = hasTech(mResearchTracker, SpaceProgram::TechIdMassDriver);
 		renderer.drawText(font, "No Mass Drivers constructed yet.", NAS2D::Point<int>{origin.x + LeftMargin + 12, origin.y + ListTop + 16}, reportTheme::TextSecondary);
 		renderer.drawText(
 			font,
-			orbitalUnlocked ? "Build one from the surface menu." : "Research Orbital Mechanics first.",
+			massDriverUnlocked ? "Build one from the surface menu." : "Research Electromagnetic Mass Driver",
 			NAS2D::Point<int>{origin.x + LeftMargin + 12, origin.y + ListTop + 38},
 			reportTheme::StatusWarn
 		);
+		if (!massDriverUnlocked)
+		{
+			renderer.drawText(
+				font,
+				"in the Astronomy tab (F1) first.",
+				NAS2D::Point<int>{origin.x + LeftMargin + 12, origin.y + ListTop + 56},
+				reportTheme::StatusWarn
+			);
+		}
 	}
 }
 
@@ -262,7 +289,7 @@ void SpaceportsReport::onResize()
 	btnLaunchCommsat.position({rightX, origin.y + 162});
 	btnLaunchSolarSat.position({rightX, origin.y + 236});
 	btnLaunchSurveySat.position({rightX, origin.y + 310});
-	btnLaunchPayload.position({rightX, origin.y + 426});
+	btnLaunchPayload.position({rightX, origin.y + 504});
 }
 
 
@@ -303,30 +330,60 @@ void SpaceportsReport::draw(NAS2D::Renderer& renderer) const
 	renderer.drawText(fontMediumBold, mdStatus, NAS2D::Point<int>{rightX, origin.y + 82}, operationalCount > 0 ? reportTheme::StatusGood : reportTheme::StatusWarn);
 	renderer.drawText(fontMediumBold, "Orbital Satellite Launches", NAS2D::Point<int>{rightX, origin.y + 112}, reportTheme::TextPrimary);
 
+	// Helper to render each satellite heading + lock badge
+	const auto drawSatHeading = [&](SatelliteType type, const std::string& label, int y) {
+		const bool unlocked = hasTech(mResearchTracker, SpaceProgram::requiredTechForSatellite(type));
+		const std::string title = label + " - Cost: " + formatCost(SpaceProgram::satelliteCost(type));
+		renderer.drawText(fontBold, title, NAS2D::Point<int>{rightX, origin.y + y}, reportTheme::TextPrimary);
+		if (!unlocked)
+		{
+			const std::string lockText = "[Locked: Research " + std::string{SpaceProgram::requiredTechNameForSatellite(type)} + "]";
+			renderer.drawText(font, lockText, NAS2D::Point<int>{rightX + fontBold.width(title) + 12, origin.y + y}, reportTheme::StatusWarn);
+		}
+	};
+
 	// Satellite 1: Commsat
-	renderer.drawText(fontBold, "Commsat - Cost: " + formatCost(SpaceProgram::satelliteCost(SatelliteType::Commsat)), NAS2D::Point<int>{rightX, origin.y + 140}, reportTheme::TextPrimary);
+	drawSatHeading(SatelliteType::Commsat, "Commsat", 140);
 	renderer.drawText(font, std::string{SpaceProgram::satelliteDescription(SatelliteType::Commsat)}, NAS2D::Point<int>{rightX + 224, origin.y + 169}, reportTheme::TextSecondary);
 
 	// Satellite 2: Solar PowerSat
-	renderer.drawText(fontBold, "Solar PowerSat - Cost: " + formatCost(SpaceProgram::satelliteCost(SatelliteType::SolarPowerSat)), NAS2D::Point<int>{rightX, origin.y + 214}, reportTheme::TextPrimary);
+	drawSatHeading(SatelliteType::SolarPowerSat, "Solar PowerSat", 214);
 	renderer.drawText(font, std::string{SpaceProgram::satelliteDescription(SatelliteType::SolarPowerSat)}, NAS2D::Point<int>{rightX + 224, origin.y + 243}, reportTheme::TextSecondary);
 
 	// Satellite 3: Survey Satellite
-	renderer.drawText(fontBold, "Survey Satellite - Cost: " + formatCost(SpaceProgram::satelliteCost(SatelliteType::SurveySat)), NAS2D::Point<int>{rightX, origin.y + 288}, reportTheme::TextPrimary);
+	drawSatHeading(SatelliteType::SurveySat, "Survey Satellite", 288);
 	renderer.drawText(font, std::string{SpaceProgram::satelliteDescription(SatelliteType::SurveySat)}, NAS2D::Point<int>{rightX + 224, origin.y + 317}, reportTheme::TextSecondary);
 
 	// Card 2: Victory payload launch section
-	const NAS2D::Rectangle<int> payloadCardRect{{cardX, origin.y + 368}, {cardW, 134}};
+	const NAS2D::Rectangle<int> payloadCardRect{{cardX, origin.y + 368}, {cardW, 224}};
 	reportTheme::drawCard(renderer, payloadCardRect, reportTheme::AccentCyan);
 	renderer.drawText(fontMediumBold, "Final Mission: Orbital Colony Payload", NAS2D::Point<int>{rightX, origin.y + 382}, reportTheme::TextPrimary);
-	renderer.drawText(font, "Cost: " + formatCost(SpaceProgram::orbitalColonyPayloadCost()) + "   |   Requires: 1+ operational Mass Driver & 1+ satellite in orbit", NAS2D::Point<int>{rightX, origin.y + 404}, reportTheme::TextSecondary);
+	renderer.drawText(font, "Cost: " + formatCost(SpaceProgram::orbitalColonyPayloadCost()), NAS2D::Point<int>{rightX, origin.y + 404}, reportTheme::AccentCyan);
+
+	const bool hasFusion = mStructureManager.operationalCount(StructureID::FusionReactor) > 0;
+	const bool hasOrbitalArch = hasTech(mResearchTracker, SpaceProgram::TechIdOrbitalArchitecture);
+	const bool hasAllSats = mSpaceProgram != nullptr && mSpaceProgram->hasFullSatelliteNetwork();
+	const int colonyPop = mPopulationModel ? static_cast<int>(mPopulationModel->getPopulations().size()) : 0;
+	const bool hasPop = colonyPop >= SpaceProgram::MinVictoryPopulation;
+
+	const auto drawReq = [&](int x, int y, bool ok, const std::string& label) {
+		renderer.drawText(fontBold, ok ? "[OK]" : "[--]", NAS2D::Point<int>{x, y}, ok ? reportTheme::StatusGood : reportTheme::TextMuted);
+		renderer.drawText(font, label, NAS2D::Point<int>{x + 36, y}, ok ? reportTheme::StatusGood : reportTheme::TextSecondary);
+	};
+
+	const int col2X = rightX + std::max(270, (cardW - 36) / 2);
+	drawReq(rightX, origin.y + 430, hasOrbitalArch, "Orbital Colony Architecture tech");
+	drawReq(col2X, origin.y + 430, operationalCount > 0, "Operational Mass Driver");
+	drawReq(rightX, origin.y + 452, hasFusion, "Operational Fusion Reactor");
+	drawReq(col2X, origin.y + 452, hasAllSats, "All 3 Satellite Types (Comm/Solar/Survey)");
+	drawReq(rightX, origin.y + 474, hasPop, "Colony Population (" + std::to_string(colonyPop) + " / " + std::to_string(SpaceProgram::MinVictoryPopulation) + ")");
 
 	if (mSpaceProgram && mSpaceProgram->victoryAchieved)
 	{
 		renderer.drawText(
 			fontMediumBold,
 			"VICTORY ACHIEVED on Turn " + std::to_string(mSpaceProgram->victoryTurn) + "! Total launches: " + std::to_string(mSpaceProgram->totalLaunches),
-			NAS2D::Point<int>{rightX, origin.y + 474},
+			NAS2D::Point<int>{rightX, origin.y + 554},
 			reportTheme::StatusGood
 		);
 	}
@@ -335,7 +392,7 @@ void SpaceportsReport::draw(NAS2D::Renderer& renderer) const
 		renderer.drawText(
 			font,
 			"Total launches completed: " + std::to_string(mSpaceProgram->totalLaunches) + "  |  Satellites in orbit: " + std::to_string(mSpaceProgram->totalSatellites()),
-			NAS2D::Point<int>{rightX, origin.y + 474},
+			NAS2D::Point<int>{rightX, origin.y + 554},
 			reportTheme::TextSecondary
 		);
 	}

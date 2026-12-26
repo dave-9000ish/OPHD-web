@@ -80,9 +80,9 @@ void ObjectivesDialog::drawClientArea(NAS2D::Renderer& renderer) const
 		MilestoneRow{mSnapshot.hasLifeSupportAndFood, "Power, CHAP & Food Production", "Operate a CHAP Facility and an Agricultural Dome."},
 		MilestoneRow{mSnapshot.hasColonistsAndHousing, "House Your Colonists", "Dig an Air Shaft, build underground Residence, land colonists."},
 		MilestoneRow{mSnapshot.hasStorageAndWarehouse, "Expand Storage & Warehouse Logistics", "Build Storage Tanks (CC holds 62) and an operational Warehouse."},
-		MilestoneRow{mSnapshot.hasOrbitalMechanics, "Research Orbital Mechanics", "Build a Standard Lab and research Orbital Mechanics (F1)."},
-		MilestoneRow{mSnapshot.hasOperationalMassDriver, "Construct & Power Mass Driver", "Build the Mass Driver surface spaceport and keep it staffed."},
-		MilestoneRow{mSnapshot.hasSatelliteInOrbit && mSnapshot.hasVictory, "Launch Satellite & Fire Orbital Payload", "Open Reports (F1) -> Space Ports tab to complete the mission!"},
+		MilestoneRow{mSnapshot.hasOrbitalMechanics, "Unlock Hot Lab & Mass Driver Tech", "Research across branches to Electromagnetic Mass Driver (F1)."},
+		MilestoneRow{mSnapshot.hasOperationalMassDriver && mSnapshot.hasOperationalFusionReactor, "Build Mass Driver & Fusion Reactor", "Operate both the Mass Driver and a Fusion Reactor on the surface."},
+		MilestoneRow{mSnapshot.hasSatelliteInOrbit && mSnapshot.hasOrbitalArchitecture && mSnapshot.hasVictoryPopulation && mSnapshot.hasVictory, "Full Satellite Network & Victory", "Launch all 3 sat types, reach 75+ pop, fire payload in Space Ports."},
 	};
 
 	int completed = 0;

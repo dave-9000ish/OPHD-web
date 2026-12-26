@@ -15,9 +15,13 @@ TEST(SpaceProgram, InitialStateHasNoSatellitesOrVictory)
 	EXPECT_FALSE(program.victoryAchieved);
 	EXPECT_EQ(program.victoryTurn, 0);
 	EXPECT_FALSE(program.hasGlobalComms());
+	EXPECT_FALSE(program.hasFullSatelliteNetwork());
 	EXPECT_EQ(program.orbitalEnergyBonus(3), 0);
 	EXPECT_EQ(program.surveyMoraleBonus(), 0);
-	EXPECT_FALSE(program.canLaunchOrbitalPayload(true));
+	EXPECT_FALSE(program.canLaunchOrbitalPayload({true, true, true, 100}));
+	EXPECT_EQ(SpaceProgram::requiredTechForSatellite(SatelliteType::Commsat), SpaceProgram::TechIdCommsat);
+	EXPECT_EQ(SpaceProgram::requiredTechForSatellite(SatelliteType::SolarPowerSat), SpaceProgram::TechIdSolarPowerSat);
+	EXPECT_EQ(SpaceProgram::requiredTechForSatellite(SatelliteType::SurveySat), SpaceProgram::TechIdSurveySat);
 }
 
 
@@ -27,6 +31,7 @@ TEST(SpaceProgram, SatelliteLaunchesUpdateCountsAndTotals)
 
 	program.recordSatelliteLaunch(SatelliteType::Commsat);
 	program.recordSatelliteLaunch(SatelliteType::SolarPowerSat);
+	EXPECT_FALSE(program.hasFullSatelliteNetwork());
 	program.recordSatelliteLaunch(SatelliteType::SurveySat);
 	program.recordSatelliteLaunch(SatelliteType::SolarPowerSat);
 
@@ -36,6 +41,7 @@ TEST(SpaceProgram, SatelliteLaunchesUpdateCountsAndTotals)
 	EXPECT_EQ(program.totalSatellites(), 4);
 	EXPECT_EQ(program.totalLaunches, 4);
 	EXPECT_TRUE(program.hasGlobalComms());
+	EXPECT_TRUE(program.hasFullSatelliteNetwork());
 }
 
 
@@ -81,22 +87,34 @@ TEST(SpaceProgram, SurveyMoraleBonusCapsAtFifteen)
 TEST(SpaceProgram, PayloadPrerequisitesAndVictoryRecording)
 {
 	SpaceProgram program{};
+	const OrbitalPayloadRequirements allMet{true, true, true, SpaceProgram::MinVictoryPopulation};
 
-	EXPECT_FALSE(program.canLaunchOrbitalPayload(false));
-	EXPECT_FALSE(program.canLaunchOrbitalPayload(true));
+	// Missing satellites
+	EXPECT_FALSE(program.canLaunchOrbitalPayload(allMet));
 
 	program.recordSatelliteLaunch(SatelliteType::Commsat);
-	EXPECT_FALSE(program.canLaunchOrbitalPayload(false));
-	EXPECT_TRUE(program.canLaunchOrbitalPayload(true));
+	program.recordSatelliteLaunch(SatelliteType::SolarPowerSat);
+	// Still missing SurveySat
+	EXPECT_FALSE(program.canLaunchOrbitalPayload(allMet));
 
-	program.recordOrbitalPayloadLaunch(142);
+	program.recordSatelliteLaunch(SatelliteType::SurveySat);
+	EXPECT_TRUE(program.hasFullSatelliteNetwork());
+
+	// Each individual requirement blocks victory
+	EXPECT_FALSE(program.canLaunchOrbitalPayload({false, true, true, SpaceProgram::MinVictoryPopulation}));
+	EXPECT_FALSE(program.canLaunchOrbitalPayload({true, false, true, SpaceProgram::MinVictoryPopulation}));
+	EXPECT_FALSE(program.canLaunchOrbitalPayload({true, true, false, SpaceProgram::MinVictoryPopulation}));
+	EXPECT_FALSE(program.canLaunchOrbitalPayload({true, true, true, SpaceProgram::MinVictoryPopulation - 1}));
+	EXPECT_TRUE(program.canLaunchOrbitalPayload(allMet));
+
+	program.recordOrbitalPayloadLaunch(284);
 	EXPECT_TRUE(program.victoryAchieved);
-	EXPECT_EQ(program.victoryTurn, 142);
-	EXPECT_EQ(program.totalLaunches, 2);
-	EXPECT_FALSE(program.canLaunchOrbitalPayload(true));
+	EXPECT_EQ(program.victoryTurn, 284);
+	EXPECT_EQ(program.totalLaunches, 4);
+	EXPECT_FALSE(program.canLaunchOrbitalPayload(allMet));
 
 	// Subsequent recording does not overwrite initial victory turn
-	program.recordOrbitalPayloadLaunch(200);
-	EXPECT_EQ(program.victoryTurn, 142);
-	EXPECT_EQ(program.totalLaunches, 3);
+	program.recordOrbitalPayloadLaunch(320);
+	EXPECT_EQ(program.victoryTurn, 284);
+	EXPECT_EQ(program.totalLaunches, 5);
 }

@@ -312,6 +312,7 @@ void MapViewState::initialize()
 		mSpaceProgram,
 		mResourcesCount,
 		mResearchTracker,
+		mPopulationModel,
 		{this, &MapViewState::onLaunchSatellite},
 		{this, &MapViewState::onLaunchOrbitalColonyPayload}
 	);

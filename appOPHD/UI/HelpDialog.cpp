@@ -102,9 +102,10 @@ namespace
 			"COLONY HANDBOOK",
 			"Research & Upgrades",
 			"## Labs & Tech Tree\n"
-			"- Build a Laboratory underground for Standard research and a Hot Laboratory on the surface for Hot research.\n"
-			"- Open Reports (F1) and select the Research tab to choose active topics.\n"
-			"- Use the All, Available, and Completed filters to inspect prerequisites and exact gameplay effects.\n"
+			"- Start with underground Standard Laboratories. Research Theoretical Physics (Xeno Electronics -> Theoretical Physics) to unlock surface Hot Laboratories.\n"
+			"- Open Reports (F1) and select the Research tab to choose active topics across all 6 branches.\n"
+			"- Mid- and late-game structures (Hot Lab, Recycling, Medical Center, Recreation Center, Nursery, University, Commercial, Fusion Reactor, Solar Receiver, Mass Driver) unlock through research.\n"
+			"- Prerequisite lines show each required tech's branch in parentheses so cross-branch paths are easy to follow.\n"
 			"\n"
 			"## Automatic Colony Bonuses\n"
 			"- Completed techs apply automatically: lower maintenance, better recycling, reduced decay and breakdown risk, cheaper structures, and morale or fertility boosts.\n"
@@ -134,17 +135,18 @@ namespace
 			"COLONY HANDBOOK",
 			"Space Program & Mass Driver",
 			"## Path to Colony Victory\n"
-			"Complete the orbital Space Program to win the mission:\n"
-			"- Research Orbital Mechanics in a Standard Laboratory (Reports -> Research) to unlock the Mass Driver and Solar Powersat Receiver Array.\n"
-			"- Construct and power a surface Mass Driver (requires 2 workers, 2 scientists, 40 energy, and 9 build turns).\n"
-			"- Open Reports (F1) -> Space Ports (or double-click the Mass Driver) to launch orbital satellites.\n"
+			"Complete the multi-era Space Program across all 6 research branches:\n"
+			"- Unlock the Hot Laboratory, then advance Physics, Material Science, Planetary Science, CS & Engineering, Health, and Astronomy to research Electromagnetic Mass Driver.\n"
+			"- Construct and power both a surface Mass Driver and a Fusion Reactor.\n"
+			"- Research each satellite's tech (Transponder Arrays, Orbital Mechanics, Autonomous Surveyor Platform) and launch all 3 satellite types from Space Ports.\n"
+			"- Research Orbital Colony Architecture and grow your colony to 75+ colonists.\n"
 			"\n"
 			"## Orbital Satellites\n"
-			"- Commsat: Grants global planetary communications across the entire map.\n"
-			"- Solar PowerSat: +250 energy each (+500 per operational Receiver Array, up to 4 satellites).\n"
-			"- Survey Satellite: +5 colony morale each (capped at +15).\n"
+			"- Commsat (Transponder Arrays): Global planetary communications across the entire map.\n"
+			"- Solar PowerSat (Orbital Mechanics): +250 energy each (+500 per operational Receiver Array, up to 4 sats).\n"
+			"- Survey Satellite (Autonomous Surveyor Platform): +5 colony morale each (capped at +15).\n"
 			"\n"
-			"! With at least 1 satellite in orbit, fire the Orbital Colony Payload from the Space Ports tab to achieve Colony Victory."
+			"! With all 3 satellite types in orbit, Fusion Reactor online, Orbital Colony Architecture researched, and 75+ population, fire the Orbital Colony Payload to achieve Colony Victory."
 		},
 		HelpTopic{
 			"ABOUT & CREDITS",

@@ -759,7 +759,9 @@ void ResearchReport::handleTopicChanged()
 		for (const int reqId : technology.requiredTechnologies)
 		{
 			const bool done = mResearchTracker->isCompleted(reqId);
-			description += "\n- " + reportTheme::cleanTechDisplayName(mTechCatalog->technologyFromId(reqId).name) + (done ? " [Done]" : " [Needed]");
+			const auto& reqName = reportTheme::cleanTechDisplayName(mTechCatalog->technologyFromId(reqId).name);
+			const auto& reqCategory = mTechCatalog->categoryName(reqId);
+			description += "\n- " + reqName + " (" + reqCategory + ")" + (done ? " [Done]" : " [Needed]");
 		}
 	}
 

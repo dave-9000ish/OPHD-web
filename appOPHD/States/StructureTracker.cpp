@@ -9,9 +9,7 @@ namespace
 		StructureID::Agridome,
 		StructureID::Chap,
 		StructureID::CommTower,
-		StructureID::HotLaboratory,
 		StructureID::MaintenanceFacility,
-		StructureID::Recycling,
 		StructureID::Road,
 		StructureID::RobotCommand,
 		StructureID::Smelter,
@@ -26,14 +24,9 @@ namespace
 		StructureID::Laboratory,
 		StructureID::Park,
 		StructureID::UndergroundPolice,
-		StructureID::RecreationCenter,
 		StructureID::Residence,
 		StructureID::UndergroundFactory,
-		StructureID::MedicalCenter,
-		StructureID::Nursery,
-		StructureID::Commercial,
 		StructureID::RedLightDistrict,
-		StructureID::University,
 	};
 
 

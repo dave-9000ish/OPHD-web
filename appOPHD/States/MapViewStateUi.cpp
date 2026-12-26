@@ -630,13 +630,12 @@ void MapViewState::updateObjectivesSnapshot()
 		mStructureManager.operationalCount(StructureID::StorageTanks) > 0 &&
 		mStructureManager.operationalCount(StructureID::Warehouse) > 0;
 
-	for (const auto id : mResearchTracker.completedResearch())
-	{
-		if (id == 6120) { snap.hasOrbitalMechanics = true; }
-	}
-
+	snap.hasOrbitalMechanics = mResearchTracker.isCompleted(SpaceProgram::TechIdMassDriver);
 	snap.hasOperationalMassDriver = mStructureManager.operationalCount(StructureID::MassDriver) > 0;
-	snap.hasSatelliteInOrbit = mSpaceProgram.totalSatellites() > 0;
+	snap.hasOperationalFusionReactor = mStructureManager.operationalCount(StructureID::FusionReactor) > 0;
+	snap.hasSatelliteInOrbit = mSpaceProgram.hasFullSatelliteNetwork();
+	snap.hasOrbitalArchitecture = mResearchTracker.isCompleted(SpaceProgram::TechIdOrbitalArchitecture);
+	snap.hasVictoryPopulation = static_cast<int>(mPopulationModel.getPopulations().size()) >= SpaceProgram::MinVictoryPopulation;
 	snap.hasVictory = mSpaceProgram.victoryAchieved;
 	mObjectivesDialog.updateSnapshot(snap);
 }
@@ -779,6 +778,19 @@ void MapViewState::onLaunchSatellite(SatelliteType type)
 		return;
 	}
 
+	const int reqTechId = SpaceProgram::requiredTechForSatellite(type);
+	if (!mResearchTracker.isCompleted(reqTechId))
+	{
+		playSoundEffect(SoundEffect::InvalidAction);
+		mNotificationArea.push({
+			"Technology Required",
+			"Research " + std::string{SpaceProgram::requiredTechNameForSatellite(type)} + " before launching " + std::string{SpaceProgram::satelliteName(type)} + ".",
+			{{-1, -1}, 0},
+			NotificationArea::NotificationType::Warning
+		});
+		return;
+	}
+
 	auto cost = SpaceProgram::satelliteCost(type);
 	if (!(cost <= mResourcesCount))
 	{
@@ -813,13 +825,26 @@ void MapViewState::onLaunchSatellite(SatelliteType type)
 
 void MapViewState::onLaunchOrbitalColonyPayload()
 {
-	const bool hasOperationalMassDriver = mStructureManager.operationalCount(StructureID::MassDriver) > 0;
-	if (!mSpaceProgram.canLaunchOrbitalPayload(hasOperationalMassDriver))
+	const OrbitalPayloadRequirements requirements{
+		mStructureManager.operationalCount(StructureID::MassDriver) > 0,
+		mStructureManager.operationalCount(StructureID::FusionReactor) > 0,
+		mResearchTracker.isCompleted(SpaceProgram::TechIdOrbitalArchitecture),
+		static_cast<int>(mPopulationModel.getPopulations().size())
+	};
+	if (!mSpaceProgram.canLaunchOrbitalPayload(requirements))
 	{
+		std::string reason;
+		if (!requirements.hasOperationalMassDriver) { reason = "An operational Mass Driver is required."; }
+		else if (!requirements.hasOperationalFusionReactor) { reason = "An operational Fusion Reactor is required to power the payload launch."; }
+		else if (!mSpaceProgram.hasFullSatelliteNetwork()) { reason = "Launch all 3 satellite types (Commsat, Solar PowerSat, Survey Sat) first."; }
+		else if (!requirements.hasOrbitalArchitectureTech) { reason = "Research Orbital Colony Architecture first."; }
+		else if (requirements.colonyPopulation < SpaceProgram::MinVictoryPopulation) { reason = "Grow colony population to at least " + std::to_string(SpaceProgram::MinVictoryPopulation) + " colonists."; }
+		else { reason = "Orbital Colony Payload has already been launched."; }
+
 		playSoundEffect(SoundEffect::InvalidAction);
 		mNotificationArea.push({
 			"Launch Blocked",
-			hasOperationalMassDriver ? "Launch at least one orbital satellite before firing the Colony Payload." : "An operational Mass Driver is required to fire the Orbital Colony Payload.",
+			reason,
 			{{-1, -1}, 0},
 			NotificationArea::NotificationType::Warning
 		});

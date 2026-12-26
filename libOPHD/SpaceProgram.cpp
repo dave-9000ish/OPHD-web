@@ -3,16 +3,48 @@
 #include <algorithm>
 
 
+int SpaceProgram::requiredTechForSatellite(SatelliteType type)
+{
+	switch (type)
+	{
+	case SatelliteType::Commsat:
+		return TechIdCommsat;
+	case SatelliteType::SolarPowerSat:
+		return TechIdSolarPowerSat;
+	case SatelliteType::SurveySat:
+		return TechIdSurveySat;
+	}
+
+	return 0;
+}
+
+
+std::string_view SpaceProgram::requiredTechNameForSatellite(SatelliteType type)
+{
+	switch (type)
+	{
+	case SatelliteType::Commsat:
+		return "Transponder Arrays";
+	case SatelliteType::SolarPowerSat:
+		return "Orbital Mechanics";
+	case SatelliteType::SurveySat:
+		return "Autonomous Surveyor Platform";
+	}
+
+	return "Unknown Tech";
+}
+
+
 StorableResources SpaceProgram::satelliteCost(SatelliteType type)
 {
 	switch (type)
 	{
 	case SatelliteType::Commsat:
-		return {30, 20, 25, 15};
+		return {40, 30, 35, 20};
 	case SatelliteType::SolarPowerSat:
-		return {40, 30, 35, 25};
+		return {55, 40, 45, 35};
 	case SatelliteType::SurveySat:
-		return {25, 25, 20, 20};
+		return {45, 35, 35, 30};
 	}
 
 	return {};
@@ -21,7 +53,7 @@ StorableResources SpaceProgram::satelliteCost(SatelliteType type)
 
 StorableResources SpaceProgram::orbitalColonyPayloadCost()
 {
-	return {150, 120, 100, 80};
+	return {300, 240, 180, 150};
 }
 
 
@@ -79,6 +111,12 @@ int SpaceProgram::satelliteCount(SatelliteType type) const
 }
 
 
+bool SpaceProgram::hasFullSatelliteNetwork() const
+{
+	return commSats > 0 && solarPowerSats > 0 && surveySats > 0;
+}
+
+
 bool SpaceProgram::hasGlobalComms() const
 {
 	return commSats > 0;
@@ -99,9 +137,14 @@ int SpaceProgram::surveyMoraleBonus() const
 }
 
 
-bool SpaceProgram::canLaunchOrbitalPayload(bool hasOperationalMassDriver) const
+bool SpaceProgram::canLaunchOrbitalPayload(const OrbitalPayloadRequirements& requirements) const
 {
-	return hasOperationalMassDriver && totalSatellites() > 0 && !victoryAchieved;
+	return requirements.hasOperationalMassDriver &&
+		requirements.hasOperationalFusionReactor &&
+		requirements.hasOrbitalArchitectureTech &&
+		requirements.colonyPopulation >= MinVictoryPopulation &&
+		hasFullSatelliteNetwork() &&
+		!victoryAchieved;
 }
 
 

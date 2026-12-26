@@ -18,6 +18,7 @@ namespace NAS2D
 
 class StructureManager;
 class ResearchTracker;
+class PopulationModel;
 struct StorableResources;
 
 
@@ -36,6 +37,7 @@ public:
 		const SpaceProgram& spaceProgram,
 		const StorableResources& resources,
 		const ResearchTracker& researchTracker,
+		const PopulationModel& populationModel,
 		LaunchSatelliteDelegate launchSatelliteHandler,
 		LaunchPayloadDelegate launchPayloadHandler,
 		CloseReportsDelegate closeReportsHandler
@@ -66,6 +68,7 @@ private:
 	const SpaceProgram* mSpaceProgram = nullptr;
 	const StorableResources* mResources = nullptr;
 	const ResearchTracker* mResearchTracker = nullptr;
+	const PopulationModel* mPopulationModel = nullptr;
 
 	TakeMeThereDelegate mTakeMeThereHandler;
 	LaunchSatelliteDelegate mLaunchSatelliteHandler;

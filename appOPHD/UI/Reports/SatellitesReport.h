@@ -12,6 +12,7 @@ namespace NAS2D
 
 class StructureManager;
 class ResearchTracker;
+class PopulationModel;
 struct SpaceProgram;
 
 
@@ -23,7 +24,7 @@ public:
 	SatellitesReport(const StructureManager& structureManager, TakeMeThereDelegate takeMeThereHandler);
 	~SatellitesReport() override;
 
-	void injectSpaceProgram(const SpaceProgram& spaceProgram, const ResearchTracker& researchTracker);
+	void injectSpaceProgram(const SpaceProgram& spaceProgram, const ResearchTracker& researchTracker, const PopulationModel& populationModel);
 
 	bool canView(const Structure& structure) override;
 	void selectStructure(Structure&) override;
@@ -40,6 +41,7 @@ private:
 	const StructureManager& mStructureManager;
 	const SpaceProgram* mSpaceProgram = nullptr;
 	const ResearchTracker* mResearchTracker = nullptr;
+	const PopulationModel* mPopulationModel = nullptr;
 	TakeMeThereDelegate mTakeMeThereHandler;
 
 	const NAS2D::Font& font;

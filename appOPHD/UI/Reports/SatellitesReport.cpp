@@ -5,6 +5,7 @@
 #include "../../StructureManager.h"
 
 #include <libOPHD/EnumStructureID.h>
+#include <libOPHD/Population/PopulationModel.h>
 #include <libOPHD/SpaceProgram.h>
 #include <libOPHD/Technology/ResearchTracker.h>
 
@@ -54,10 +55,11 @@ SatellitesReport::~SatellitesReport()
 }
 
 
-void SatellitesReport::injectSpaceProgram(const SpaceProgram& spaceProgram, const ResearchTracker& researchTracker)
+void SatellitesReport::injectSpaceProgram(const SpaceProgram& spaceProgram, const ResearchTracker& researchTracker, const PopulationModel& populationModel)
 {
 	mSpaceProgram = &spaceProgram;
 	mResearchTracker = &researchTracker;
+	mPopulationModel = &populationModel;
 }
 
 
@@ -154,7 +156,7 @@ void SatellitesReport::draw(NAS2D::Renderer& renderer) const
 
 	// Space Program Milestones Card
 	const int checkY = cardY + cardHeight + 24;
-	const NAS2D::Rectangle<int> milestoneRect{{origin.x + 16, checkY}, {area().size.x - 32, 210}};
+	const NAS2D::Rectangle<int> milestoneRect{{origin.x + 16, checkY}, {area().size.x - 32, 240}};
 	reportTheme::drawCard(renderer, milestoneRect, reportTheme::AccentCyan);
 
 	renderer.drawText(fontMediumBold, "Space Program Milestones", NAS2D::Point<int>{origin.x + 34, checkY + 18}, reportTheme::TextPrimary);
@@ -165,13 +167,17 @@ void SatellitesReport::draw(NAS2D::Renderer& renderer) const
 		reportTheme::AccentCyan
 	);
 
-	const bool step1 = hasTech(mResearchTracker, 6120);
-	const bool step2 = mStructureManager.operationalCount(StructureID::MassDriver) > 0;
-	const bool step3 = totalSats > 0;
-	const bool step4 = mSpaceProgram != nullptr && mSpaceProgram->victoryAchieved;
+	const int colonyPop = mPopulationModel ? static_cast<int>(mPopulationModel->getPopulations().size()) : 0;
+	const bool step1 = hasTech(mResearchTracker, SpaceProgram::TechIdMassDriver);
+	const bool step2 = mStructureManager.operationalCount(StructureID::MassDriver) > 0 &&
+		mStructureManager.operationalCount(StructureID::FusionReactor) > 0;
+	const bool step3 = mSpaceProgram != nullptr && mSpaceProgram->hasFullSatelliteNetwork();
+	const bool step4 = hasTech(mResearchTracker, SpaceProgram::TechIdOrbitalArchitecture) &&
+		colonyPop >= SpaceProgram::MinVictoryPopulation;
+	const bool step5 = mSpaceProgram != nullptr && mSpaceProgram->victoryAchieved;
 
 	const auto drawStep = [&](int row, bool done, const std::string& label) {
-		const int stepY = checkY + 82 + row * 30;
+		const int stepY = checkY + 80 + row * 30;
 		const char* badge = done ? "[DONE]" : "[    ]";
 		renderer.drawText(
 			fontMediumBold,
@@ -187,8 +193,9 @@ void SatellitesReport::draw(NAS2D::Renderer& renderer) const
 		);
 	};
 
-	drawStep(0, step1, "1. Research Orbital Mechanics (Standard Lab) to unlock the Mass Driver & Solar Receiver Array.");
-	drawStep(1, step2, "2. Build and power an operational Mass Driver on the planet surface.");
-	drawStep(2, step3, "3. Launch at least one orbital satellite from the Space Ports tab.");
-	drawStep(3, step4, step4 && mSpaceProgram ? "4. Fire the Orbital Colony Payload - Completed on Turn " + std::to_string(mSpaceProgram->victoryTurn) + "!" : "4. Fire the Orbital Colony Payload from the Space Ports tab to achieve Colony Victory.");
+	drawStep(0, step1, "1. Research Electromagnetic Mass Driver (Astronomy, Hot Lab).");
+	drawStep(1, step2, "2. Build and power an operational Mass Driver and Fusion Reactor.");
+	drawStep(2, step3, "3. Research & launch all 3 satellite types (Commsat, Solar PowerSat, Survey Sat).");
+	drawStep(3, step4, "4. Research Orbital Colony Architecture & reach " + std::to_string(SpaceProgram::MinVictoryPopulation) + "+ population (" + std::to_string(colonyPop) + " now).");
+	drawStep(4, step5, step5 && mSpaceProgram ? "5. Fire the Orbital Colony Payload - Completed on Turn " + std::to_string(mSpaceProgram->victoryTurn) + "!" : "5. Fire the Orbital Colony Payload from the Space Ports tab to win.");
 }

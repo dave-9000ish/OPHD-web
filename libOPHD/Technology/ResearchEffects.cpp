@@ -11,7 +11,6 @@
 namespace
 {
 	constexpr int AdministrationFacilityTechId = 5005;
-	constexpr int OrbitalMechanicsTechId = 6120;
 
 	int toPercent(float value)
 	{
@@ -77,9 +76,21 @@ namespace
 		{
 			effects.commRangeBonus += 5;
 		}
+		else if (unlock.value == "OrbitalCommsLink")
+		{
+			effects.commRangeBonus += 2;
+		}
+		else if (unlock.value == "RobotCommand1Boost")
+		{
+			effects.robotCommandBonusPerCenter += 2;
+		}
 		else if (unlock.value == "RobotCommand2")
 		{
 			effects.robotCommandBonusPerCenter += 5;
+		}
+		else if (unlock.value == "SolarPhysicsBoost")
+		{
+			effects.solarOutputBonus += 0.10f;
 		}
 		else if (unlock.value == "SolarPanel2")
 		{
@@ -88,6 +99,19 @@ namespace
 		else if (unlock.value == "Smelter2")
 		{
 			effects.smelterOutputBonus += 0.25f;
+		}
+		else if (unlock.value == "AstrophysicsResearch" || unlock.value == "ExpertSystemsResearch")
+		{
+			effects.researchSpeedBonus += 0.05f;
+		}
+		else if (unlock.value == "HumanoidAutomation")
+		{
+			effects.factorySpeedBonus += 0.15f;
+		}
+		else if (unlock.value == "AgiColonyOptimization")
+		{
+			effects.researchSpeedBonus += 0.15f;
+			effects.factorySpeedBonus += 0.15f;
 		}
 		else if (unlock.value == "placeholder_research_speed_upgrade")
 		{
@@ -161,13 +185,31 @@ namespace
 
 	std::string describeSingleUnlock(const Technology::Unlock& unlock)
 	{
+		if (unlock.value == "HotLaboratory") { return "Unlocks Hot Laboratory (Surface Research)"; }
+		if (unlock.value == "Recycling") { return "Unlocks Recycling Facility (Biowaste Processing)"; }
+		if (unlock.value == "MedicalCenter") { return "Unlocks Medical Center (Underground)"; }
+		if (unlock.value == "RecreationCenter") { return "Unlocks Recreation Center (Underground)"; }
+		if (unlock.value == "Nursery") { return "Unlocks Nursery (Underground)"; }
+		if (unlock.value == "University") { return "Unlocks University (Underground)"; }
+		if (unlock.value == "Commercial") { return "Unlocks Commercial District (Underground)"; }
+		if (unlock.value == "MassDriver") { return "Unlocks Electromagnetic Mass Driver (Surface Spaceport)"; }
 		if (unlock.value == "FusionReactor") { return "Unlocks Fusion Reactor"; }
 		if (unlock.value == "SolarPlant") { return "Unlocks Solar Powersat Receiver Array"; }
+		if (unlock.value == "Commsat") { return "Unlocks Commsat Launch (Space Ports)"; }
+		if (unlock.value == "SolarPowerSat") { return "Unlocks Solar PowerSat Launch (Space Ports)"; }
+		if (unlock.value == "SurveySat") { return "Unlocks Survey Satellite Launch (Space Ports)"; }
+		if (unlock.value == "OrbitalColonyPayload") { return "Unlocks Final Orbital Colony Payload Launch"; }
 		if (unlock.value == "CommTower2") { return "Upgrade: Comm Tower Range +3"; }
 		if (unlock.value == "CommTower3") { return "Upgrade: Comm Tower Range +5"; }
+		if (unlock.value == "OrbitalCommsLink") { return "Upgrade: Comm Tower Range +2"; }
+		if (unlock.value == "RobotCommand1Boost") { return "Upgrade: Robot Command Capacity +2/center"; }
 		if (unlock.value == "RobotCommand2") { return "Upgrade: Robot Command Capacity +5/center"; }
+		if (unlock.value == "SolarPhysicsBoost") { return "Upgrade: Solar Panel Output +10%"; }
 		if (unlock.value == "SolarPanel2") { return "Upgrade: Solar Panel Output +25%"; }
 		if (unlock.value == "Smelter2") { return "Upgrade: Smelter Output +25%"; }
+		if (unlock.value == "AstrophysicsResearch" || unlock.value == "ExpertSystemsResearch") { return "Upgrade: Lab Research Speed +5%"; }
+		if (unlock.value == "HumanoidAutomation") { return "Upgrade: Factory Production Speed +15%"; }
+		if (unlock.value == "AgiColonyOptimization") { return "Upgrade: Lab Speed +15%, Factory Speed +15%"; }
 		if (unlock.value == "placeholder_research_speed_upgrade") { return "Upgrade: Lab Research Speed +25%"; }
 		if (unlock.value == "placeholder_factory_production_upgrade") { return "Upgrade: Factory Production Speed +25%"; }
 		if (unlock.value == "placeholder_faster_robots" || unlock.value == "placeholder_robots_work_faster") { return "Upgrade: Robot Lifespan +40 turns"; }
@@ -176,7 +218,6 @@ namespace
 		if (unlock.value == "meteors") { return "Event Defense: Meteor Shower tracking & mitigation"; }
 		if (unlock.value == "plague") { return "Event Defense: Outbreak warning & quarantine"; }
 		if (unlock.value == "no_more_plagues_placeholder") { return "Event Defense: Permanent Plague immunity"; }
-		if (unlock.value == "Nursery") { return "Enhances Nursery support"; }
 		if (unlock.value == "RobotCommand") { return "Enhances Robot Command integration"; }
 		return {};
 	}
@@ -277,11 +318,6 @@ std::string ResearchEffects::describeTechnologyEffects(const Technology& technol
 	{
 		lines.emplace_back("Upgrade: Lab Research Speed +10%");
 		lines.emplace_back("Upgrade: Factory Production Speed +10%");
-	}
-	if (technology.id == OrbitalMechanicsTechId)
-	{
-		lines.emplace_back("Unlocks Mass Driver (Surface Spaceport)");
-		lines.emplace_back("Unlocks Solar Powersat Receiver Array");
 	}
 
 	if (lines.empty())

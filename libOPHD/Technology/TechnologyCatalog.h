@@ -4,6 +4,12 @@
 #include <vector>
 
 
+namespace NAS2D::Xml
+{
+	class XmlDocument;
+}
+
+
 struct Technology;
 
 
@@ -20,6 +26,7 @@ public:
 public:
 	TechnologyCatalog() = delete;
 	TechnologyCatalog(const std::string& techFile);
+	explicit TechnologyCatalog(NAS2D::Xml::XmlDocument& xmlDocument);
 
 	const std::vector<std::string> categoryNames();
 

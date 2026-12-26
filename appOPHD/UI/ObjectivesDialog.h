@@ -22,7 +22,10 @@ struct ObjectiveSnapshot
 	bool hasStorageAndWarehouse = false;
 	bool hasOrbitalMechanics = false;
 	bool hasOperationalMassDriver = false;
+	bool hasOperationalFusionReactor = false;
 	bool hasSatelliteInOrbit = false;
+	bool hasOrbitalArchitecture = false;
+	bool hasVictoryPopulation = false;
 	bool hasVictory = false;
 };
 

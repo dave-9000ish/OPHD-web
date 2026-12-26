@@ -55,10 +55,22 @@
 
 namespace
 {
-	const std::map<std::string, StructureID> StructureIdFromString =
+	const std::map<std::string, StructureID> SurfaceStructureIdFromString =
 	{
+		{"HotLaboratory", StructureID::HotLaboratory},
+		{"Recycling", StructureID::Recycling},
 		{"FusionReactor", StructureID::FusionReactor},
-		{"SolarPlant", StructureID::SolarPlant}
+		{"SolarPlant", StructureID::SolarPlant},
+		{"MassDriver", StructureID::MassDriver}
+	};
+
+	const std::map<std::string, StructureID> UndergroundStructureIdFromString =
+	{
+		{"MedicalCenter", StructureID::MedicalCenter},
+		{"RecreationCenter", StructureID::RecreationCenter},
+		{"Nursery", StructureID::Nursery},
+		{"University", StructureID::University},
+		{"Commercial", StructureID::Commercial}
 	};
 
 	// Length of "honeymoon period" of no crime/morale updates after landing, in turns
@@ -665,12 +677,6 @@ void MapViewState::updateResearch()
 				unlockStructure(technology, unlock.value);
 			}
 		}
-
-		if (techId == 6120)
-		{
-			mStructureTracker.addUnlockedSurfaceStructure(StructureID::MassDriver);
-			mStructureTracker.addUnlockedSurfaceStructure(StructureID::SolarPlant);
-		}
 	}
 
 	if (mResearchEffects.commRangeBonus != previousCommRangeBonus)
@@ -787,25 +793,36 @@ void MapViewState::unlockStructure(const Technology& technology, const std::stri
 {
 	if (structureName == "CommTower2" ||
 		structureName == "CommTower3" ||
+		structureName == "OrbitalCommsLink" ||
 		structureName == "Smelter2" ||
 		structureName == "SolarPanel2" ||
+		structureName == "SolarPhysicsBoost" ||
+		structureName == "RobotCommand1Boost" ||
 		structureName == "RobotCommand2" ||
-		structureName == "Nursery" ||
 		structureName == "RobotCommand" ||
+		structureName == "AstrophysicsResearch" ||
+		structureName == "ExpertSystemsResearch" ||
+		structureName == "HumanoidAutomation" ||
+		structureName == "AgiColonyOptimization" ||
 		structureName == "placeholder_factory_production_upgrade" ||
 		structureName == "placeholder_research_speed_upgrade")
 	{
 		return;
 	}
 
-	const auto structureIdIt = StructureIdFromString.find(structureName);
-	if (structureIdIt == StructureIdFromString.end())
+	if (const auto it = SurfaceStructureIdFromString.find(structureName); it != SurfaceStructureIdFromString.end())
 	{
-		logUnknownStructureUnlock(technology, structureName);
+		mStructureTracker.addUnlockedSurfaceStructure(it->second);
 		return;
 	}
 
-	mStructureTracker.addUnlockedSurfaceStructure(structureIdIt->second);
+	if (const auto it = UndergroundStructureIdFromString.find(structureName); it != UndergroundStructureIdFromString.end())
+	{
+		mStructureTracker.addUnlockedUndergroundStructure(it->second);
+		return;
+	}
+
+	logUnknownStructureUnlock(technology, structureName);
 }
 
 

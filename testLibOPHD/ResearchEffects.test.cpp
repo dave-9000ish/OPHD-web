@@ -1,10 +1,19 @@
 #include <libOPHD/Population/PopulationModel.h>
+#include <libOPHD/SpaceProgram.h>
 #include <libOPHD/StorableResources.h>
 #include <libOPHD/Technology/ResearchEffects.h>
 #include <libOPHD/Technology/Technology.h>
+#include <libOPHD/Technology/TechnologyCatalog.h>
+
+#include <NAS2D/Xml/XmlDocument.h>
 
 #include <gtest/gtest.h>
 
+#include <fstream>
+#include <map>
+#include <queue>
+#include <set>
+#include <sstream>
 #include <string>
 #include <utility>
 
@@ -182,4 +191,154 @@ TEST(ResearchEffects, PopulationModelAcceptsFertilityAndMortalityModifiers)
 	}
 
 	EXPECT_GE(boosted.getPopulations().child, baseline.getPopulations().child);
+}
+
+
+TEST(ResearchEffects, NewOverhaulUpgradeTokensApplyAndDescribe)
+{
+	auto comm = makeTech(1020, "Radio Signal Amplification");
+	comm.unlocks.push_back({Technology::Unlock::Unlocks::Structure, "OrbitalCommsLink"});
+
+	auto rcc1 = makeTech(5082, "Cybernetic Teleoperation");
+	rcc1.unlocks.push_back({Technology::Unlock::Unlocks::Structure, "RobotCommand1Boost"});
+
+	auto astro = makeTech(6000, "Astrophysics");
+	astro.unlocks.push_back({Technology::Unlock::Unlocks::Structure, "AstrophysicsResearch"});
+
+	auto expert = makeTech(5081, "Autonomous Expert Systems");
+	expert.unlocks.push_back({Technology::Unlock::Unlocks::Structure, "ExpertSystemsResearch"});
+
+	auto solar = makeTech(6010, "Solar Physics");
+	solar.unlocks.push_back({Technology::Unlock::Unlocks::Structure, "SolarPhysicsBoost"});
+
+	auto humanoid = makeTech(5070, "Humanoid Workers");
+	humanoid.unlocks.push_back({Technology::Unlock::Unlocks::Structure, "HumanoidAutomation"});
+
+	auto agi = makeTech(5069, "Artificial General Intelligence");
+	agi.unlocks.push_back({Technology::Unlock::Unlocks::Structure, "AgiColonyOptimization"});
+
+	const auto effects = computeResearchEffects({comm, rcc1, astro, expert, solar, humanoid, agi});
+	EXPECT_EQ(effects.commRangeBonus, 2);
+	EXPECT_EQ(effects.robotCommandBonusPerCenter, 2);
+	EXPECT_FLOAT_EQ(effects.researchSpeedBonus, 0.25f);
+	EXPECT_FLOAT_EQ(effects.factorySpeedBonus, 0.30f);
+	EXPECT_FLOAT_EQ(effects.solarOutputBonus, 0.10f);
+
+	EXPECT_NE(ResearchEffects::describeTechnologyEffects(agi).find("Lab Speed +15%"), std::string::npos);
+	EXPECT_NE(ResearchEffects::describeTechnologyEffects(solar).find("Solar Panel Output +10%"), std::string::npos);
+}
+
+
+TEST(TechTreeOverhaul, FullCatalogIntegrityAndVictoryClosure)
+{
+	std::ifstream file{"data/tech0-1.xml"};
+	ASSERT_TRUE(file.is_open()) << "Could not open data/tech0-1.xml";
+	std::ostringstream buffer;
+	buffer << file.rdbuf();
+	const std::string xmlText = buffer.str();
+
+	NAS2D::Xml::XmlDocument doc;
+	doc.parse(xmlText.c_str());
+	ASSERT_FALSE(doc.error()) << doc.errorDesc();
+
+	TechnologyCatalog catalog{doc};
+	std::map<int, const Technology*> byId;
+	std::map<int, std::string> catById;
+	std::size_t categoryCount = 0;
+
+	for (const auto& category : catalog.categories())
+	{
+		++categoryCount;
+		for (const auto& tech : category.technologies)
+		{
+			EXPECT_TRUE(byId.emplace(tech.id, &tech).second) << "Duplicate tech ID: " << tech.id;
+			catById.emplace(tech.id, category.name);
+			EXPECT_GE(tech.cost, 50) << "Tech cost too low for " << tech.id;
+			EXPECT_FALSE(tech.description.empty()) << "Missing description for " << tech.id;
+			EXPECT_EQ(tech.name.find("Oribtal"), std::string::npos);
+			EXPECT_EQ(tech.description.find("egineers"), std::string::npos);
+			EXPECT_EQ(tech.description.find("ruidmentary"), std::string::npos);
+			EXPECT_EQ(tech.description.find("Aritficial"), std::string::npos);
+			EXPECT_EQ(tech.description.find("Offpsring"), std::string::npos);
+		}
+	}
+
+	EXPECT_EQ(categoryCount, 6u);
+	EXPECT_EQ(byId.size(), 59u);
+
+	// Topological sort to prove DAG has no missing prereqs and no cycles
+	std::map<int, int> indegree;
+	std::map<int, std::vector<int>> adj;
+	for (const auto& [id, tech] : byId)
+	{
+		indegree.emplace(id, 0);
+	}
+	for (const auto& [id, tech] : byId)
+	{
+		for (const int req : tech->requiredTechnologies)
+		{
+			ASSERT_TRUE(byId.contains(req)) << "Missing prerequisite " << req << " for " << id;
+			adj[req].push_back(id);
+			++indegree[id];
+		}
+	}
+	std::queue<int> q;
+	for (const auto& [id, deg] : indegree)
+	{
+		if (deg == 0) { q.push(id); }
+	}
+	std::size_t visited = 0;
+	while (!q.empty())
+	{
+		const int cur = q.front();
+		q.pop();
+		++visited;
+		for (const int next : adj[cur])
+		{
+			if (--indegree[next] == 0) { q.push(next); }
+		}
+	}
+	EXPECT_EQ(visited, byId.size()) << "Cycle detected in tech tree!";
+
+	// Helper to gather transitive prerequisite closure
+	const auto closure = [&](int rootId) {
+		std::set<int> seen;
+		std::queue<int> bfs;
+		bfs.push(rootId);
+		seen.insert(rootId);
+		while (!bfs.empty())
+		{
+			const int cur = bfs.front();
+			bfs.pop();
+			for (const int req : byId.at(cur)->requiredTechnologies)
+			{
+				if (seen.insert(req).second)
+				{
+					bfs.push(req);
+				}
+			}
+		}
+		return seen;
+	};
+
+	// Hot Laboratory unlock (1100) and all its prerequisites must be Standard Lab (no soft-lock)
+	const auto hotLabClosure = closure(1100);
+	for (const int id : hotLabClosure)
+	{
+		EXPECT_EQ(byId.at(id)->labType, LabType::Standard) << "Soft-lock: tech " << id << " requires Hot Lab";
+	}
+
+	// Mass Driver closure: >= 25 techs across >= 5 categories
+	const auto massDriverClosure = closure(SpaceProgram::TechIdMassDriver);
+	std::set<std::string> mdCats;
+	for (const int id : massDriverClosure) { mdCats.insert(catById.at(id)); }
+	EXPECT_GE(massDriverClosure.size(), 25u);
+	EXPECT_GE(mdCats.size(), 5u);
+
+	// Orbital Colony Architecture closure: >= 35 techs across all 6 categories
+	const auto victoryClosure = closure(SpaceProgram::TechIdOrbitalArchitecture);
+	std::set<std::string> vCats;
+	for (const int id : victoryClosure) { vCats.insert(catById.at(id)); }
+	EXPECT_GE(victoryClosure.size(), 35u);
+	EXPECT_EQ(vCats.size(), 6u);
 }
