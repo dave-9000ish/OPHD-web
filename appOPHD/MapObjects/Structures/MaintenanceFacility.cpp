@@ -155,7 +155,7 @@ void MaintenanceFacility::repairPriorityStructures(StructureList& structures)
 
 void MaintenanceFacility::repairStructure(Structure* structure)
 {
-	if (structure->destroyed() || structure->underConstruction()) { return; }
+	if (structure->destroyed() || structure->underConstruction() || !structure->repairable()) { return; }
 
 	if (!canMakeRepairs()) { return; }
 
@@ -176,6 +176,9 @@ void MaintenanceFacility::repairStructure(Structure* structure)
 	}
 	else if (structure->isOperable())
 	{
+		const int repairThreshold = structure->isRoad() ? 90 : 75;
+		if (structure->integrity() >= repairThreshold) { return; }
+
 		--mMaterialsLevel;
 		++mAssignedPersonnel;
 		structure->integrity(100);

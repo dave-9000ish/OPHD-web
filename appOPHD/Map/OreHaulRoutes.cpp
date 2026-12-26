@@ -79,7 +79,7 @@ void OreHaulRoutes::updateRoutes()
 {
 	routeTable.clear();
 
-	const auto structureIsSmelter = [](const Structure& structure) { return structure.isSmelter(); };
+	const auto structureIsSmelter = [](const Structure& structure) { return structure.isSmelter() && structure.operational(); };
 	const auto structureIsOperableMine = [](const Structure& structure) { return structure.isMineFacility() && structure.isOperable(); };
 	const auto& smelters = mStructureManager.getStructures(structureIsSmelter);
 	const auto& mines = mStructureManager.getStructures(structureIsOperableMine);

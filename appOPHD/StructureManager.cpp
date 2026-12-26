@@ -710,7 +710,7 @@ NAS2D::Xml::XmlElement* StructureManager::serialize() const
 
 void StructureManager::updateStructures(StorableResources& resources, PopulationPool& population, StructureList& structures)
 {
-	mTotalEnergyOutput = 0;
+	mTotalEnergyOutput = mSpaceProgram.orbitalEnergyBonus(0);
 	mTotalEnergyUsed = 0;
 
 	std::ranges::stable_sort(
@@ -807,6 +807,10 @@ void StructureManager::updateStructure(StorableResources& resources, PopulationP
 		}
 
 		mTotalEnergyOutput += effectiveEnergyProduced(structure);
+		if (structure.structureId() == StructureID::SolarPlant && mSpaceProgram.solarPowerSats > 0)
+		{
+			mTotalEnergyOutput += std::min(mSpaceProgram.solarPowerSats, 4) * 500;
+		}
 		mTotalEnergyUsed += structure.energyRequirement();
 
 		structure.think();

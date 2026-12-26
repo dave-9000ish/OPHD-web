@@ -628,9 +628,10 @@ void MapViewState::notifyResearchCompleted(const Technology& technology)
 {
 	mColonyEvents.addModifier({"Research Breakthrough", 3, 0.0f, 5});
 	playSoundEffect(SoundEffect::ResearchComplete);
+	const std::string displayName = (technology.name == "Oribtal Mechanics") ? "Orbital Mechanics" : technology.name;
 	mNotificationArea.push({
 		"Research Completed",
-		"Research on " + technology.name + " has been completed.",
+		"Research on " + displayName + " has been completed.",
 		{{-1, -1}, 0},
 		NotificationArea::NotificationType::Information});
 }
