@@ -343,7 +343,17 @@ int main(int argc, char *argv[])
 	}
 	catch(const std::exception& e)
 	{
+		#ifdef __EMSCRIPTEN__
+		std::cerr << "Application Error: " << e.what() << std::endl;
+		EM_ASM({
+			const msg = UTF8ToString($0);
+			const loader = document.getElementById('loader');
+			if (loader) { loader.style.display = 'flex'; }
+			if (typeof showError === 'function') { showError('Application Error: ' + msg); }
+		}, e.what());
+		#else
 		doNonFatalErrorMessage("Application Error", e.what());
+		#endif
 	}
 
 	getImageCache().clear();

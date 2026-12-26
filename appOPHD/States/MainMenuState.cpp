@@ -290,6 +290,7 @@ NAS2D::State* MainMenuState::update()
 	}
 
 	lblVersion.update();
+	drawAlertToast(renderer);
 
 	mFade.update();
 	mFade.draw(renderer);

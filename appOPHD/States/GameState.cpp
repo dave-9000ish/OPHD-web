@@ -440,6 +440,7 @@ NAS2D::State* GameState::update()
 
 	auto& renderer = NAS2D::Utility<NAS2D::Renderer>::get();
 	drawTrackToast(renderer);
+	drawAlertToast(renderer);
 
 	mFade.update();
 	mFade.draw(renderer);

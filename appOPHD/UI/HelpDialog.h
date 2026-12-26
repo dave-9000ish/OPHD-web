@@ -2,9 +2,12 @@
 
 #include <libControls/Button.h>
 #include <libControls/ListBox.h>
-#include <libControls/TextArea.h>
 #include <libControls/Window.h>
 
+#include <NAS2D/Math/Rectangle.h>
+#include <NAS2D/Math/Vector.h>
+
+#include <cstddef>
 #include <cstdint>
 
 
@@ -12,6 +15,7 @@ namespace NAS2D
 {
 	enum class KeyCode : uint32_t;
 	enum class KeyModifier : uint16_t;
+	class Renderer;
 }
 
 
@@ -24,12 +28,19 @@ public:
 	void showTopic(std::size_t index);
 	void showAbout();
 
+protected:
+	void drawClientArea(NAS2D::Renderer& renderer) const override;
+
 private:
 	void onKeyDown(NAS2D::KeyCode key, NAS2D::KeyModifier mod, bool repeat);
+	void onMouseWheel(NAS2D::Vector<int> scrollAmount);
 	void onTopicSelected();
 	void onClose();
 
+	NAS2D::Rectangle<int> contentCardRect() const;
+
 	ListBox<> lstTopics;
-	TextArea txtContent;
 	Button btnClose;
+	int mScrollOffset = 0;
+	mutable int mMaxScrollOffset = 0;
 };
