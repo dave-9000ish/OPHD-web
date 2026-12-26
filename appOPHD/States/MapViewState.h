@@ -274,6 +274,8 @@ private:
 	void onToggleObjectivesDialog();
 	void updateObjectivesSnapshot();
 	void onOpenStructureReport(Structure& structure);
+	void hideInspectors();
+	bool hasActiveOverlayWindow() const;
 	void onReturnToGame();
 	void onGameOver();
 	void onVictoryContinue();
@@ -331,6 +333,10 @@ private:
 	SavedGameFile* mExistingToLoad = nullptr;
 	bool mModalActionButtonsDisabled{false};
 	bool mTurnsButtonEnabledBeforeModal{false};
+	bool mModalWasVisible{false};
+	bool mMetalSupplyWarningShown{false};
+	bool mSeedSmelterAgingWarningShown{false};
+	bool mMetalDecliningWarningShown{false};
 	std::size_t mAttentionCycleIndex{0};
 
 	ReportsState& mReportsState;

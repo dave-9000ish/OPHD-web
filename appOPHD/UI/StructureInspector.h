@@ -29,6 +29,9 @@ protected:
 	void onVisibilityChange(bool visible) override;
 	void onClose();
 	void onOpenReport();
+	void onAddCrew();
+	void onRemoveCrew();
+	void updateCrewButtons();
 
 	StringTable buildGenericStringTable() const;
 	StringTable buildSpecificStringTable(NAS2D::Point<int> position) const;
@@ -37,6 +40,8 @@ private:
 	const StructureManager& mStructureManager;
 	OpenReportDelegate mOpenReportHandler;
 	Button btnOpenReport;
+	Button btnRemoveCrew;
+	Button btnAddCrew;
 	Button btnClose;
 	const NAS2D::Image& mIcons;
 	const Structure* mStructure = nullptr;

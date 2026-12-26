@@ -29,6 +29,7 @@
 #include "../WebSync.h"
 #include "../MoraleString.h"
 #include "../SavedGameFile.h"
+#include "../StructureCatalog.h"
 #include "../StructureManager.h"
 #include "../Constants/Strings.h"
 
@@ -475,7 +476,7 @@ void MapViewState::updateFood()
 
 	for (const auto* foodProdcer : foodProducers)
 	{
-		if (foodProdcer->isOperable())
+		if (!foodProdcer->destroyed() && !foodProdcer->underConstruction())
 		{
 			mFood += foodProdcer->foodLevel();
 		}
@@ -913,6 +914,109 @@ void MapViewState::checkSurvivalWarnings()
 			{{-1, -1}, 0},
 			NotificationArea::NotificationType::Critical
 		});
+	}
+
+	// 4. Smelter & Common Metals economy status (resource panel footer + subtle edge-triggered notices)
+	int operationalSmelters = 0;
+	for (const auto* smelter : mStructureManager.getStructures([](const Structure& s) { return s.isSmelter(); }))
+	{
+		if (smelter->operational())
+		{
+			++operationalSmelters;
+		}
+	}
+
+	int activeMineRoutes = 0;
+	for (const auto* mine : mStructureManager.getStructures<MineFacility>())
+	{
+		if (mine->operational() && mOreHaulRoutes->hasRoute(*mine))
+		{
+			++activeMineRoutes;
+		}
+	}
+
+	if (operationalSmelters == 0)
+	{
+		mResourceBreakdownPanel.economyStatus("No operational Smelter - metal income halted", NAS2D::Color{238, 92, 92});
+	}
+	else if (activeMineRoutes == 0)
+	{
+		mResourceBreakdownPanel.economyStatus("Smelters: " + std::to_string(operationalSmelters) + " online | No active Mine haul route", NAS2D::Color{242, 188, 78});
+	}
+	else
+	{
+		mResourceBreakdownPanel.economyStatus("Smelters: " + std::to_string(operationalSmelters) + " online | Active Mines: " + std::to_string(activeMineRoutes), NAS2D::Color{155, 170, 190});
+	}
+
+	const int smelterCmCost = StructureCatalog::costToBuild(StructureID::Smelter).resources[0];
+	const int currentCm = mResourcesCount.resources[0];
+	const int previousCm = mResourceBreakdownPanel.previousResources().resources[0];
+
+	const bool metalSupplyAtRisk = (mTurnCount >= 5) && (currentCm < smelterCmCost) && (operationalSmelters == 0 || activeMineRoutes == 0);
+	if (metalSupplyAtRisk && !mMetalSupplyWarningShown)
+	{
+		mMetalSupplyWarningShown = true;
+		mNotificationArea.push({
+			"Metal Supply At Risk",
+			"Common Metals are below Smelter cost with no active Mine -> Smelter income. Deploy a RoboMiner on ore and keep Smelter tiles clear, or salvage spent landers.",
+			{{-1, -1}, 0},
+			NotificationArea::NotificationType::Warning
+		});
+	}
+	else if (!metalSupplyAtRisk)
+	{
+		mMetalSupplyWarningShown = false;
+	}
+
+	const bool hasPermanentSmelter = !mStructureManager.structureList(StructureID::Smelter).empty();
+	const Structure* agingSeedSmelter = nullptr;
+	int seedTurnsLeft = 0;
+	if (!hasPermanentSmelter)
+	{
+		for (const auto* s : mStructureManager.structureList(StructureID::SeedSmelter))
+		{
+			if (s && s->operational() && s->ages())
+			{
+				const int remaining = s->maxAge() - s->age();
+				if (remaining <= 35)
+				{
+					agingSeedSmelter = s;
+					seedTurnsLeft = remaining;
+					break;
+				}
+			}
+		}
+	}
+
+	if (agingSeedSmelter && !mSeedSmelterAgingWarningShown)
+	{
+		mSeedSmelterAgingWarningShown = true;
+		mNotificationArea.push({
+			"SEED Smelter Aging Out",
+			"Your SEED Smelter has ~" + std::to_string(std::max(0, seedTurnsLeft)) + " turns left and no permanent Smelter is built yet. Reserve CM:" + std::to_string(smelterCmCost) + " to build a permanent Smelter before it fails.",
+			agingSeedSmelter->xyz(),
+			NotificationArea::NotificationType::Warning
+		});
+	}
+	else if (!agingSeedSmelter)
+	{
+		mSeedSmelterAgingWarningShown = false;
+	}
+
+	const bool metalDeclining = (mTurnCount >= 10) && (currentCm > 0) && (currentCm <= 30) && (currentCm < previousCm);
+	if (metalDeclining && !mMetalDecliningWarningShown)
+	{
+		mMetalDecliningWarningShown = true;
+		mNotificationArea.push({
+			"Common Metals Declining",
+			"Common Metals are running low and draining faster than smelting output. Check Mine haul routes or pause non-essential structures.",
+			{{-1, -1}, 0},
+			NotificationArea::NotificationType::Warning
+		});
+	}
+	else if (currentCm > 35)
+	{
+		mMetalDecliningWarningShown = false;
 	}
 }
 

@@ -409,6 +409,7 @@ NAS2D::State* MapViewState::update()
 	}
 
 	updateModalActionButtons();
+	mModalWasVisible = modalUiElementDisplayed();
 	drawUI();
 
 	updateFade(renderer, mFade);
@@ -583,7 +584,19 @@ void MapViewState::onKeyDown(NAS2D::KeyCode key, NAS2D::KeyModifier mod, bool /*
 			break;
 
 		case NAS2D::KeyCode::Escape:
-			resetUi();
+			if (mModalWasVisible)
+			{
+				break;
+			}
+			if (mMapObjectPicker.isInserting() || hasActiveOverlayWindow())
+			{
+				resetUi();
+			}
+			else
+			{
+				mGameOptionsDialog.show();
+				updateModalActionButtons();
+			}
 			break;
 
 		case NAS2D::KeyCode::Enter:
@@ -820,8 +833,36 @@ void MapViewState::onMapObjectSelectionChanged()
 }
 
 
+void MapViewState::hideInspectors()
+{
+	mTileInspector.hide();
+	mRobotInspector.hide();
+	mStructureInspector.hide();
+	mFactoryProduction.hide();
+	mWarehouseInspector.hide();
+	mMineOperationsWindow.hide();
+}
+
+
+bool MapViewState::hasActiveOverlayWindow() const
+{
+	return mTileInspector.visible() ||
+		mStructureInspector.visible() ||
+		mFactoryProduction.visible() ||
+		mDiggerDirection.visible() ||
+		mAnnouncement.visible() ||
+		mWarehouseInspector.visible() ||
+		mMineOperationsWindow.visible() ||
+		mRobotInspector.visible() ||
+		mNotificationWindow.visible() ||
+		mCheatMenu.visible();
+}
+
+
 void MapViewState::onInspect(const MapCoordinate& tilePosition, bool inspectModifier)
 {
+	hideInspectors();
+
 	auto& tile = mTileMap->getTile(tilePosition);
 	if (!tile.hasMapObject())
 	{

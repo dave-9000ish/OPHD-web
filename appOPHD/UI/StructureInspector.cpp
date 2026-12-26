@@ -5,6 +5,7 @@
 #include "../StructureManager.h"
 #include "../MapObjects/Structure.h"
 #include "../MapObjects/Structures/FoodProduction.h"
+#include "../MapObjects/Structures/MaintenanceFacility.h"
 #include "../MapObjects/Structures/OreRefining.h"
 #include "../MapObjects/Structures/ResearchFacility.h"
 #include "../MapObjects/Structures/Residence.h"
@@ -351,12 +352,28 @@ namespace
 	}
 
 
+	StringTable maintenanceFacilityStringTable(const MaintenanceFacility& facility)
+	{
+		StringTable stringTable(2, 2);
+
+		stringTable[{0, 0}].text = "Maintenance Crew:";
+		stringTable[{1, 0}].text = std::to_string(facility.personnel()) + " / 10";
+
+		stringTable[{0, 1}].text = "Repair Supplies:";
+		stringTable[{1, 1}].text = facility.suppliesAvailable() ? "Available" : "Depleted";
+		stringTable[{1, 1}].textColor = facility.suppliesAvailable() ? NAS2D::Color{82, 224, 146} : NAS2D::Color{242, 188, 78};
+
+		return stringTable;
+	}
+
+
 	StringTable buildingSpecificStringTable(const Structure& structure, const StructureManager& structureManager)
 	{
 		const auto structureId = structure.structureId();
 
 		if (structureId == StructureID::CommTower) { return commTowerStringTable(structure, structureManager); }
 		if (structureId == StructureID::MassDriver) { return massDriverStringTable(structure); }
+		if (const auto* maintenance = dynamic_cast<const MaintenanceFacility*>(&structure)) { return maintenanceFacilityStringTable(*maintenance); }
 		if (const auto* foodProduction = dynamic_cast<const FoodProduction*>(&structure)) { return foodProductionStringTable(*foodProduction); }
 		if (const auto* oreRefining = dynamic_cast<const OreRefining*>(&structure)) { return oreRefiningStringTable(*oreRefining); }
 		if (structureId == StructureID::Recycling) { return recyclingStringTable(structure); }
@@ -374,13 +391,19 @@ StructureInspector::StructureInspector(const StructureManager& structureManager,
 	mStructureManager{structureManager},
 	mOpenReportHandler{openReportHandler},
 	btnOpenReport{"Open Report", {95, 22}, {this, &StructureInspector::onOpenReport}},
+	btnRemoveCrew{"- Crew", {68, 22}, {this, &StructureInspector::onRemoveCrew}},
+	btnAddCrew{"+ Crew", {68, 22}, {this, &StructureInspector::onAddCrew}},
 	btnClose{"Close", {56, 22}, {this, &StructureInspector::onClose}},
 	mIcons{getImage("ui/icons.png")}
 {
 	size(windowSizeMin);
 	add(btnOpenReport, {constants::Margin, area().size.y - btnOpenReport.size().y - constants::Margin});
+	add(btnRemoveCrew, {constants::Margin, area().size.y - btnRemoveCrew.size().y - constants::Margin});
+	add(btnAddCrew, {constants::Margin + 74, area().size.y - btnAddCrew.size().y - constants::Margin});
 	add(btnClose, area().size - btnClose.size() - NAS2D::Vector{constants::Margin, constants::Margin});
 	btnOpenReport.visible(false);
+	btnRemoveCrew.visible(false);
+	btnAddCrew.visible(false);
 }
 
 
@@ -405,11 +428,20 @@ void StructureInspector::showStructure(Structure& structure)
 
 	size(windowSize);
 
-	btnOpenReport.position({area().position.x + constants::Margin, area().endPoint().y - btnOpenReport.size().y - constants::Margin});
-	btnOpenReport.visible(mOpenReportHandler && hasMatchingReport(structure));
-	btnClose.position(area().endPoint() - btnClose.size() - NAS2D::Vector{constants::Margin, constants::Margin});
-
 	show();
+
+	const int buttonY = area().endPoint().y - btnClose.size().y - constants::Margin;
+	btnOpenReport.position({area().position.x + constants::Margin, buttonY});
+	btnOpenReport.visible(mOpenReportHandler && hasMatchingReport(structure));
+
+	const bool isMaintenance = dynamic_cast<MaintenanceFacility*>(mEditableStructure) != nullptr;
+	btnRemoveCrew.position({area().position.x + constants::Margin, buttonY});
+	btnAddCrew.position({area().position.x + constants::Margin + btnRemoveCrew.size().x + 6, buttonY});
+	btnRemoveCrew.visible(isMaintenance);
+	btnAddCrew.visible(isMaintenance);
+	updateCrewButtons();
+
+	btnClose.position(area().endPoint() - btnClose.size() - NAS2D::Vector{constants::Margin, constants::Margin});
 }
 
 
@@ -448,6 +480,36 @@ void StructureInspector::onOpenReport()
 		auto* target = mEditableStructure;
 		visible(false);
 		mOpenReportHandler(*target);
+	}
+}
+
+
+void StructureInspector::onAddCrew()
+{
+	if (auto* facility = dynamic_cast<MaintenanceFacility*>(mEditableStructure))
+	{
+		facility->addPersonnel();
+		updateCrewButtons();
+	}
+}
+
+
+void StructureInspector::onRemoveCrew()
+{
+	if (auto* facility = dynamic_cast<MaintenanceFacility*>(mEditableStructure))
+	{
+		facility->removePersonnel();
+		updateCrewButtons();
+	}
+}
+
+
+void StructureInspector::updateCrewButtons()
+{
+	if (auto* facility = dynamic_cast<MaintenanceFacility*>(mEditableStructure))
+	{
+		btnRemoveCrew.enabled(facility->personnel() > 1);
+		btnAddCrew.enabled(facility->personnel() < 10);
 	}
 }
 

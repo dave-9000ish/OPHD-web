@@ -3,6 +3,11 @@
 #include <libControls/Window.h>
 #include <libControls/Button.h>
 
+#include <NAS2D/Renderer/Color.h>
+
+#include <string>
+#include <vector>
+
 
 class WindowStack;
 struct ColonyShipLanders;
@@ -34,6 +39,8 @@ protected:
 
 private:
 	const NAS2D::Image& mHeader;
-	std::string mMessage;
+	std::string mStatusBadge;
+	NAS2D::Color mStatusColor{NAS2D::Color::White};
+	std::vector<std::string> mDetailLines;
 	Button btnClose;
 };

@@ -28,7 +28,14 @@ ResourceBreakdownPanel::ResourceBreakdownPanel() :
 	mIcons{getImage("ui/icons.png")},
 	mSkin{loadRectangleSkin("ui/skin/window")}
 {
-	size({294, 92});
+	size({344, 118});
+}
+
+
+void ResourceBreakdownPanel::economyStatus(std::string text, NAS2D::Color color)
+{
+	mEconomyStatus = std::move(text);
+	mEconomyStatusColor = color;
 }
 
 
@@ -52,10 +59,20 @@ void ResourceBreakdownPanel::draw(NAS2D::Renderer& renderer) const
 		renderer.drawSubImage(mIcons, position, imageRect);
 		renderer.drawText(mFont, text, position + NAS2D::Vector{23, 0}, NAS2D::Color::White);
 		const auto valueString = std::to_string(value);
-		renderer.drawText(mFont, valueString, position + NAS2D::Vector{206 - mFont.width(valueString), 0}, NAS2D::Color::White);
+		renderer.drawText(mFont, valueString, position + NAS2D::Vector{224 - mFont.width(valueString), 0}, NAS2D::Color::White);
 		const auto diff = value - oldValue;
-		drawTrendIcon(renderer, mIcons, changeIconImageRects, diff, position + NAS2D::Vector{218, 3});
-		drawTrendLabel(renderer, mFont, diff, position + NAS2D::Vector{232, 0});
+		drawTrendIcon(renderer, mIcons, changeIconImageRects, diff, position + NAS2D::Vector{236, 3});
+		drawTrendLabel(renderer, mFont, diff, position + NAS2D::Vector{250, 0});
 		position.y += 20;
+	}
+
+	renderer.drawLine(
+		NAS2D::Point<int>{mRect.position.x + 10, mRect.position.y + 92},
+		NAS2D::Point<int>{mRect.endPoint().x - 10, mRect.position.y + 92},
+		NAS2D::Color{44, 58, 76}
+	);
+	if (!mEconomyStatus.empty())
+	{
+		renderer.drawText(mFont, mEconomyStatus, NAS2D::Point<int>{mRect.position.x + 10, mRect.position.y + 98}, mEconomyStatusColor);
 	}
 }

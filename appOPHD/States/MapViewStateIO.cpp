@@ -397,6 +397,31 @@ void MapViewState::load(SavedGameFile& savedGameFile)
 	updatePlayerResources();
 	updateResearch();
 
+	{
+		int operationalSmelters = 0;
+		for (const auto* smelter : mStructureManager.getStructures([](const Structure& s) { return s.isSmelter(); }))
+		{
+			if (smelter->operational()) { ++operationalSmelters; }
+		}
+		int activeMineRoutes = 0;
+		for (const auto* mine : mStructureManager.getStructures<MineFacility>())
+		{
+			if (mine->operational() && mOreHaulRoutes->hasRoute(*mine)) { ++activeMineRoutes; }
+		}
+		if (operationalSmelters == 0)
+		{
+			mResourceBreakdownPanel.economyStatus("No operational Smelter - metal income halted", NAS2D::Color{238, 92, 92});
+		}
+		else if (activeMineRoutes == 0)
+		{
+			mResourceBreakdownPanel.economyStatus("Smelters: " + std::to_string(operationalSmelters) + " online | No active Mine haul route", NAS2D::Color{242, 188, 78});
+		}
+		else
+		{
+			mResourceBreakdownPanel.economyStatus("Smelters: " + std::to_string(operationalSmelters) + " online | Active Mines: " + std::to_string(activeMineRoutes), NAS2D::Color{155, 170, 190});
+		}
+	}
+
 	if (mTurnCount == 0)
 	{
 		if (mStructureManager.count() == 0)

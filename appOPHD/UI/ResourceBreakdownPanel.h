@@ -4,9 +4,12 @@
 
 #include <libControls/Control.h>
 
+#include <NAS2D/Renderer/Color.h>
+#include <NAS2D/Renderer/RectangleSkin.h>
 #include <NAS2D/Resource/Font.h>
 #include <NAS2D/Resource/Image.h>
-#include <NAS2D/Renderer/RectangleSkin.h>
+
+#include <string>
 
 
 class ResourceBreakdownPanel : public Control
@@ -17,6 +20,7 @@ public:
 	void playerResources(const StorableResources* resources) { mPlayerResources = resources; }
 	void previousResources(const StorableResources& resources) { mPreviousResources = resources; }
 	StorableResources& previousResources() { return mPreviousResources; }
+	void economyStatus(std::string text, NAS2D::Color color);
 	void draw(NAS2D::Renderer& renderer) const override;
 
 private:
@@ -26,4 +30,6 @@ private:
 
 	StorableResources mPreviousResources;
 	const StorableResources* mPlayerResources = nullptr;
+	std::string mEconomyStatus;
+	NAS2D::Color mEconomyStatusColor{155, 170, 190};
 };
