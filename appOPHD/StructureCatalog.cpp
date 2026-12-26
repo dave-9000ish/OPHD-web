@@ -217,6 +217,7 @@ void StructureCatalog::init(const std::string& filename)
 	verifyStructureTypeOrder();
 	structureTypes[typeIndex(StructureID::SeedFactory)].spritePath = "structures/seed_factory.sprite";
 	structureTypes[typeIndex(StructureID::SeedSmelter)].spritePath = "structures/seed_smelter.sprite";
+	structureTypes[typeIndex(StructureID::Chap)].operationalCost.resources[0] = 1;
 	recycleValueTable = buildRecycleValueTable(defaultRecyclePercent);
 }
 

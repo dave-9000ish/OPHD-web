@@ -253,9 +253,9 @@ void MapViewState::updateMorale()
 	// negative
 	mMorale.journalMoraleChange({moraleString(MoraleIndexs::Deaths), -deathCount});
 	mMorale.journalMoraleChange({moraleString(MoraleIndexs::ResidentialOverflow), -residentialOverCapacityHit});
-	mMorale.journalMoraleChange({moraleString(MoraleIndexs::BiowasteOverflow), -bioWasteAccumulation * 2}); // TODO 2 is a magic number
-	mMorale.journalMoraleChange({moraleString(MoraleIndexs::StructuresDisabled), -structuresDisabled});
-	mMorale.journalMoraleChange({moraleString(MoraleIndexs::StructuresDestroyed), -structuresDestroyed});
+	mMorale.journalMoraleChange({moraleString(MoraleIndexs::BiowasteOverflow), -std::min(bioWasteAccumulation * 2, 6)});
+	mMorale.journalMoraleChange({moraleString(MoraleIndexs::StructuresDisabled), -std::min(structuresDisabled, 6)});
+	mMorale.journalMoraleChange({moraleString(MoraleIndexs::StructuresDestroyed), -std::min(structuresDestroyed, 6)});
 	mMorale.journalMoraleChange({"Food Production Issues", -foodProductionHit});
 
 
@@ -273,7 +273,7 @@ void MapViewState::updateMorale()
 
 	if (mResearchEffects.moraleBonusPoints() > 0)
 	{
-		mMorale.journalMoraleChange({"Research & Welfare", mResearchEffects.moraleBonusPoints()});
+		mMorale.journalMoraleChange({"Research and Welfare", mResearchEffects.moraleBonusPoints()});
 	}
 
 	if (mSpaceProgram.surveyMoraleBonus() > 0)
@@ -310,7 +310,7 @@ void MapViewState::notifyBirthsAndDeaths()
 	{
 		mNotificationArea.push({
 			"Colonist Died",
-			std::to_string(deathCount) + (birthCount > 1 ? " colonists met their demise." : " colonist met their demise."),
+			std::to_string(deathCount) + (deathCount > 1 ? " colonists met their demise." : " colonist met their demise."),
 			{{-1, -1}, 0},
 			NotificationArea::NotificationType::Warning});
 	}

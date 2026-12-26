@@ -60,7 +60,7 @@ void OreRefining::updateProduction()
 	{
 		if (ore.resources[i] >= SmeltingMinimumResourcesCount)
 		{
-			const int baseOutput = SmeltingMinimumResourcesCount / OreConversionDivisor[i];
+			const int baseOutput = (i == 0) ? 12 : (SmeltingMinimumResourcesCount / OreConversionDivisor[i]);
 			const int boostedOutput = (mOutputBonus > 0.0f)
 				? std::max(baseOutput, static_cast<int>(std::lround(static_cast<float>(baseOutput) * (1.0f + mOutputBonus))))
 				: baseOutput;

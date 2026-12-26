@@ -15,7 +15,7 @@ const std::array MoraleStringTable =
 	std::string{"Births"},
 	std::string{"Deaths"},
 	std::string{"No active Food Production"},
-	std::string{"Parks & Arboretums"},
+	std::string{"Parks and Arboretums"},
 	std::string{"Recreational Facilities"},
 	std::string{"Luxury Availability"},
 	std::string{"Residential Over Capacity"},

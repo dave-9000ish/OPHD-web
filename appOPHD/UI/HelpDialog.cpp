@@ -47,7 +47,10 @@ namespace
 			"- Watch the Orbit countdown in the top-right bar and deploy your Cargo and Colonist Landers before the colony ship de-orbits.\n"
 			"\n"
 			"## Early Survival Tips\n"
+			"! Build your first Agricultural Dome and CHAP Facility BEFORE spending early Common Metals on extra robots or storage.\n"
 			"! Build Storage Tanks BEFORE bulldozing spent landers. Your Command Center holds only 62 of each resource, so excess salvage is lost.\n"
+			"- Build Police stations (surface and underground) early to keep crime below 30.\n"
+			"- Match Lab and Factory expansion to your available Workers and Scientists so unstaffed buildings do not drag down morale.\n"
 			"- Hold off on a second Smelter until your economy stabilizes (around turn 150).\n"
 			"- Keep power positive and build a Warehouse early for Trucks and supplies."
 		},
