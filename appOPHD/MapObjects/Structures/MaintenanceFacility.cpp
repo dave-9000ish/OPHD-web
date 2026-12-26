@@ -81,7 +81,10 @@ bool MaintenanceFacility::personnelAvailable() const
 
 void MaintenanceFacility::addPriorityStructure(Structure* structure)
 {
-	mPriorityList.push_back(structure);
+	if (std::find(mPriorityList.begin(), mPriorityList.end(), structure) == mPriorityList.end())
+	{
+		mPriorityList.push_back(structure);
+	}
 }
 
 
@@ -137,7 +140,8 @@ void MaintenanceFacility::moveStructureToBack(StructureList& structures, Structu
 
 void MaintenanceFacility::repairPriorityStructures(StructureList& structures)
 {
-	for (auto* structure : mPriorityList)
+	const auto snapshot = mPriorityList;
+	for (auto* structure : snapshot)
 	{
 		if (!canMakeRepairs()) { return; }
 
@@ -145,7 +149,7 @@ void MaintenanceFacility::repairPriorityStructures(StructureList& structures)
 
 		moveStructureToBack(structures, structure);
 
-		if (structure->operational())
+		if (structure->operational() || structure->destroyed())
 		{
 			removePriorityStructure(structure);
 		}
