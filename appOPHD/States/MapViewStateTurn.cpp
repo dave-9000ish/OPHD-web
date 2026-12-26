@@ -948,6 +948,16 @@ void MapViewState::checkSurvivalWarnings()
 		mResourceBreakdownPanel.economyStatus("Smelters: " + std::to_string(operationalSmelters) + " online | Active Mines: " + std::to_string(activeMineRoutes), NAS2D::Color{155, 170, 190});
 	}
 
+	StorableResources totalUpkeep;
+	for (const auto* s : mStructureManager.allStructures())
+	{
+		if (s->operational() && !s->isIdle())
+		{
+			totalUpkeep += s->resourcesIn();
+		}
+	}
+	mResourceBreakdownPanel.operationalUpkeep(totalUpkeep);
+
 	const int smelterCmCost = StructureCatalog::costToBuild(StructureID::Smelter).resources[0];
 	const int currentCm = mResourcesCount.resources[0];
 	const int previousCm = mResourceBreakdownPanel.previousResources().resources[0];

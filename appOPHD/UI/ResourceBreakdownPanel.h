@@ -21,6 +21,7 @@ public:
 	void previousResources(const StorableResources& resources) { mPreviousResources = resources; }
 	StorableResources& previousResources() { return mPreviousResources; }
 	void economyStatus(std::string text, NAS2D::Color color);
+	void operationalUpkeep(const StorableResources& upkeep) { mOperationalUpkeep = upkeep; }
 	void draw(NAS2D::Renderer& renderer) const override;
 
 private:
@@ -29,6 +30,7 @@ private:
 	NAS2D::RectangleSkin mSkin;
 
 	StorableResources mPreviousResources;
+	StorableResources mOperationalUpkeep;
 	const StorableResources* mPlayerResources = nullptr;
 	std::string mEconomyStatus;
 	NAS2D::Color mEconomyStatusColor{155, 170, 190};

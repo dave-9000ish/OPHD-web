@@ -28,7 +28,7 @@ ResourceBreakdownPanel::ResourceBreakdownPanel() :
 	mIcons{getImage("ui/icons.png")},
 	mSkin{loadRectangleSkin("ui/skin/window")}
 {
-	size({344, 118});
+	size({404, 118});
 }
 
 
@@ -47,14 +47,14 @@ void ResourceBreakdownPanel::draw(NAS2D::Renderer& renderer) const
 
 	const std::array resources
 	{
-		std::tuple{ResourceImageRectsRefined[0], ResourceNamesRefined[0], mPlayerResources->resources[0], mPreviousResources.resources[0]},
-		std::tuple{ResourceImageRectsRefined[1], ResourceNamesRefined[1], mPlayerResources->resources[1], mPreviousResources.resources[1]},
-		std::tuple{ResourceImageRectsRefined[2], ResourceNamesRefined[2], mPlayerResources->resources[2], mPreviousResources.resources[2]},
-		std::tuple{ResourceImageRectsRefined[3], ResourceNamesRefined[3], mPlayerResources->resources[3], mPreviousResources.resources[3]},
+		std::tuple{ResourceImageRectsRefined[0], ResourceNamesRefined[0], mPlayerResources->resources[0], mPreviousResources.resources[0], mOperationalUpkeep.resources[0]},
+		std::tuple{ResourceImageRectsRefined[1], ResourceNamesRefined[1], mPlayerResources->resources[1], mPreviousResources.resources[1], mOperationalUpkeep.resources[1]},
+		std::tuple{ResourceImageRectsRefined[2], ResourceNamesRefined[2], mPlayerResources->resources[2], mPreviousResources.resources[2], mOperationalUpkeep.resources[2]},
+		std::tuple{ResourceImageRectsRefined[3], ResourceNamesRefined[3], mPlayerResources->resources[3], mPreviousResources.resources[3], mOperationalUpkeep.resources[3]},
 	};
 
 	auto position = mRect.position + NAS2D::Vector{10, 10};
-	for (const auto& [imageRect, text, value, oldValue] : resources)
+	for (const auto& [imageRect, text, value, oldValue, upkeep] : resources)
 	{
 		renderer.drawSubImage(mIcons, position, imageRect);
 		renderer.drawText(mFont, text, position + NAS2D::Vector{23, 0}, NAS2D::Color::White);
@@ -63,6 +63,9 @@ void ResourceBreakdownPanel::draw(NAS2D::Renderer& renderer) const
 		const auto diff = value - oldValue;
 		drawTrendIcon(renderer, mIcons, changeIconImageRects, diff, position + NAS2D::Vector{236, 3});
 		drawTrendLabel(renderer, mFont, diff, position + NAS2D::Vector{250, 0});
+		const std::string upkeepStr = (upkeep > 0) ? ("-" + std::to_string(upkeep) + "/t") : "0/t";
+		const auto upkeepColor = (upkeep > 0) ? NAS2D::Color{242, 188, 78} : NAS2D::Color{110, 128, 148};
+		renderer.drawText(mFont, upkeepStr, NAS2D::Point<int>{mRect.endPoint().x - 10 - mFont.width(upkeepStr), position.y}, upkeepColor);
 		position.y += 20;
 	}
 

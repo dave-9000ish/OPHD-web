@@ -420,6 +420,16 @@ void MapViewState::load(SavedGameFile& savedGameFile)
 		{
 			mResourceBreakdownPanel.economyStatus("Smelters: " + std::to_string(operationalSmelters) + " online | Active Mines: " + std::to_string(activeMineRoutes), NAS2D::Color{155, 170, 190});
 		}
+
+		StorableResources totalUpkeep;
+		for (const auto* s : mStructureManager.allStructures())
+		{
+			if (s->operational() && !s->isIdle())
+			{
+				totalUpkeep += s->resourcesIn();
+			}
+		}
+		mResourceBreakdownPanel.operationalUpkeep(totalUpkeep);
 	}
 
 	if (mTurnCount == 0)

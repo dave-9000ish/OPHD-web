@@ -13,6 +13,7 @@
 #include <NAS2D/Utility.h>
 #include <NAS2D/Renderer/Renderer.h>
 #include <NAS2D/Resource/Font.h>
+#include <NAS2D/Resource/Image.h>
 #include <NAS2D/Resource/Sprite.h>
 
 #include <algorithm>
@@ -184,46 +185,47 @@ namespace
 		StructureID id;
 		const char* placement;
 		const char* unlockTech;
+		const char* guideImage;
 		const char* overview;
 		const char* tips;
 	};
 
 	constexpr std::array StructureCatalogRefs{
 		// Surface structures
-		StructureRef{StructureID::CommandCenter, "SURFACE", "Deployed by SEED Lander", "Core nerve center of your colony. Houses temporary rations, minimal refined ore storage (62 each), and initial robot command (3 slots).", "Build Storage Tanks before salvaging spent landers. Keep connected via Tubes to all active colony buildings."},
-		StructureRef{StructureID::SeedPower, "SURFACE", "Deployed by SEED Lander", "Starter power module deployed on the NW corner of the SEED cluster (+50 energy, zero workers required).", "Lasts ~150 turns. Build Solar Panel Arrays or advanced generators before it ages out."},
-		StructureRef{StructureID::SeedFactory, "SURFACE", "Deployed by SEED Lander", "Compact starter factory on the SW corner of the SEED cluster. Manufactures field Robots and Haul Trucks.", "Requires 2 workers (activates once colonists land) and expires at ~150 turns. Replace with a permanent Surface Factory before then."},
-		StructureRef{StructureID::SeedSmelter, "SURFACE", "Deployed by SEED Lander", "Compact starter smelter on the SE corner of the SEED cluster (250 raw / 125 refined storage).", "Requires 2 workers (activates once colonists land) and expires at ~150 turns. Keep adjacent surface tiles clear for haul trucks and build a permanent Smelter before turn ~150."},
-		StructureRef{StructureID::Agridome, "SURFACE", "Available at Start", "Produces fresh food (+10/turn) and stores up to 1,000 rations. Keeps colonists fed and boosts confidence that the colony will not starve.", "Build extra domes before landing large waves of colonists. Surplus food automatically backs up to Command Centers."},
-		StructureRef{StructureID::Chap, "SURFACE", "Available at Start", "Closed Habitat Atmospheric Production supplies breathable air and life support to all Tube-connected structures.", "Without an operational CHAP, connected buildings shut down. Keep power surplus high to avoid life-support blackouts."},
-		StructureRef{StructureID::CommTower, "SURFACE", "Available at Start", "Extends remote telemetry range for field robots (RoboMiners, RoboDiggers, RoboDozers) beyond the Command Center.", "Build chains of towers toward distant ore veins. Research Communications upgrades or launch a Commsat for global range."},
-		StructureRef{StructureID::Smelter, "SURFACE", "Available at Start", "Refines raw ore hauled by Trucks from Mine Facilities into Common Metals, Common Minerals, Rare Metals, and Rare Minerals.", "Keep adjacent surface tiles clear of Tubes and buildings so Trucks can reach it. Replace your aging SEED Smelter before turn ~150."},
-		StructureRef{StructureID::SolarPanel1, "SURFACE", "Available at Start", "Generates clean baseline electricity from sunlight with zero workers required.", "Low upkeep early power. Photovoltaic Cells and Solar Physics research permanently boost solar panel output."},
-		StructureRef{StructureID::StorageTanks, "SURFACE", "Available at Start", "High-capacity tanks storing refined Metals and Minerals for construction and factory production.", "Always build Storage Tanks before bulldozing spent landers so salvage is not wasted above the Command Center's 62-unit cap."},
-		StructureRef{StructureID::Warehouse, "SURFACE", "Available at Start", "Stores manufactured goods (Trucks, Clothing, Medicine, Maintenance Parts) and overflow Robots when Command Capacity is full.", "Factories producing non-robot items pause without an operational Warehouse that has free space."},
-		StructureRef{StructureID::SurfaceFactory, "SURFACE", "Available at Start", "Manufactures field Robots (Dozer, Digger, Miner) and Trucks using refined metals and minerals.", "Use the new Always On vs Set Count (x1-x99) mode so you do not flood your colony with unwanted robots."},
-		StructureRef{StructureID::RobotCommand, "SURFACE", "Available at Start", "Centralized robot control hub adding +10 active Robot Command capacity above your base 3 slots.", "Only build extra centers once you plan to operate more than 3 robots (or 13 with one center). Research boosts capacity per center."},
-		StructureRef{StructureID::MaintenanceFacility, "SURFACE", "Available at Start", "Houses repair crews who consume Maintenance Parts to restore damaged or aging structures.", "Inspect a Maintenance Facility directly to adjust crew size (1-10) using the - Crew / + Crew buttons."},
-		StructureRef{StructureID::SurfacePolice, "SURFACE", "Available at Start", "Reduces crime in nearby surface structures to keep morale steady and prevent sabotage.", "Toggle the Police overlay (bottom-right star icon) to check coverage radius."},
-		StructureRef{StructureID::Road, "SURFACE", "Available at Start", "Paved surface lanes that allow Ore Haul Trucks to move faster between Mines and Smelters.", "Lay straight road runs linking busy Mine Facilities directly to your primary Smelter."},
-		StructureRef{StructureID::HotLaboratory, "SURFACE", "Tech: Theoretical Physics", "Dedicated high-energy research facility for hazardous experiments (Hot research topics).", "Unlocks via Standard Lab research (Xeno Electronics -> Theoretical Physics). Additional Hot Labs stack Hot pts/turn."},
-		StructureRef{StructureID::Recycling, "SURFACE", "Tech: Mineralogy", "Processes colony biowaste overflow from Residences and supports cleaner long-term colony growth.", "Build before residential waste overflows and drags morale down."},
-		StructureRef{StructureID::FusionReactor, "SURFACE", "Tech: Fusion Reactor", "Endgame high-output power plant using magnetically confined plasma to drive late-game industry.", "Required to be operational before firing the final Orbital Colony Payload."},
-		StructureRef{StructureID::SolarPlant, "SURFACE", "Tech: Orbital Mechanics", "Solar Powersat Receiver Array (rectenna) that harvests microwave power beamed from Solar PowerSats in orbit.", "Each operational array adds +500 energy per Solar PowerSat in orbit (up to 4 satellites)."},
-		StructureRef{StructureID::MassDriver, "SURFACE", "Tech: Electromagnetic Mass Driver", "Electromagnetic rail launcher that accelerates satellites and the final Orbital Colony Payload into orbit.", "Double-click the Mass Driver (or open Reports -> Space Ports) to launch satellites and track victory requirements."},
+		StructureRef{StructureID::CommandCenter, "SURFACE", "Deployed by SEED Lander", "command_center.png", "Core nerve center of your colony. Houses temporary rations, minimal refined ore storage (62 each), and initial robot command (3 slots).", "Build Storage Tanks before salvaging spent landers. Keep connected via Tubes to all active colony buildings."},
+		StructureRef{StructureID::SeedPower, "SURFACE", "Deployed by SEED Lander", "seed_power.png", "Starter power module deployed on the NW corner of the SEED cluster (+50 energy, zero workers required).", "Lasts ~150 turns. Build Solar Panel Arrays or advanced generators before it ages out."},
+		StructureRef{StructureID::SeedFactory, "SURFACE", "Deployed by SEED Lander", "seed_factory.png", "Compact starter factory on the SW corner of the SEED cluster. Manufactures field Robots and Haul Trucks.", "Requires 2 workers (activates once colonists land) and expires at ~150 turns. Replace with a permanent Surface Factory before then."},
+		StructureRef{StructureID::SeedSmelter, "SURFACE", "Deployed by SEED Lander", "seed_smelter.png", "Compact starter smelter on the SE corner of the SEED cluster (250 raw / 125 refined storage).", "Requires 2 workers (activates once colonists land) and expires at ~150 turns. Keep adjacent surface tiles clear for haul trucks and build a permanent Smelter before turn ~150."},
+		StructureRef{StructureID::Agridome, "SURFACE", "Available at Start", "agridome.png", "Produces fresh food (+10/turn) and stores up to 1,000 rations. Keeps colonists fed and boosts confidence that the colony will not starve.", "Build extra domes before landing large waves of colonists. Surplus food automatically backs up to Command Centers."},
+		StructureRef{StructureID::Chap, "SURFACE", "Available at Start", "chap.png", "Closed Habitat Atmospheric Production supplies breathable air and life support to all Tube-connected structures.", "Without an operational CHAP, connected buildings shut down. Keep power surplus high to avoid life-support blackouts."},
+		StructureRef{StructureID::CommTower, "SURFACE", "Available at Start", "comm_tower.png", "Extends remote telemetry range for field robots (RoboMiners, RoboDiggers, RoboDozers) beyond the Command Center.", "Build chains of towers toward distant ore veins. Research Communications upgrades or launch a Commsat for global range."},
+		StructureRef{StructureID::Smelter, "SURFACE", "Available at Start", "smelter.png", "Refines raw ore hauled by Trucks from Mine Facilities into Common Metals, Common Minerals, Rare Metals, and Rare Minerals.", "Keep adjacent surface tiles clear of Tubes and buildings so Trucks can reach it. Replace your aging SEED Smelter before turn ~150."},
+		StructureRef{StructureID::SolarPanel1, "SURFACE", "Available at Start", "solar_panel.png", "Generates clean baseline electricity from sunlight with zero workers required.", "Low upkeep early power. Photovoltaic Cells and Solar Physics research permanently boost solar panel output."},
+		StructureRef{StructureID::StorageTanks, "SURFACE", "Available at Start", "storage_tanks.png", "High-capacity tanks storing refined Metals and Minerals for construction and factory production.", "Always build Storage Tanks before bulldozing spent landers so salvage is not wasted above the Command Center's 62-unit cap."},
+		StructureRef{StructureID::Warehouse, "SURFACE", "Available at Start", "warehouse.png", "Stores manufactured goods (Trucks, Clothing, Medicine, Maintenance Parts) and overflow Robots when Command Capacity is full.", "Factories producing non-robot items pause without an operational Warehouse that has free space."},
+		StructureRef{StructureID::SurfaceFactory, "SURFACE", "Available at Start", "surface_factory.png", "Manufactures field Robots (Dozer, Digger, Miner) and Trucks using refined metals and minerals.", "Use the new Always On vs Set Count (x1-x99) mode so you do not flood your colony with unwanted robots."},
+		StructureRef{StructureID::RobotCommand, "SURFACE", "Available at Start", "robot_command.png", "Centralized robot control hub adding +10 active Robot Command capacity above your base 3 slots.", "Only build extra centers once you plan to operate more than 3 robots (or 13 with one center). Research boosts capacity per center."},
+		StructureRef{StructureID::MaintenanceFacility, "SURFACE", "Available at Start", "maintenance.png", "Houses repair crews who consume Maintenance Parts to restore damaged or aging structures.", "Inspect a Maintenance Facility directly to adjust crew size (1-10) using the - Crew / + Crew buttons."},
+		StructureRef{StructureID::SurfacePolice, "SURFACE", "Available at Start", "police_surface.png", "Reduces crime in nearby surface structures to keep morale steady and prevent sabotage.", "Toggle the Police overlay (bottom-right star icon) to check coverage radius."},
+		StructureRef{StructureID::Road, "SURFACE", "Available at Start", "road.png", "Paved surface lanes that allow Ore Haul Trucks to move faster between Mines and Smelters.", "Lay straight road runs linking busy Mine Facilities directly to your primary Smelter."},
+		StructureRef{StructureID::HotLaboratory, "SURFACE", "Tech: Theoretical Physics", "hot_lab.png", "Dedicated high-energy research facility for hazardous experiments (Hot research topics).", "Unlocks via Standard Lab research (Xeno Electronics -> Theoretical Physics). Additional Hot Labs stack Hot pts/turn."},
+		StructureRef{StructureID::Recycling, "SURFACE", "Tech: Mineralogy", "recycling.png", "Processes colony biowaste overflow from Residences and supports cleaner long-term colony growth.", "Build before residential waste overflows and drags morale down."},
+		StructureRef{StructureID::FusionReactor, "SURFACE", "Tech: Fusion Reactor", "fusion_reactor.png", "Endgame high-output power plant using magnetically confined plasma to drive late-game industry.", "Required to be operational before firing the final Orbital Colony Payload."},
+		StructureRef{StructureID::SolarPlant, "SURFACE", "Tech: Orbital Mechanics", "solar_plant.png", "Solar Powersat Receiver Array (rectenna) that harvests microwave power beamed from Solar PowerSats in orbit.", "Each operational array adds +500 energy per Solar PowerSat in orbit (up to 4 satellites)."},
+		StructureRef{StructureID::MassDriver, "SURFACE", "Tech: Electromagnetic Mass Driver", "mass_driver.png", "Electromagnetic rail launcher that accelerates satellites and the final Orbital Colony Payload into orbit.", "Double-click the Mass Driver (or open Reports -> Space Ports) to launch satellites and track victory requirements."},
 		// Underground structures
-		StructureRef{StructureID::AirShaft, "UNDERGROUND", "Dug by RoboDigger", "Vertical shaft connecting the surface to underground levels (1-4) and carrying power, air, and Tube access.", "Click an Air Shaft to descend (Shift + click to ascend). Dig deeper levels for extra space and ore."},
-		StructureRef{StructureID::Residence, "UNDERGROUND", "Available at Start", "Sheltered underground housing for colonists. Supports growth and protects inhabitants from solar storms.", "Keep residential capacity above population to avoid crowding penalties and morale loss."},
-		StructureRef{StructureID::UndergroundFactory, "UNDERGROUND", "Available at Start", "Produces colony consumer goods: Clothing (for Commercial luxury demand), Medicine, and Maintenance Parts.", "Keep Clothing, Medicine, and Maintenance Parts on Always On with a Warehouse connected."},
-		StructureRef{StructureID::Laboratory, "UNDERGROUND", "Available at Start", "Standard research laboratory generating Standard research points each turn (3 scientists).", "Runs concurrently with Hot Labs! Building more Standard Labs stacks pts/turn so techs finish much faster."},
-		StructureRef{StructureID::Park, "UNDERGROUND", "Available at Start", "Open green space and reservoir providing a steady passive morale boost to underground colonists.", "Low cost and reliable morale stabilizer during early colony expansion."},
-		StructureRef{StructureID::UndergroundPolice, "UNDERGROUND", "Available at Start", "Maintains order across nearby underground caverns and suppresses crime.", "Place centrally among Residences, Commercial Districts, and Underground Factories."},
-		StructureRef{StructureID::RedLightDistrict, "UNDERGROUND", "Available at Start", "Entertainment district providing a morale boost at the trade-off of higher local crime.", "Pair with a nearby Police station to keep crime penalties under control."},
-		StructureRef{StructureID::RecreationCenter, "UNDERGROUND", "Tech: Environmental Psychology", "High-quality recreational facility giving a strong, clean morale boost with low drawbacks.", "Ideal for sustaining morale above 700+ as your population approaches 75+."},
-		StructureRef{StructureID::Nursery, "UNDERGROUND", "Tech: Centralized Pediatrics", "Supports childcare and raises colony birth rate and long-term population growth.", "Unlocks early in Health & Wellness; great for reaching the 75+ victory population target."},
-		StructureRef{StructureID::MedicalCenter, "UNDERGROUND", "Tech: Pharmacology", "Reduces colonist mortality and cushions health crises and outbreak events.", "Pairs well with Nano-Immunology to keep your workforce healthy."},
-		StructureRef{StructureID::University, "UNDERGROUND", "Tech: Systems Analysis", "Trains colonists into skilled Workers and Scientists to staff advanced labs and facilities.", "Essential before building multiple Laboratories, Hot Labs, Fusion Reactors, and a Mass Driver."},
-		StructureRef{StructureID::Commercial, "UNDERGROUND", "Tech: Administration Facility", "Consumes manufactured Clothing from Warehouses to boost colony morale and economic vitality.", "Ensure an Underground Factory is producing Clothing so Commercial districts do not go idle."},
+		StructureRef{StructureID::AirShaft, "UNDERGROUND", "Dug by RoboDigger", "air_shaft.png", "Vertical shaft connecting the surface to underground levels (1-4) and carrying power, air, and Tube access.", "Click an Air Shaft to descend (Shift + click to ascend). Dig deeper levels for extra space and ore."},
+		StructureRef{StructureID::Residence, "UNDERGROUND", "Available at Start", "residence.png", "Sheltered underground housing for colonists. Supports growth and protects inhabitants from solar storms.", "Keep residential capacity above population to avoid crowding penalties and morale loss."},
+		StructureRef{StructureID::UndergroundFactory, "UNDERGROUND", "Available at Start", "ug_factory.png", "Produces colony consumer goods: Clothing (for Commercial luxury demand), Medicine, and Maintenance Parts.", "Keep Clothing, Medicine, and Maintenance Parts on Always On with a Warehouse connected."},
+		StructureRef{StructureID::Laboratory, "UNDERGROUND", "Available at Start", "laboratory.png", "Standard research laboratory generating Standard research points each turn (3 scientists).", "Runs concurrently with Hot Labs! Building more Standard Labs stacks pts/turn so techs finish much faster."},
+		StructureRef{StructureID::Park, "UNDERGROUND", "Available at Start", "park.png", "Open green space and reservoir providing a steady passive morale boost to underground colonists.", "Low cost and reliable morale stabilizer during early colony expansion."},
+		StructureRef{StructureID::UndergroundPolice, "UNDERGROUND", "Available at Start", "police_ug.png", "Maintains order across nearby underground caverns and suppresses crime.", "Place centrally among Residences, Commercial Districts, and Underground Factories."},
+		StructureRef{StructureID::RedLightDistrict, "UNDERGROUND", "Available at Start", "red_light.png", "Entertainment district providing a morale boost at the trade-off of higher local crime.", "Pair with a nearby Police station to keep crime penalties under control."},
+		StructureRef{StructureID::RecreationCenter, "UNDERGROUND", "Tech: Environmental Psychology", "rec_center.png", "High-quality recreational facility giving a strong, clean morale boost with low drawbacks.", "Ideal for sustaining morale above 700+ as your population approaches 75+."},
+		StructureRef{StructureID::Nursery, "UNDERGROUND", "Tech: Centralized Pediatrics", "nursery.png", "Supports childcare and raises colony birth rate and long-term population growth.", "Unlocks early in Health & Wellness; great for reaching the 75+ victory population target."},
+		StructureRef{StructureID::MedicalCenter, "UNDERGROUND", "Tech: Pharmacology", "medical.png", "Reduces colonist mortality and cushions health crises and outbreak events.", "Pairs well with Nano-Immunology to keep your workforce healthy."},
+		StructureRef{StructureID::University, "UNDERGROUND", "Tech: Systems Analysis", "university.png", "Trains colonists into skilled Workers and Scientists to staff advanced labs and facilities.", "Essential before building multiple Laboratories, Hot Labs, Fusion Reactors, and a Mass Driver."},
+		StructureRef{StructureID::Commercial, "UNDERGROUND", "Tech: Administration Facility", "commercial.png", "Consumes manufactured Clothing from Warehouses to boost colony morale and economic vitality.", "Ensure an Underground Factory is producing Clothing so Commercial districts do not go idle."},
 	};
 
 
@@ -267,7 +269,7 @@ HelpDialog::HelpDialog() :
 	lstStructures{{this, &HelpDialog::onStructureSelected}},
 	btnClose{"Close", {84, 26}, {this, &HelpDialog::onClose}}
 {
-	size({886, 550});
+	size({940, 580});
 
 	btnGuideTab.type(Button::Type::Toggle);
 	btnStructuresTab.type(Button::Type::Toggle);
@@ -485,39 +487,60 @@ void HelpDialog::drawStructureCard(NAS2D::Renderer& renderer, const NAS2D::Recta
 	const NAS2D::Color placeColor = isUg ? NAS2D::Color{140, 175, 255} : NAS2D::Color{64, 204, 236};
 	const bool isStarter = std::string_view{ref.unlockTech} == "Available at Start" || std::string_view{ref.unlockTech} == "Deployed by SEED Lander";
 
-	// Top-left sprite pedestal
-	const NAS2D::Rectangle<int> pedestal{{card.position.x + 16, card.position.y + 16}, {122, 122}};
+	// Top-left high-resolution structure showcase pedestal
+	const NAS2D::Rectangle<int> pedestal{{card.position.x + 16, card.position.y + 16}, {216, 192}};
 	renderer.drawBoxFilled(pedestal, NAS2D::Color{11, 16, 24});
 	renderer.drawBox(pedestal, NAS2D::Color{44, 58, 78});
 
-	const std::string& spritePath = (isUg && !type.spritePathUnderground.empty()) ? type.spritePathUnderground : type.spritePath;
-	if (!spritePath.empty())
+	bool drewShowcase = false;
+	if (ref.guideImage && ref.guideImage[0] != '\0')
 	{
 		try
 		{
-			NAS2D::Sprite sprite{getAnimationSet(spritePath), "operational"};
-			const bool isTall = spritePath.find("mass_driver") != std::string::npos;
-			const bool isFlat = sprite.size().y <= 64;
-			const float scale = (!isTall && !isFlat) ? 1.08f : 1.0f;
-			const int visualOffsetY = (!isTall && !isFlat) ? -14 : 0;
-			const auto anchorOffset = NAS2D::Point<int>{0, 0} - sprite.origin({0, 0});
-			const auto topLeft = pedestal.position + (pedestal.size - sprite.size()) / 2;
-			renderer.clipRect(pedestal.inset(1).to<float>());
-			if (scale > 1.01f)
-			{
-				const auto screenSize = renderer.size().to<float>();
-				const auto center = pedestal.center().to<float>();
-				renderer.setOrthoProjection({{center.x - center.x / scale, center.y - center.y / scale}, screenSize / scale});
-			}
-			sprite.draw(topLeft + anchorOffset + NAS2D::Vector<int>{0, visualOffsetY});
-			if (scale > 1.01f)
-			{
-				renderer.setOrthoProjection({{0.0f, 0.0f}, renderer.size().to<float>()});
-			}
+			const auto& showcase = getImage(std::string{"ui/guide_structures/"} + ref.guideImage);
+			const auto inner = pedestal.inset(1);
+			const auto drawPos = inner.position + (inner.size - showcase.size()) / 2;
+			renderer.clipRect(inner.to<float>());
+			renderer.drawImage(showcase, drawPos);
 			renderer.clipRectClear();
+			drewShowcase = true;
 		}
 		catch (...)
 		{
+		}
+	}
+
+	if (!drewShowcase)
+	{
+		const std::string& spritePath = (isUg && !type.spritePathUnderground.empty()) ? type.spritePathUnderground : type.spritePath;
+		if (!spritePath.empty())
+		{
+			try
+			{
+				NAS2D::Sprite sprite{getAnimationSet(spritePath), "operational"};
+				const bool isTall = spritePath.find("mass_driver") != std::string::npos;
+				const bool isFlat = sprite.size().y <= 64;
+				const float scale = (!isTall && !isFlat) ? 1.55f : 1.15f;
+				const int visualOffsetY = (!isTall && !isFlat) ? -14 : 0;
+				const auto anchorOffset = NAS2D::Point<int>{0, 0} - sprite.origin({0, 0});
+				const auto topLeft = pedestal.position + (pedestal.size - sprite.size()) / 2;
+				renderer.clipRect(pedestal.inset(1).to<float>());
+				if (scale > 1.01f)
+				{
+					const auto screenSize = renderer.size().to<float>();
+					const auto center = pedestal.center().to<float>();
+					renderer.setOrthoProjection({{center.x - center.x / scale, center.y - center.y / scale}, screenSize / scale});
+				}
+				sprite.draw(topLeft + anchorOffset + NAS2D::Vector<int>{0, visualOffsetY});
+				if (scale > 1.01f)
+				{
+					renderer.setOrthoProjection({{0.0f, 0.0f}, renderer.size().to<float>()});
+				}
+				renderer.clipRectClear();
+			}
+			catch (...)
+			{
+			}
 		}
 	}
 

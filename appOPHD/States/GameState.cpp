@@ -308,7 +308,7 @@ void GameState::drawTrackToast(NAS2D::Renderer& renderer) const
 	const int boxW = textW + padX * 2;
 	const int boxH = font.height() + padY * 2;
 	const int boxX = (renderer.size().x - boxW) / 2;
-	const int boxY = (mActiveState == &mReportsState) ? 56 : 28;
+	const int boxY = (mActiveState == &mReportsState) ? (renderer.size().y - boxH - 12) : (renderer.size().y - 172 - boxH);
 	const auto alpha = static_cast<uint8_t>(alphaFactor * 225.0f);
 	const auto textAlpha = static_cast<uint8_t>(alphaFactor * 255.0f);
 
