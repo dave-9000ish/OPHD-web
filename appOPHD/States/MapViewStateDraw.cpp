@@ -315,7 +315,7 @@ void MapViewState::drawPlacementBanner(NAS2D::Renderer& renderer) const
 	}
 
 	constexpr int cardW = 456;
-	constexpr int cardH = 164;
+	constexpr int cardH = 160;
 	const int x = 10;
 	const int y = mBottomUiRect.position.y - cardH - 8;
 	const NAS2D::Rectangle<int> card{{x, y}, {std::min(cardW, renderer.size().x - 20), cardH}};
@@ -325,12 +325,12 @@ void MapViewState::drawPlacementBanner(NAS2D::Renderer& renderer) const
 	renderer.drawBoxFilled(NAS2D::Rectangle<int>{card.position, {card.size.x, 3}}, accent);
 
 	// Left isometric sprite pedestal
-	const NAS2D::Rectangle<int> pedestal{{card.position.x + 8, card.position.y + 10}, {132, 144}};
+	const NAS2D::Rectangle<int> pedestal{{card.position.x + 8, card.position.y + 10}, {132, 140}};
 	renderer.drawBoxFilled(pedestal, NAS2D::Color{11, 16, 24});
 	renderer.drawBox(pedestal, NAS2D::Color{40, 54, 74});
 	renderer.drawLine(
-		NAS2D::Point<int>{pedestal.position.x + 10, pedestal.position.y + 108},
-		NAS2D::Point<int>{pedestal.endPoint().x - 10, pedestal.position.y + 108},
+		NAS2D::Point<int>{pedestal.position.x + 10, pedestal.position.y + pedestal.size.y - 26},
+		NAS2D::Point<int>{pedestal.endPoint().x - 10, pedestal.position.y + pedestal.size.y - 26},
 		NAS2D::Color{28, 40, 56}
 	);
 
@@ -339,10 +339,42 @@ void MapViewState::drawPlacementBanner(NAS2D::Renderer& renderer) const
 		try
 		{
 			NAS2D::Sprite sprite{getAnimationSet(spritePath), spriteAction};
+			const bool isFullTallSprite = (spritePath.find("mass_driver") != std::string::npos);
+			const bool isFlatSprite = (sprite.size().y <= 64);
+			float previewScale = 1.0f;
+			int visualOffsetY = 0;
+			if (!isFullTallSprite && !isFlatSprite)
+			{
+				if (kind == PreviewKind::Robot)
+				{
+					previewScale = 1.35f;
+					visualOffsetY = -28;
+				}
+				else
+				{
+					previewScale = 1.20f;
+					visualOffsetY = -22;
+				}
+			}
+
 			const auto anchorOffset = NAS2D::Point<int>{0, 0} - sprite.origin({0, 0});
 			const auto topLeft = pedestal.position + (pedestal.size - sprite.size()) / 2;
 			renderer.clipRect(pedestal.inset(1).to<float>());
-			sprite.draw(topLeft + anchorOffset);
+			if (previewScale > 1.01f)
+			{
+				const auto screenSize = renderer.size().to<float>();
+				const auto center = pedestal.center().to<float>();
+				const auto orthoPos = NAS2D::Point<float>{
+					center.x - center.x / previewScale,
+					center.y - center.y / previewScale
+				};
+				renderer.setOrthoProjection({orthoPos, screenSize / previewScale});
+			}
+			sprite.draw(topLeft + anchorOffset + NAS2D::Vector<int>{0, visualOffsetY});
+			if (previewScale > 1.01f)
+			{
+				renderer.setOrthoProjection({{0.0f, 0.0f}, renderer.size().to<float>()});
+			}
 			renderer.clipRectClear();
 		}
 		catch (...)
@@ -356,7 +388,7 @@ void MapViewState::drawPlacementBanner(NAS2D::Renderer& renderer) const
 	const auto& boldFont = getFontBold();
 	const auto& titleFont = getFontMediumBold();
 	const int textX = card.position.x + 152;
-	int textY = card.position.y + 11;
+	int textY = card.position.y + 9;
 
 	renderer.drawText(boldFont, kicker, NAS2D::Point<int>{textX, textY}, accent);
 	textY += boldFont.height() + 2;
@@ -367,7 +399,7 @@ void MapViewState::drawPlacementBanner(NAS2D::Renderer& renderer) const
 	if (!descLine.empty())
 	{
 		renderer.drawText(bodyFont, descLine, NAS2D::Point<int>{textX, textY}, NAS2D::Color{170, 186, 206});
-		textY += bodyFont.height() + 6;
+		textY += bodyFont.height() + 5;
 	}
 
 	if (!costLine.empty())
@@ -382,7 +414,7 @@ void MapViewState::drawPlacementBanner(NAS2D::Renderer& renderer) const
 		renderer.drawText(bodyFont, statsLine, NAS2D::Point<int>{textX, textY}, NAS2D::Color{185, 205, 224});
 	}
 
-	renderer.drawText(bodyFont, hintLine, NAS2D::Point<int>{textX, card.endPoint().y - bodyFont.height() - 10}, NAS2D::Color{128, 148, 172});
+	renderer.drawText(bodyFont, hintLine, NAS2D::Point<int>{textX, card.endPoint().y - bodyFont.height() - 9}, NAS2D::Color{128, 148, 172});
 }
 
 
