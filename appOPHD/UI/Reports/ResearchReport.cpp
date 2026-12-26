@@ -44,7 +44,7 @@ namespace
 	constexpr NAS2D::Vector<int> LabTypeIconSize{32, 32};
 	constexpr NAS2D::Vector<int> CategoryIconSize{64, 64};
 	constexpr NAS2D::Vector<int> TopicIconSize{128, 128};
-	constexpr NAS2D::Vector<int> StartResearchButtonSize{140, 30};
+	constexpr NAS2D::Vector<int> StartResearchButtonSize{122, 30};
 	constexpr NAS2D::Vector<int> FilterButtonSize{92, 22};
 	constexpr auto TopicProgressBarHeight = 20;
 	constexpr auto MarginSize = 10;
@@ -60,6 +60,7 @@ namespace
 	constexpr NAS2D::Vector<int> SectionPadding{10, 10};
 
 	const NAS2D::Color StatusActiveColor{64, 204, 236};
+	const NAS2D::Color StatusQueuedColor{242, 188, 78};
 	const NAS2D::Color StatusAvailableColor{235, 242, 250};
 	const NAS2D::Color StatusLockedColor{115, 130, 150};
 	const NAS2D::Color StatusCompletedColor{82, 224, 146};
@@ -190,7 +191,9 @@ namespace
 
 		const auto& tech = catalog.technologyFromId(*activeId);
 		const int progress = topicProgress(tracker, tech.id);
-		return line + reportTheme::cleanTechDisplayName(tech.name) + " (" + std::to_string(progress) + "/" + std::to_string(tech.cost) + ")";
+		const auto& queued = tracker.queuedResearch(type);
+		const std::string queueSuffix = queued.empty() ? "" : (" [+" + std::to_string(queued.size()) + " queued]");
+		return line + reportTheme::cleanTechDisplayName(tech.name) + " (" + std::to_string(progress) + "/" + std::to_string(tech.cost) + ")" + queueSuffix;
 	}
 }
 
@@ -212,12 +215,14 @@ void ResearchTopicListItem::draw(NAS2D::Renderer& renderer, NAS2D::Rectangle<int
 	const int textY = drawRect.position.y + (drawRect.size.y - theme.font.height()) / 2;
 
 	// Left status dot
+	const bool isQueuedItem = (status == Status::Available && queuePosition > 0);
+	const auto displayColor = isQueuedItem ? StatusQueuedColor : color;
 	const NAS2D::Rectangle<int> dotRect{{drawRect.position.x + 8, drawRect.position.y + (drawRect.size.y - 6) / 2}, {6, 6}};
-	renderer.drawBoxFilled(dotRect, color);
+	renderer.drawBoxFilled(dotRect, displayColor);
 
 	// Left topic title
 	const NAS2D::Point<int> textPos{dotRect.endPoint().x + 8, textY};
-	renderer.drawText(theme.font, text, textPos, color);
+	renderer.drawText(theme.font, text, textPos, displayColor);
 
 	// Right-aligned badge: lab tag + progress/status
 	const std::string labTag = (labType == LabType::Hot) ? "[Hot] " : "[Std] ";
@@ -234,9 +239,16 @@ void ResearchTopicListItem::draw(NAS2D::Renderer& renderer, NAS2D::Rectangle<int
 		statusTag = "Locked";
 		break;
 	case Status::Available:
-		statusTag = (progress > 0)
-			? (std::to_string(progress) + "/" + std::to_string(cost))
-			: (std::to_string(cost) + " pts");
+		if (queuePosition > 0)
+		{
+			statusTag = "Queue #" + std::to_string(queuePosition);
+		}
+		else
+		{
+			statusTag = (progress > 0)
+				? (std::to_string(progress) + "/" + std::to_string(cost))
+				: (std::to_string(cost) + " pts");
+		}
 		break;
 	}
 
@@ -245,22 +257,28 @@ void ResearchTopicListItem::draw(NAS2D::Renderer& renderer, NAS2D::Rectangle<int
 	const NAS2D::Point<int> badgePos{drawRect.endPoint().x - badgeWidth - 8, textY};
 	const auto badgeColor = (status == Status::Active)
 		? StatusActiveColor
-		: (status == Status::Completed)
-			? StatusCompletedColor
-			: (status == Status::Locked)
-				? StatusLockedColor
-				: reportTheme::TextSecondary;
+		: isQueuedItem
+			? StatusQueuedColor
+			: (status == Status::Completed)
+				? StatusCompletedColor
+				: (status == Status::Locked)
+					? StatusLockedColor
+					: reportTheme::TextSecondary;
 	renderer.drawText(theme.font, badge, badgePos, badgeColor);
 }
 
 
 bool ResearchTopicListItem::operator<(const ResearchTopicListItem& other) const
 {
-	const int lhsRank = statusSortRank(status);
-	const int rhsRank = statusSortRank(other.status);
+	const int lhsRank = (status == Status::Available && queuePosition > 0) ? 1 : (status == Status::Available ? 2 : (statusSortRank(status) >= 2 ? statusSortRank(status) + 1 : statusSortRank(status)));
+	const int rhsRank = (other.status == Status::Available && other.queuePosition > 0) ? 1 : (other.status == Status::Available ? 2 : (statusSortRank(other.status) >= 2 ? statusSortRank(other.status) + 1 : statusSortRank(other.status)));
 	if (lhsRank != rhsRank)
 	{
 		return lhsRank < rhsRank;
+	}
+	if (lhsRank == 1 && queuePosition != other.queuePosition)
+	{
+		return queuePosition < other.queuePosition;
 	}
 	return text < other.text;
 }
@@ -279,6 +297,7 @@ ResearchReport::ResearchReport(const StructureManager& structureManager, TakeMeT
 	lstResearchTopics{{getFontMedium()}, {this, &ResearchReport::handleTopicChanged}},
 	txtTopicDescription{getFontMedium(), reportTheme::TextPrimary},
 	btnStartResearch{constants::ResearchReportStartResearch, StartResearchButtonSize, {this, &ResearchReport::onStartResearch}},
+	btnQueueResearch{"Queue Next", StartResearchButtonSize, {this, &ResearchReport::onQueueResearch}},
 	btnFilterAll{"All", FilterButtonSize, {this, &ResearchReport::onFilterAll}},
 	btnFilterAvailable{"Available", FilterButtonSize, {this, &ResearchReport::onFilterAvailable}},
 	btnFilterCompleted{"Completed", FilterButtonSize, {this, &ResearchReport::onFilterCompleted}}
@@ -296,6 +315,8 @@ ResearchReport::ResearchReport(const StructureManager& structureManager, TakeMeT
 	add(lstResearchTopics, {});
 	add(txtTopicDescription, {});
 	add(btnStartResearch, {});
+	add(btnQueueResearch, {});
+	btnQueueResearch.visible(false);
 	add(btnFilterAll, {});
 	add(btnFilterAvailable, {});
 	add(btnFilterCompleted, {});
@@ -405,6 +426,7 @@ void ResearchReport::updateLayout()
 	txtTopicDescription.area(mTopicDetailsArea);
 
 	btnStartResearch.position(mTopicDetailsIconPosition + NAS2D::Vector<int>{TopicIconSize.x + SectionPadding.x, 0});
+	btnQueueResearch.position(btnStartResearch.position() + NAS2D::Vector<int>{StartResearchButtonSize.x + 8, 0});
 	mTopicProgressTextPosition = btnStartResearch.position() + NAS2D::Vector<int>{0, StartResearchButtonSize.y + SectionPadding.y};
 	mTopicInProgressIconPosition = mTopicProgressTextPosition + NAS2D::Vector<int>{0, fontMedium.height() / 2 - TopicInProgressIconRect.size.y / 2};
 
@@ -456,6 +478,14 @@ void ResearchReport::onVisibilityChange(bool visible)
 	Report::onVisibilityChange(visible);
 
 	btnStartResearch.visible(visible && lstResearchTopics.isItemSelected());
+	if (!visible || !lstResearchTopics.isItemSelected())
+	{
+		btnQueueResearch.visible(false);
+	}
+	else
+	{
+		updateStartResearchButton(selectedTechnology());
+	}
 }
 
 
@@ -482,7 +512,16 @@ void ResearchReport::onMouseDoubleClick(NAS2D::MouseButton button, NAS2D::Point<
 
 	if (lstResearchTopics.area().contains(position) && lstResearchTopics.isItemSelected() && btnStartResearch.enabled())
 	{
-		onStartResearch();
+		const auto& technology = selectedTechnology();
+		if (mResearchTracker->activeResearch(technology.labType) &&
+			mResearchTracker->activeResearch(technology.labType) != technology.id)
+		{
+			onQueueResearch();
+		}
+		else
+		{
+			onStartResearch();
+		}
 	}
 }
 
@@ -714,6 +753,7 @@ void ResearchReport::fillResearchTopicsList()
 			topic.labType,
 			topicProgress(*mResearchTracker, topic.id),
 			topic.cost,
+			mResearchTracker->queuePosition(topic.id),
 		});
 	}
 
@@ -731,6 +771,7 @@ void ResearchReport::resetResearchDetails()
 	lstResearchTopics.clear();
 	txtTopicDescription.text("");
 	btnStartResearch.visible(false);
+	btnQueueResearch.visible(false);
 }
 
 
@@ -804,6 +845,36 @@ void ResearchReport::onStartResearch()
 }
 
 
+void ResearchReport::onQueueResearch()
+{
+	if (!lstResearchTopics.isItemSelected())
+	{
+		return;
+	}
+
+	const auto& technology = selectedTechnology();
+	if (mResearchTracker->isCompleted(technology.id) || !mResearchTracker->prerequisitesMet(technology))
+	{
+		return;
+	}
+
+	if (mResearchTracker->isQueued(technology.id))
+	{
+		mResearchTracker->unqueueResearch(technology.id);
+	}
+	else
+	{
+		mResearchTracker->queueResearch(technology);
+	}
+	playSoundEffect(SoundEffect::Click);
+
+	const int techId = technology.id;
+	resetResearchDetails();
+	fillResearchTopicsList();
+	lstResearchTopics.selectIf([techId](const auto& item) { return item.userData == techId; });
+}
+
+
 void ResearchReport::updateStartResearchButton(const Technology& technology)
 {
 	const auto status = topicStatus(*mResearchTracker, technology);
@@ -812,18 +883,34 @@ void ResearchReport::updateStartResearchButton(const Technology& technology)
 	case ResearchTopicListItem::Status::Completed:
 		btnStartResearch.text("Completed");
 		btnStartResearch.enabled(false);
+		btnQueueResearch.visible(false);
 		break;
 	case ResearchTopicListItem::Status::Active:
 		btnStartResearch.text("Researching");
 		btnStartResearch.enabled(false);
+		btnQueueResearch.visible(false);
 		break;
 	case ResearchTopicListItem::Status::Locked:
 		btnStartResearch.text("Locked");
 		btnStartResearch.enabled(false);
+		btnQueueResearch.visible(false);
 		break;
 	case ResearchTopicListItem::Status::Available:
-		btnStartResearch.text(constants::ResearchReportStartResearch);
-		btnStartResearch.enabled(true);
+		if (mResearchTracker->activeResearch(technology.labType))
+		{
+			btnStartResearch.text("Switch Now");
+			btnStartResearch.enabled(true);
+			const int qPos = mResearchTracker->queuePosition(technology.id);
+			btnQueueResearch.text(qPos > 0 ? ("Unqueue #" + std::to_string(qPos)) : "Queue Next");
+			btnQueueResearch.enabled(true);
+			btnQueueResearch.visible(true);
+		}
+		else
+		{
+			btnStartResearch.text(constants::ResearchReportStartResearch);
+			btnStartResearch.enabled(true);
+			btnQueueResearch.visible(false);
+		}
 		break;
 	}
 }
@@ -1063,6 +1150,24 @@ void ResearchReport::drawTopicDetailsPanel(NAS2D::Renderer& renderer) const
 
 	renderer.drawText(fontMedium, progressText, progressTextPosition, reportTheme::TextPrimary);
 	drawProgressBar(progress, technology.cost, mTopicProgressBarArea);
+
+	const auto activeId = mResearchTracker->activeResearch(technology.labType);
+	if (topicStatus(*mResearchTracker, technology) == ResearchTopicListItem::Status::Available && activeId)
+	{
+		const auto& activeName = reportTheme::cleanTechDisplayName(mTechCatalog->technologyFromId(*activeId).name);
+		const int warnY = mTopicProgressBarArea.endPoint().y + 8;
+		const int warnH = fontMedium.height() + 10;
+		const int warnW = std::max(120, mTopicProgressBarArea.size.x);
+		const NAS2D::Rectangle<int> warnRect{{mTopicProgressBarArea.position.x, warnY}, {warnW, warnH}};
+		renderer.drawBoxFilled(warnRect, NAS2D::Color{44, 34, 16, 235});
+		renderer.drawBox(warnRect, StatusQueuedColor);
+		std::string warnText = "Switch pauses: " + activeName + " (kept)";
+		while (warnText.size() > 20 && fontMedium.width(warnText) > warnW - 14)
+		{
+			warnText.erase(warnText.size() - 10, 1);
+		}
+		renderer.drawText(fontMedium, warnText, NAS2D::Point<int>{warnRect.position.x + 7, warnRect.position.y + 5}, StatusQueuedColor);
+	}
 }
 
 

@@ -278,3 +278,58 @@ TEST(ResearchTracker, AddProgressCompletingOtherResearchKeepsActive)
 
 	EXPECT_EQ(1000, tracker.activeResearch(LabType::Standard));
 }
+
+
+TEST(ResearchTracker, QueueResearchAndUnqueue)
+{
+	Technology active{};
+	active.id = 1000;
+	active.labType = LabType::Standard;
+	active.cost = 50;
+
+	Technology queued1{};
+	queued1.id = 1010;
+	queued1.labType = LabType::Standard;
+
+	Technology queued2{};
+	queued2.id = 1020;
+	queued2.labType = LabType::Standard;
+
+	ResearchTracker tracker;
+	tracker.setActiveResearch(active);
+	tracker.queueResearch(queued1);
+	tracker.queueResearch(queued2);
+	tracker.queueResearch(queued1); // duplicate ignored
+
+	EXPECT_TRUE(tracker.isQueued(1010));
+	EXPECT_EQ(1, tracker.queuePosition(1010));
+	EXPECT_EQ(2, tracker.queuePosition(1020));
+	EXPECT_EQ(2u, tracker.queuedResearch(LabType::Standard).size());
+
+	tracker.unqueueResearch(1010);
+	EXPECT_FALSE(tracker.isQueued(1010));
+	EXPECT_EQ(1, tracker.queuePosition(1020));
+}
+
+
+TEST(ResearchTracker, SetActiveResearchRemovesFromQueue)
+{
+	Technology first{};
+	first.id = 1000;
+	first.labType = LabType::Standard;
+	first.cost = 50;
+
+	Technology second{};
+	second.id = 1020;
+	second.labType = LabType::Standard;
+
+	ResearchTracker tracker;
+	tracker.setActiveResearch(first);
+	tracker.addProgress(first, 15);
+	tracker.queueResearch(second);
+
+	tracker.setActiveResearch(second);
+	EXPECT_EQ(1020, tracker.activeResearch(LabType::Standard));
+	EXPECT_FALSE(tracker.isQueued(1020));
+	EXPECT_EQ(15, tracker.researchProgress(1000).progress);
+}

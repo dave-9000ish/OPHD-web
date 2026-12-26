@@ -48,6 +48,7 @@ struct ResearchTopicListItem
 	LabType labType = LabType::Standard;
 	int progress = 0;
 	int cost = 0;
+	int queuePosition = 0;
 
 	struct ListBoxTheme
 	{
@@ -144,6 +145,7 @@ private:
 	const Technology& selectedTechnology() const;
 	void handleTopicChanged();
 	void onStartResearch();
+	void onQueueResearch();
 	void updateStartResearchButton(const Technology& technology);
 	void updateInProgressToolTip(const Technology& technology);
 
@@ -174,6 +176,7 @@ private:
 	TextArea txtTopicDescription;
 
 	Button btnStartResearch;
+	Button btnQueueResearch;
 	Button btnFilterAll;
 	Button btnFilterAvailable;
 	Button btnFilterCompleted;

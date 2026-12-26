@@ -272,12 +272,15 @@ StorableResources addRefinedResources(StorableResources resourcesToAdd)
 		if (resourcesToAdd.isEmpty()) { break; }
 
 		auto& storageTanksResources = structure->storage();
+		const int capacity = structure->refinedOreStorageCapacity();
 
-		auto newResources = storageTanksResources + resourcesToAdd;
-		auto capped = newResources.cap(structure->refinedOreStorageCapacity());
-
-		storageTanksResources = capped;
-		resourcesToAdd = newResources - capped;
+		for (std::size_t i = 0; i < storageTanksResources.resources.size(); ++i)
+		{
+			const int freeSpace = std::max(0, capacity - storageTanksResources.resources[i]);
+			const int transfer = std::min(resourcesToAdd.resources[i], freeSpace);
+			storageTanksResources.resources[i] += transfer;
+			resourcesToAdd.resources[i] -= transfer;
+		}
 	}
 
 	// Return remaining unstored refined resources

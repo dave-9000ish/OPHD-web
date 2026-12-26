@@ -660,6 +660,24 @@ void MapViewState::updateResearchProgress()
 		if (mResearchTracker.addProgress(technology, points))
 		{
 			notifyResearchCompleted(technology);
+
+			while (!mResearchTracker.activeResearch(labType))
+			{
+				const auto nextQueuedId = mResearchTracker.popNextQueuedResearch(labType);
+				if (!nextQueuedId) { break; }
+				const auto& nextTech = mTechnologyReader.technologyFromId(*nextQueuedId);
+				if (!mResearchTracker.isCompleted(nextTech.id) && mResearchTracker.prerequisitesMet(nextTech))
+				{
+					mResearchTracker.setActiveResearch(nextTech);
+					mNotificationArea.push({
+						"Queued Research Started",
+						"Now researching " + nextTech.name + ".",
+						{{-1, -1}, 0},
+						NotificationArea::NotificationType::Information
+					});
+					break;
+				}
+			}
 		}
 	}
 

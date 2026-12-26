@@ -1324,25 +1324,30 @@ void MapViewState::placeRobodozer(Tile& tile)
 		const bool wasComms = structure->isComms();
 		const bool wasPolice = structure->isPolice();
 
+		const auto structureName = structure->name();
+		const auto structureId = structure->structureId();
+		const StorableResources rescuedStorage = structure->isOreStore() ? structure->storage() : StorableResources{};
+
 		const auto recycledResources = mResearchEffects.applyRecyclingBonus(
-			StructureCatalog::recyclingValue(structure->structureId()),
-			StructureCatalog::costToBuild(structure->structureId())
+			StructureCatalog::recyclingValue(structureId),
+			StructureCatalog::costToBuild(structureId)
 		);
-		const auto& wastedResources = addRefinedResources(recycledResources);
+
+		mStructureManager.removeStructure(*structure);
+
+		const auto& wastedResources = addRefinedResources(rescuedStorage + recycledResources);
 
 		if (!wastedResources.isEmpty())
 		{
 			mNotificationArea.push({
 				"Resources wasted",
-				"Resources wasted demolishing " + structure->name(),
+				"Resources wasted demolishing " + structureName,
 				tile.xyz(),
 				NotificationArea::NotificationType::Warning});
 		}
 
 		updatePlayerResources();
 		updateStructuresAvailability();
-
-		mStructureManager.removeStructure(*structure);
 		if (wasComms) { updateCommRangeOverlay(); }
 		if (wasPolice) { updatePoliceOverlay(); }
 		updateConnectedness();

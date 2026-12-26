@@ -114,6 +114,16 @@ namespace
 			research->attribute("active_hot", *activeHot);
 		}
 
+		if (const auto& queuedStandard = tracker.queuedResearch(LabType::Standard); !queuedStandard.empty())
+		{
+			research->attribute("queued_standard", NAS2D::join(NAS2D::mapToVector(queuedStandard, intToStr), ","));
+		}
+
+		if (const auto& queuedHot = tracker.queuedResearch(LabType::Hot); !queuedHot.empty())
+		{
+			research->attribute("queued_hot", NAS2D::join(NAS2D::mapToVector(queuedHot, intToStr), ","));
+		}
+
 		for (const auto& [techId, values] : tracker.currentResearch())
 		{
 			research->linkEndChild(NAS2D::dictionaryToAttributes(
@@ -159,6 +169,23 @@ namespace
 
 		readActiveResearch(tracker, catalog, element->attribute("active_standard"), LabType::Standard);
 		readActiveResearch(tracker, catalog, element->attribute("active_hot"), LabType::Hot);
+
+		auto readQueued = [&](const std::string& attr, LabType lt)
+		{
+			if (attr.empty()) { return; }
+			for (const auto& item : NAS2D::split(attr))
+			{
+				if (item.empty()) { continue; }
+				const int techId = std::stoi(item);
+				const auto& tech = catalog.technologyFromId(techId);
+				if (tech.labType == lt && !tracker.isCompleted(tech.id) && tracker.prerequisitesMet(tech))
+				{
+					tracker.queueResearch(tech);
+				}
+			}
+		};
+		readQueued(element->attribute("queued_standard"), LabType::Standard);
+		readQueued(element->attribute("queued_hot"), LabType::Hot);
 
 		for (auto currentResearch = element->firstChildElement();
 			currentResearch != nullptr;

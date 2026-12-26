@@ -47,6 +47,13 @@ public:
 	std::optional<int> activeResearch(LabType labType) const;
 	void setActiveResearch(const Technology& technology);
 
+	const std::vector<int>& queuedResearch(LabType labType) const;
+	bool isQueued(int techId) const;
+	int queuePosition(int techId) const;
+	void queueResearch(const Technology& technology);
+	void unqueueResearch(int techId);
+	std::optional<int> popNextQueuedResearch(LabType labType);
+
 
 private:
 	void clearActiveResearch(const Technology& technology);
@@ -54,4 +61,5 @@ private:
 	std::vector<int> mCompleted;
 	std::map<int, ResearchProgress> mTechnologiesBeingResearched;
 	std::map<LabType, int> mActiveResearch;
+	std::map<LabType, std::vector<int>> mQueuedResearch;
 };
