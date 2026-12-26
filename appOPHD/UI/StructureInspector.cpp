@@ -108,14 +108,14 @@ namespace
 		{
 			stringTable[{0, 6}].text = "Workers:";
 			stringTable[{1, 6}].text = std::to_string(populationAvailable.workers) + " / " + std::to_string(populationRequirements.workers);
-			stringTable[{1, 6}].textColor = populationAvailable.workers >= populationRequirements.workers ? NAS2D::Color::White : NAS2D::Color::Red;
+			stringTable[{1, 6}].textColor = populationAvailable.workers >= populationRequirements.workers ? NAS2D::Color::White : NAS2D::Color{238, 92, 92};
 		}
 
 		if (populationRequirements.scientists > 0)
 		{
 			stringTable[{0, 7}].text = "Scientists:";
 			stringTable[{1, 7}].text = std::to_string(populationAvailable.scientists) + " / " + std::to_string(populationRequirements.scientists);
-			stringTable[{1, 7}].textColor = populationAvailable.scientists >= populationRequirements.scientists ? NAS2D::Color::White : NAS2D::Color::Red;
+			stringTable[{1, 7}].textColor = populationAvailable.scientists >= populationRequirements.scientists ? NAS2D::Color::White : NAS2D::Color{238, 92, 92};
 		}
 
 		if (structure.hasCrime())
@@ -391,13 +391,17 @@ void StructureInspector::showStructure(Structure& structure)
 	title(mStructure->name());
 
 	const auto genericStructureAttributes = buildGenericStringTable();
-	const auto specificAttributeTablePosition = genericStructureAttributes.area().crossYPoint() + NAS2D::Vector{0, 25};
+	const auto specificAttributeTablePosition = genericStructureAttributes.area().crossYPoint() + NAS2D::Vector{0, 20 + constants::Margin};
 	const auto specificStructureAttributes = buildSpecificStringTable(specificAttributeTablePosition);
 
+	const int contentBottom = specificStructureAttributes.area().size.y > 0
+		? specificStructureAttributes.area().endPoint().y
+		: genericStructureAttributes.area().endPoint().y;
+
 	auto windowSize = NAS2D::Vector{
-		std::max({windowSizeMin.x, genericStructureAttributes.area().size.x, specificStructureAttributes.area().size.x}),
-		std::max({windowSizeMin.y, specificStructureAttributes.area().endPoint().y - genericStructureAttributes.area().position.y + btnClose.size().y})
-	} + NAS2D::Vector{constants::Margin, constants::Margin} * 2;
+		std::max({windowSizeMin.x, genericStructureAttributes.area().size.x + constants::Margin * 2, specificStructureAttributes.area().size.x + constants::Margin * 2}),
+		std::max(windowSizeMin.y, (contentBottom - area().position.y) + btnClose.size().y + constants::Margin * 3)
+	};
 
 	size(windowSize);
 
@@ -474,5 +478,14 @@ void StructureInspector::drawClientArea(NAS2D::Renderer& renderer) const
 	const auto specificStructureAttributes = buildSpecificStringTable(specificAttributeTablePosition);
 
 	genericStructureAttributes.draw(renderer);
+	if (specificStructureAttributes.area().size.y > 0)
+	{
+		const int dividerY = genericStructureAttributes.area().crossYPoint().y + 10;
+		renderer.drawLine(
+			NAS2D::Point<int>{area().position.x + constants::Margin, dividerY},
+			NAS2D::Point<int>{area().endPoint().x - constants::Margin, dividerY},
+			NAS2D::Color{44, 58, 76}
+		);
+	}
 	specificStructureAttributes.draw(renderer);
 }

@@ -27,10 +27,10 @@ namespace
 
 ObjectivesDialog::ObjectivesDialog() :
 	Window{"Colony Objectives & Milestones"},
-	btnClose{"Close", {80, 26}, {this, &ObjectivesDialog::onClose}}
+	btnClose{"Close", {88, 28}, {this, &ObjectivesDialog::onClose}}
 {
-	size({640, 456});
-	add(btnClose, {mRect.size.x - btnClose.size().x - 14, mRect.size.y - btnClose.size().y - 12});
+	size({700, 536});
+	add(btnClose, {mRect.size.x - btnClose.size().x - 16, mRect.size.y - btnClose.size().y - 14});
 	anchored(true);
 
 	NAS2D::Utility<NAS2D::EventHandler>::get().keyDown().connect({this, &ObjectivesDialog::onKeyDown});
@@ -102,7 +102,7 @@ void ObjectivesDialog::drawClientArea(NAS2D::Renderer& renderer) const
 	drawProgressBar(completed, total, NAS2D::Rectangle<int>{{origin.x + 16, origin.y + sWindowTitleBarHeight + 34}, {mRect.size.x - 32, 16}});
 
 	bool markedNext = false;
-	int y = origin.y + sWindowTitleBarHeight + 60;
+	int y = origin.y + sWindowTitleBarHeight + 62;
 	for (const auto& row : milestones)
 	{
 		const bool isNext = !row.done && !markedNext;
@@ -115,13 +115,13 @@ void ObjectivesDialog::drawClientArea(NAS2D::Renderer& renderer) const
 				: NAS2D::Color{105, 120, 140};
 		const char* badgeText = row.done ? "[DONE]" : (isNext ? "[NEXT]" : "[    ]");
 
-		const NAS2D::Rectangle<int> rowRect{{origin.x + 16, y}, {mRect.size.x - 32, 38}};
+		const NAS2D::Rectangle<int> rowRect{{origin.x + 16, y}, {mRect.size.x - 32, 46}};
 		renderer.drawBoxFilled(rowRect, isNext ? NAS2D::Color{24, 38, 52} : NAS2D::Color{20, 26, 35});
 		renderer.drawBox(rowRect, isNext ? NAS2D::Color{64, 204, 236} : NAS2D::Color{44, 56, 74});
 
-		renderer.drawText(fontBold, badgeText, NAS2D::Point<int>{rowRect.position.x + 10, rowRect.position.y + 4}, badgeColor);
-		renderer.drawText(fontBold, row.title, NAS2D::Point<int>{rowRect.position.x + 76, rowRect.position.y + 4}, row.done ? NAS2D::Color{170, 225, 190} : NAS2D::Color{235, 242, 250});
-		renderer.drawText(font, row.hint, NAS2D::Point<int>{rowRect.position.x + 76, rowRect.position.y + 22}, NAS2D::Color{155, 170, 190});
-		y += 42;
+		renderer.drawText(fontBold, badgeText, NAS2D::Point<int>{rowRect.position.x + 12, rowRect.position.y + 6}, badgeColor);
+		renderer.drawText(fontBold, row.title, NAS2D::Point<int>{rowRect.position.x + 92, rowRect.position.y + 6}, row.done ? NAS2D::Color{170, 225, 190} : NAS2D::Color{235, 242, 250});
+		renderer.drawText(font, row.hint, NAS2D::Point<int>{rowRect.position.x + 92, rowRect.position.y + 26}, NAS2D::Color{155, 170, 190});
+		y += 50;
 	}
 }

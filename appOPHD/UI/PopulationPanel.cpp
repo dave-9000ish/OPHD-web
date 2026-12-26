@@ -35,11 +35,11 @@ namespace
 
 	static const std::array moraleStringColor
 	{
-		NAS2D::Color::Red,
-		NAS2D::Color::Orange,
-		NAS2D::Color::Yellow,
-		NAS2D::Color::White,
-		constants::PrimaryColor
+		NAS2D::Color{238, 92, 92},
+		NAS2D::Color{242, 152, 74},
+		NAS2D::Color{242, 204, 86},
+		NAS2D::Color{235, 242, 250},
+		NAS2D::Color{82, 224, 146}
 	};
 }
 
@@ -55,7 +55,9 @@ PopulationPanel::PopulationPanel(const PopulationModel& pop, const PopulationPoo
 {
 	constexpr int linesOfText = 16;
 	constexpr int edgeBuffer = constants::Margin * 2;
-	const int windowHeight = mFontBold.height() + (mFont.height() * linesOfText) + (edgeBuffer * 2 /* Times two to account for both the edge and the divider line. */);
+	const int rightColumnHeight = mFontBold.height() + (mFont.height() * linesOfText) + (edgeBuffer * 2);
+	const int leftColumnHeight = edgeBuffer + mFontBold.height() + constants::Margin + 5 * (IconSize + constants::Margin) + constants::Margin * 2 + 2 * (mFontBold.height() + constants::Margin) + edgeBuffer;
+	const int windowHeight = std::max(rightColumnHeight, leftColumnHeight);
 
 	int largestStringLength = mFontBold.width(constants::MoraleBreakdown);
 	for (std::size_t i = 0; i < moraleStringTableCount(); ++i)
@@ -122,7 +124,7 @@ void PopulationPanel::draw(NAS2D::Renderer& renderer) const
 	}
 
 	// DIVIDER LINE Between population statistics and population availability statistics
-	renderer.drawLine(position, position + NAS2D::Vector<int>{mFont.width(constants::PopulationBreakdown) + constants::Margin, 0}, NAS2D::Color{44, 58, 76});
+	renderer.drawLine(position, position + NAS2D::Vector<int>{mPopulationPanelWidth - constants::Margin * 2, 0}, NAS2D::Color{44, 58, 76});
 	position.y += constants::Margin;
 
 	const std::array populationAvailabilityStatistics{
@@ -133,7 +135,7 @@ void PopulationPanel::draw(NAS2D::Renderer& renderer) const
 	for (const auto& [statisticLabel, personCount] : populationAvailabilityStatistics)
 	{
 		const auto personCountString = std::to_string(personCount);
-		const NAS2D::Color statusColor = personCount <= 0 ? NAS2D::Color::Red : NAS2D::Color::White;
+		const NAS2D::Color statusColor = personCount <= 0 ? NAS2D::Color{238, 92, 92} : NAS2D::Color{235, 242, 250};
 		renderer.drawText(mFont, statisticLabel, position, NAS2D::Color::White);
 		const NAS2D::Point<int> labelPosition = {this->position().x + mPopulationPanelWidth - mFont.width(personCountString) - constants::Margin, position.y};
 		renderer.drawText(mFont, personCountString, labelPosition, statusColor);
@@ -142,7 +144,7 @@ void PopulationPanel::draw(NAS2D::Renderer& renderer) const
 
 	// DIVIDER LINE Between population statistics and morale statistics
 	position = this->position() + NAS2D::Vector{mPopulationPanelWidth, constants::Margin};
-	renderer.drawLine(position, position + NAS2D::Vector<int>{0, area().size.y - 10}, NAS2D::Color{44, 58, 76});
+	renderer.drawLine(position, position + NAS2D::Vector<int>{0, area().size.y - constants::Margin * 2}, NAS2D::Color{44, 58, 76});
 
 	// MORALE
 	position.x += constants::Margin;
@@ -173,6 +175,7 @@ void PopulationPanel::draw(NAS2D::Renderer& renderer) const
 	for (auto& entry : mMorale.moraleChangeJournal())
 	{
 		if (entry.value == 0) { continue; }
+		if (position.y + fontHeight > area().endPoint().y - constants::Margin) { break; }
 		renderer.drawText(mFont, entry.description , position);
 
 		const auto text = formatDiff(entry.value);

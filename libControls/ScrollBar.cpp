@@ -148,10 +148,13 @@ void ScrollBar::update()
 
 void ScrollBar::draw(NAS2D::Renderer& renderer) const
 {
-	mSkins.skinTrack.draw(renderer, mTrackRect);
-	mSkins.skinThumb.draw(renderer, mThumbRect);
-	mSkins.skinButtonDecrease.draw(renderer, mButtonDecreaseRect);
-	mSkins.skinButtonIncrease.draw(renderer, mButtonIncreaseRect);
+	renderer.drawBoxFilled(mTrackRect, NAS2D::Color{14, 19, 27});
+	renderer.drawBox(mTrackRect, NAS2D::Color{36, 48, 64});
+	renderer.drawBoxFilled(mThumbRect.inset(1), mThumbPressed ? NAS2D::Color{64, 204, 236} : NAS2D::Color{54, 72, 94});
+	renderer.drawBoxFilled(mButtonDecreaseRect, NAS2D::Color{24, 32, 44});
+	renderer.drawBox(mButtonDecreaseRect, NAS2D::Color{48, 62, 82});
+	renderer.drawBoxFilled(mButtonIncreaseRect, NAS2D::Color{24, 32, 44});
+	renderer.drawBox(mButtonIncreaseRect, NAS2D::Color{48, 62, 82});
 }
 
 

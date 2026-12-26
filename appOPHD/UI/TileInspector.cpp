@@ -35,9 +35,9 @@ TileInspector::TileInspector() :
 	Window{constants::WindowTileInspector},
 	btnClose{"Close", {this, &TileInspector::onClose}}
 {
-	size({200, sWindowTitleBarHeight + lineSpacing * 5 + sectionSpacing + constants::Margin * 2});
+	btnClose.size({64, 24});
+	size({240, sWindowTitleBarHeight + lineSpacing * 5 + sectionSpacing + btnClose.size().y + constants::Margin * 2});
 
-	btnClose.size({50, 20});
 	add(btnClose, size() - btnClose.size() - NAS2D::Vector{constants::Margin, constants::Margin});
 }
 

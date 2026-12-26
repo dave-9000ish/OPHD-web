@@ -29,7 +29,7 @@
 
 namespace
 {
-	constexpr auto viewFilterButtonSize = NAS2D::Vector{104, 26};
+	constexpr auto viewFilterButtonSize = NAS2D::Vector{100, 26};
 	constexpr auto viewFilterSpacing = NAS2D::Vector{viewFilterButtonSize.x + constants::MarginTight, 0};
 	constexpr auto viewFilterOriginRow1 = NAS2D::Vector{10, 10};
 	constexpr auto viewFilterOriginRow2 = NAS2D::Vector{10, viewFilterOriginRow1.y + viewFilterButtonSize.y + constants::MarginTight};
@@ -305,9 +305,9 @@ void FactoryReport::onResize()
 	const int descX = lstProducts.area().endPoint().x + 16 + 140;
 	mTxtProductDescription.position({descX, prodCardY + 48});
 	mTxtProductDescription.width(std::max(120, detailPanelRect.endPoint().x - descX - 18));
-	mTxtProductDescription.height(132);
+	mTxtProductDescription.height(std::max(80, prodCardH - 180));
 
-	btnApply.position({detailPanelRect.endPoint().x - mainButtonSize.x - 18, prodCardY + prodCardH - mainButtonSize.y - 16});
+	btnApply.position({detailPanelRect.endPoint().x - mainButtonSize.x - 16, prodCardY + 10});
 }
 
 

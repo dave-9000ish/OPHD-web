@@ -214,7 +214,7 @@ void MapViewState::setupUiPositions(NAS2D::Vector<int> size)
 	mWarehouseInspector.position(centerPosition(mWarehouseInspector) - NAS2D::Vector{0, 100});
 	mMineOperationsWindow.position(centerPosition(mMineOperationsWindow) - NAS2D::Vector{0, 100});
 
-	mNotificationWindow.position(centerPosition(mMineOperationsWindow) - NAS2D::Vector{0, 100});
+	mNotificationWindow.position(centerPosition(mNotificationWindow));
 
 	/**
 	 * \note	We are not setting the tile inspector window's position here because it's something that can be

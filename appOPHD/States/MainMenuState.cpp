@@ -65,7 +65,7 @@ void MainMenuState::initialize()
 	mHelpDialog.hide();
 
 	lblVersion.font(&Control::getDefaultFont());
-	lblVersion.color(NAS2D::Color::White);
+	lblVersion.color(NAS2D::Color{155, 170, 190});
 
 	positionButtons();
 	disableButtons();
@@ -98,7 +98,7 @@ void MainMenuState::positionButtons()
 	mFileIoDialog.position(center - mFileIoDialog.size() / 2);
 	mHelpDialog.position(center - mHelpDialog.size() / 2);
 
-	lblVersion.position(NAS2D::Point{0, 0} + renderer.size() - lblVersion.size());
+	lblVersion.position(NAS2D::Point{0, 0} + renderer.size() - lblVersion.size() - NAS2D::Vector{8, 6});
 }
 
 
@@ -261,7 +261,7 @@ NAS2D::State* MainMenuState::update()
 	{
 		const auto padding = NAS2D::Vector{16, 14};
 		const auto menuRect = NAS2D::Rectangle<int>::Create(
-			buttons.front().area().position - NAS2D::Vector{padding.x, padding.y + 24},
+			buttons.front().area().position - NAS2D::Vector{padding.x, padding.y + 32},
 			buttons.back().area().endPoint() + padding
 		);
 		renderer.drawBoxFilled(menuRect, NAS2D::Color{16, 22, 32, 232});
@@ -272,6 +272,12 @@ NAS2D::State* MainMenuState::update()
 		const std::string header = "OUTPOST HD";
 		const int headerX = menuRect.position.x + (menuRect.size.x - titleFont.width(header)) / 2;
 		renderer.drawText(titleFont, header, NAS2D::Point<int>{headerX, menuRect.position.y + 12}, NAS2D::Color{235, 242, 250});
+		const int headerDividerY = menuRect.position.y + 12 + titleFont.height() + 8;
+		renderer.drawLine(
+			NAS2D::Point<int>{menuRect.position.x + padding.x, headerDividerY},
+			NAS2D::Point<int>{menuRect.endPoint().x - padding.x, headerDividerY},
+			NAS2D::Color{44, 58, 76}
+		);
 
 		for (auto& button : buttons)
 		{

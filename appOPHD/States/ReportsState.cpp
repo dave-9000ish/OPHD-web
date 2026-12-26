@@ -232,14 +232,21 @@ void ReportsState::initialize()
 
 void ReportsState::onActivate()
 {
+	bool anySelected = false;
 	for (auto& panel : panels)
 	{
+		if (panel.selected()) { anySelected = true; }
 		if (panel.report)
 		{
 			panel.report->fillLists();
 			panel.report->refresh();
 			panel.report->show();
 		}
+	}
+	if (!anySelected && panels[ResearchPanelIndex].report)
+	{
+		panels[ResearchPanelIndex].selected(true);
+		panels[ResearchPanelIndex].report->visible(true);
 	}
 }
 
@@ -315,7 +322,7 @@ void ReportsState::onMouseDown(NAS2D::MouseButton button, NAS2D::Point<int> posi
 	}
 
 	// ignore clicks in the UI area.
-	if (!NAS2D::Rectangle<int>{{0, 0}, {NAS2D::Utility<NAS2D::Renderer>::get().size().x, 40}}.contains(position))
+	if (!NAS2D::Rectangle<int>{{0, 0}, {NAS2D::Utility<NAS2D::Renderer>::get().size().x, 48}}.contains(position))
 	{
 		return;
 	}

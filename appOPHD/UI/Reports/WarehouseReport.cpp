@@ -396,7 +396,7 @@ void WarehouseReport::drawRightPanel(NAS2D::Renderer& renderer) const
 				warehouseCount == 0
 					? "Build a Warehouse on the surface to store factory output."
 					: "Select a Warehouse from the list on the left to inspect its cargo.",
-				"- Warehouses store Trucks, Clothing, Medicine, and Maintenance Parts.",
+				"- Stores Trucks, Clothing, Medicine, and Maintenance Parts.",
 				"- Overflow robots are also held here when Robot Command is full.",
 				"- Keep at least one operational Warehouse to avoid stalling factories.",
 			},

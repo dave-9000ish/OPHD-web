@@ -38,6 +38,6 @@ void VictoryDialog::drawClientArea(NAS2D::Renderer& renderer) const
 	renderer.drawLine(
 		position() + NAS2D::Vector{12, 240},
 		position() + NAS2D::Vector{524, 240},
-		constants::PrimaryColorVariant
+		NAS2D::Color{44, 58, 76}
 	);
 }

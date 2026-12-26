@@ -21,9 +21,9 @@
 
 namespace
 {
-	const auto truckAvailabilityOffset = NAS2D::Vector{148, 80};
-	const auto truckButtonOffset = truckAvailabilityOffset + NAS2D::Vector{0, 35};
-	const auto truckButtonSize = NAS2D::Vector{128, 25};
+	const auto truckAvailabilityOffset = NAS2D::Vector{148, 88};
+	const auto truckButtonOffset = truckAvailabilityOffset + NAS2D::Vector{0, 38};
+	const auto truckButtonSize = NAS2D::Vector{136, 26};
 }
 
 
@@ -40,18 +40,18 @@ MineOperationsWindow::MineOperationsWindow() :
 	btnAssignTruck{"Add Truck", {this, &MineOperationsWindow::onAssignTruck}},
 	btnUnassignTruck{"Remove Truck", {this, &MineOperationsWindow::onUnassignTruck}}
 {
-	size({420, 300});
+	size({444, 316});
 
 	// Set up GUI Layout
 	btnIdle.type(Button::Type::Toggle);
-	btnIdle.size({60, 30});
-	btnExtendShaft.size({120, 30});
-	btnOkay.size({60, 30});
+	btnIdle.size({72, 28});
+	btnExtendShaft.size({128, 28});
+	btnOkay.size({72, 28});
 
-	const auto buttonBottomRowY = mRect.size.y - btnIdle.size().y - 10;
-	add(btnIdle, {10, buttonBottomRowY});
-	add(btnExtendShaft, {76, buttonBottomRowY});
-	add(btnOkay, {mRect.size.x - 70, buttonBottomRowY});
+	const auto buttonBottomRowY = mRect.size.y - btnIdle.size().y - 12;
+	add(btnIdle, {12, buttonBottomRowY});
+	add(btnExtendShaft, {92, buttonBottomRowY});
+	add(btnOkay, {mRect.size.x - 84, buttonBottomRowY});
 
 	btnAssignTruck.size(truckButtonSize);
 	btnUnassignTruck.size(truckButtonSize);
@@ -166,30 +166,30 @@ void MineOperationsWindow::drawClientArea(NAS2D::Renderer& renderer) const
 		: mFacility->disabled() || mFacility->destroyed()
 			? NAS2D::Color{238, 92, 92}
 			: NAS2D::Color{82, 224, 146};
-	renderer.drawText(mFontBold, "Status: ", origin + NAS2D::Vector{148, 45}, NAS2D::Color{185, 200, 220});
-	renderer.drawText(mFontBold, statusString, origin + NAS2D::Vector{148 + mFontBold.width("Status: "), 45}, statusColor);
+	renderer.drawText(mFontBold, "Status: ", origin + NAS2D::Vector{148, 48}, NAS2D::Color{185, 200, 220});
+	renderer.drawText(mFontBold, statusString, origin + NAS2D::Vector{148 + mFontBold.width("Status: "), 48}, statusColor);
 
 	if (mFacility->extending())
 	{
 		const auto extensionTimeRemaining = std::to_string(mFacility->digTimeRemaining());
-		drawLabelAndValue(origin + NAS2D::Vector{148, 60}, "Turns Remaining: ", extensionTimeRemaining);
+		drawLabelAndValue(origin + NAS2D::Vector{148, 66}, "Turns Remaining: ", extensionTimeRemaining);
 	}
 	else if (mFacility->isIdle() && mFacility->idleReason() == IdleReason::InternalStorageFull)
 	{
-		renderer.drawText(mFont, "No smelter route or smelter full", origin + NAS2D::Vector{148, 60}, NAS2D::Color{255, 200, 0});
+		renderer.drawText(mFont, "No smelter route or smelter full", origin + NAS2D::Vector{148, 66}, NAS2D::Color{255, 200, 0});
 	}
 
 	const auto mineDepth = std::to_string(mFacility->oreDeposit().digDepth());
-	drawLabelAndValue(origin + NAS2D::Vector{300, 30}, "Depth: ", mineDepth);
+	drawLabelAndValue(origin + NAS2D::Vector{320, 30}, "Depth: ", mineDepth);
 
 	// TRUCK ASSIGNMENT
 	const auto truckAssignmentOrigin = origin + truckAvailabilityOffset;
 	renderer.drawText(mFontBold, "Trucks", truckAssignmentOrigin, NAS2D::Color::White);
-	drawLabelAndValue(truckAssignmentOrigin + NAS2D::Vector{0, 15}, "Assigned: ", std::to_string(mFacility->assignedTrucks()));
-	drawLabelAndValue(truckAssignmentOrigin + NAS2D::Vector{137, 15}, "Available: ", std::to_string(mAvailableTrucks));
+	drawLabelAndValue(truckAssignmentOrigin + NAS2D::Vector{0, 18}, "Assigned: ", std::to_string(mFacility->assignedTrucks()));
+	drawLabelAndValue(truckAssignmentOrigin + NAS2D::Vector{144, 18}, "Available: ", std::to_string(mAvailableTrucks));
 
 	// REMAINING ORE PANEL
-	const auto tableSize = NAS2D::Vector{mRect.size.x - 20, 40};
+	const auto tableSize = NAS2D::Vector{mRect.size.x - 24, 46};
 	const auto cellSize = NAS2D::Vector{tableSize.x / 4, tableSize.y / 2};
 	const auto tableOrigin = btnIdle.position() - NAS2D::Vector{0, tableSize.y + 10};
 	const auto tableTitleOrigin = tableOrigin - NAS2D::Vector{0, mFontBold.height() + constants::MarginTight};

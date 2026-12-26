@@ -171,11 +171,18 @@ void SatellitesReport::draw(NAS2D::Renderer& renderer) const
 	const bool step4 = mSpaceProgram != nullptr && mSpaceProgram->victoryAchieved;
 
 	const auto drawStep = [&](int row, bool done, const std::string& label) {
-		const std::string prefix = done ? "[DONE]  " : "[    ]  ";
+		const int stepY = checkY + 82 + row * 30;
+		const char* badge = done ? "[DONE]" : "[    ]";
+		renderer.drawText(
+			fontMediumBold,
+			badge,
+			NAS2D::Point<int>{origin.x + 38, stepY},
+			done ? reportTheme::StatusGood : reportTheme::TextMuted
+		);
 		renderer.drawText(
 			fontMedium,
-			prefix + label,
-			NAS2D::Point<int>{origin.x + 38, checkY + 82 + row * 30},
+			label,
+			NAS2D::Point<int>{origin.x + 114, stepY},
 			done ? reportTheme::StatusGood : reportTheme::TextSecondary
 		);
 	};

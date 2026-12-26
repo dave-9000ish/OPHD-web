@@ -101,7 +101,7 @@ void NavControl::draw(NAS2D::Renderer& renderer) const
 	for (const auto& [currentIconRect, subImageRect] : buttonDrawRects)
 	{
 		bool isMouseInIcon = currentIconRect.contains(MOUSE_COORDS);
-		NAS2D::Color color = isMouseInIcon ? NAS2D::Color::Red : NAS2D::Color::White;
+		NAS2D::Color color = isMouseInIcon ? NAS2D::Color{64, 204, 236} : NAS2D::Color::White;
 		renderer.drawSubImage(mUiIcons, currentIconRect.position, subImageRect, color);
 	}
 
@@ -113,7 +113,7 @@ void NavControl::draw(NAS2D::Renderer& renderer) const
 		const auto levelString = (i == 0) ? std::string{"S"} : std::to_string(i);
 		const auto textSize = mFont.size(levelString);
 		bool isCurrentDepth = i == mMapView.currentDepth();
-		NAS2D::Color color = isCurrentDepth ? NAS2D::Color::Red : NAS2D::Color{200, 200, 200};
+		NAS2D::Color color = isCurrentDepth ? NAS2D::Color{64, 204, 236} : NAS2D::Color{200, 200, 200};
 		renderer.drawText(mFont, levelString, position - textSize, color);
 		position.x -= stepSizeWidth;
 	}

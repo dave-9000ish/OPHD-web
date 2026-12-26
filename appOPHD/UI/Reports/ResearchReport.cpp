@@ -390,10 +390,12 @@ void ResearchReport::updateLayout()
 
 	mTooltipLabType.area({mLabIconPosition, LabTypeIconSize});
 
-	mCategoryHeaderTextPosition = {area().position + NAS2D::Vector<int>{SectionPadding.x * 3 + CategoryIconSize.x, SectionPadding.y}};
-	mActiveLabsStripPosition = {mCategoryHeaderTextPosition.x, mCategoryHeaderTextPosition.y + fontBigBold.height() + 4};
+	mCategoryHeaderTextPosition = {area().position.x + MarginSize * 3 + CategoryIconSize.x, area().position.y + SectionPadding.y};
+	const int stripY = mCategoryHeaderTextPosition.y + fontBigBold.height() + 6;
+	const int stripH = fontMedium.height() * 2 + 16;
+	mActiveLabsStripPosition = {mCategoryHeaderTextPosition.x + 12, stripY + 7};
 
-	const int filterRowY = mActiveLabsStripPosition.y + fontMedium.height() * 2 + 8;
+	const int filterRowY = stripY + stripH + 10;
 	btnFilterAll.position({mCategoryHeaderTextPosition.x, filterRowY});
 	btnFilterAvailable.position({btnFilterAll.area().endPoint().x + 6, filterRowY});
 	btnFilterCompleted.position({btnFilterAvailable.area().endPoint().x + 6, filterRowY});
@@ -584,7 +586,10 @@ void ResearchReport::setSectionRects()
 		}
 	};
 
-	const int listTopY = area().position.y + SectionPadding.y + fontBigBold.height() + 4 + fontMedium.height() * 2 + 8 + FilterButtonSize.y + 8;
+	const int stripY = area().position.y + SectionPadding.y + fontBigBold.height() + 6;
+	const int stripH = fontMedium.height() * 2 + 16;
+	const int filterRowY = stripY + stripH + 10;
+	const int listTopY = filterRowY + FilterButtonSize.y + 8;
 
 	mResearchTopicArea =
 	{
@@ -598,11 +603,13 @@ void ResearchReport::setSectionRects()
 		}
 	};
 
+	const int detailCardX = area().position.x + (area().size.x / 3) * 2 + 12;
+	const int detailCardW = area().endPoint().x - detailCardX - 12;
 	mTopicDetailsHeaderArea =
 	{
-		area().position + NAS2D::Vector<int>{SectionPadding.x * 2 + mResearchTopicArea.endPoint().x, SectionPadding.y},
+		{detailCardX + 12, area().position.y + SectionPadding.y},
 		{
-			area().size.x - mResearchTopicArea.endPoint().x - SectionPadding.x * 3,
+			std::max(120, detailCardW - 24),
 			100
 		}
 	};
@@ -619,7 +626,7 @@ void ResearchReport::setSectionRects()
 		topicDetailStart,
 		{
 			mTopicDetailsHeaderArea.size.x,
-			std::max(40, area().endPoint().y - topicDetailStart.y - SectionPadding.y)
+			std::max(40, area().endPoint().y - topicDetailStart.y - SectionPadding.y - 6)
 		}
 	};
 }
@@ -627,8 +634,11 @@ void ResearchReport::setSectionRects()
 
 void ResearchReport::adjustCategoryIconSpacing()
 {
-	const int minimumHeight = CategoryIconSize.x * (static_cast<int>(mCategoryPanels.size()));
-	const int padding = ((area().size.y - 20) - minimumHeight) / static_cast<int>(mCategoryPanels.size() - 1);
+	const int minimumHeight = CategoryIconSize.y * static_cast<int>(mCategoryPanels.size());
+	const int maxFitPadding = (mCategoryPanels.size() > 1)
+		? std::max(4, ((area().size.y - 20) - minimumHeight) / static_cast<int>(mCategoryPanels.size() - 1))
+		: 0;
+	const int padding = std::min(12, maxFitPadding);
 
 	for (size_t i = 0; i < mCategoryPanels.size(); ++i)
 	{
@@ -902,9 +912,9 @@ void ResearchReport::drawActiveLabsStrip(NAS2D::Renderer& renderer) const
 		return;
 	}
 
-	const int cardW = std::max(240, lstResearchTopics.size().x);
-	const int cardH = fontMedium.height() * 2 + 14;
-	const NAS2D::Rectangle<int> stripRect{{mActiveLabsStripPosition.x - 10, mActiveLabsStripPosition.y - 5}, {cardW, cardH}};
+	const int cardW = std::max(240, mResearchTopicArea.size.x);
+	const int cardH = fontMedium.height() * 2 + 16;
+	const NAS2D::Rectangle<int> stripRect{{mResearchTopicArea.position.x, mActiveLabsStripPosition.y - 7}, {cardW, cardH}};
 	reportTheme::drawPanelBox(renderer, stripRect);
 	renderer.drawBoxFilled(NAS2D::Rectangle<int>{stripRect.position, {3, stripRect.size.y}}, reportTheme::AccentCyan);
 
@@ -958,8 +968,8 @@ void ResearchReport::drawTopicDetailsPanel(NAS2D::Renderer& renderer) const
 			return;
 		}
 
-		const int cardX = (area().size.x / 3) * 2 + 16;
-		const int cardW = area().endPoint().x - cardX - 16;
+		const int cardX = area().position.x + (area().size.x / 3) * 2 + 12;
+		const int cardW = area().endPoint().x - cardX - 12;
 		const int cardY = area().position.y + 16;
 		const int cardH = std::max(280, area().size.y - 32);
 		const NAS2D::Rectangle<int> overviewRect{{cardX, cardY}, {cardW, cardH}};
@@ -1004,13 +1014,13 @@ void ResearchReport::drawTopicDetailsPanel(NAS2D::Renderer& renderer) const
 			}
 		}
 
-		renderer.drawLine(NAS2D::Point<int>{cardX + 18, cardY + cardH - 56}, NAS2D::Point<int>{cardX + cardW - 18, cardY + cardH - 56}, reportTheme::DividerColor);
-		renderer.drawText(fontMedium, "Select any research topic on the left to", NAS2D::Point<int>{cardX + 18, cardY + cardH - 44}, reportTheme::TextMuted);
-		renderer.drawText(fontMedium, "inspect prerequisites, effects, and start research.", NAS2D::Point<int>{cardX + 18, cardY + cardH - 24}, reportTheme::TextMuted);
+		renderer.drawLine(NAS2D::Point<int>{cardX + 18, cardY + cardH - 64}, NAS2D::Point<int>{cardX + cardW - 18, cardY + cardH - 64}, reportTheme::DividerColor);
+		renderer.drawText(fontMedium, "Select any topic on the left to inspect", NAS2D::Point<int>{cardX + 18, cardY + cardH - 50}, reportTheme::TextMuted);
+		renderer.drawText(fontMedium, "prerequisites, effects, and start research.", NAS2D::Point<int>{cardX + 18, cardY + cardH - 30}, reportTheme::TextMuted);
 		return;
 	}
 
-	const int detailCardX = (area().size.x / 3) * 2 + 12;
+	const int detailCardX = area().position.x + (area().size.x / 3) * 2 + 12;
 	const int detailCardW = area().endPoint().x - detailCardX - 12;
 	const NAS2D::Rectangle<int> detailCardRect{{detailCardX, mTopicDetailsIconPosition.y - 10}, {detailCardW, area().endPoint().y - mTopicDetailsIconPosition.y - 6}};
 	reportTheme::drawPanelBox(renderer, detailCardRect);

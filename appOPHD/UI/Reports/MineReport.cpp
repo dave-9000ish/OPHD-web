@@ -82,17 +82,17 @@ MineReport::MineReport(const StructureManager& structureManager, TakeMeThereDele
 
 	// DETAIL PANE
 	btnIdle.type(Button::Type::Toggle);
-	btnIdle.size({140, 30});
-	btnDigNewLevel.size({140, 30});
-	btnTakeMeThere.size({140, 30});
-	btnAddTruck.size({140, 30});
-	btnRemoveTruck.size({140, 30});
+	btnIdle.size({140, 26});
+	btnDigNewLevel.size({140, 26});
+	btnTakeMeThere.size({140, 26});
+	btnAddTruck.size({140, 26});
+	btnRemoveTruck.size({140, 26});
 
-	add(btnIdle, {0, 40});
-	add(btnDigNewLevel, {0, 75});
-	add(btnTakeMeThere, {0, 110});
-	add(btnAddTruck, {0, 145});
-	add(btnRemoveTruck, {0, 180});
+	add(btnIdle, {0, 58});
+	add(btnDigNewLevel, {0, 90});
+	add(btnTakeMeThere, {0, 122});
+	add(btnAddTruck, {0, 154});
+	add(btnRemoveTruck, {0, 186});
 
 	fillLists();
 }
@@ -162,11 +162,11 @@ void MineReport::onResize()
 	lstMineFacilities.size({leftWidth, area().endPoint().y - (origin.y + 148) - 16});
 
 	const auto buttonPositionX = area().endPoint().x - 172;
-	btnIdle.position({buttonPositionX, origin.y + 30});
-	btnDigNewLevel.position({buttonPositionX, origin.y + 66});
-	btnTakeMeThere.position({buttonPositionX, origin.y + 102});
-	btnAddTruck.position({buttonPositionX, origin.y + 138});
-	btnRemoveTruck.position({buttonPositionX, origin.y + 174});
+	btnIdle.position({buttonPositionX, origin.y + 58});
+	btnDigNewLevel.position({buttonPositionX, origin.y + 90});
+	btnTakeMeThere.position({buttonPositionX, origin.y + 122});
+	btnAddTruck.position({buttonPositionX, origin.y + 154});
+	btnRemoveTruck.position({buttonPositionX, origin.y + 186});
 }
 
 
@@ -377,7 +377,7 @@ void MineReport::drawMineFacilityPane(NAS2D::Renderer& renderer, const NAS2D::Po
 			? reportTheme::StatusWarn
 			: reportTheme::StatusGood;
 
-	reportTheme::drawCard(renderer, {{origin.x, origin.y}, {cardW, 236}}, stateColor);
+	reportTheme::drawCard(renderer, {{origin.x, origin.y}, {cardW, 246}}, stateColor);
 
 	const auto text = getStructureDescription(mineFacility);
 	renderer.drawText(fontBigBold, text, NAS2D::Point<int>{origin.x + 16, origin.y + 10}, reportTheme::TextPrimary);
@@ -569,7 +569,7 @@ void MineReport::draw(NAS2D::Renderer& renderer) const
 	if (mSelectedFacility)
 	{
 		drawMineFacilityPane(renderer, NAS2D::Point<int>{centerX + 16, origin.y + 14});
-		drawOreProductionPane(renderer, NAS2D::Point<int>{centerX + 16, origin.y + 266});
+		drawOreProductionPane(renderer, NAS2D::Point<int>{centerX + 16, origin.y + 274});
 	}
 	else
 	{

@@ -11,6 +11,8 @@
 #include <NAS2D/EventHandler.h>
 #include <NAS2D/EnumKeyCode.h>
 #include <NAS2D/Math/Point.h>
+#include <NAS2D/Renderer/Renderer.h>
+#include <NAS2D/Resource/Font.h>
 
 #include <string>
 #include <algorithm>
@@ -34,30 +36,40 @@ FileIo::FileIo(FileLoadDelegate fileLoadHandler, FileSaveDelegate fileSaveHandle
 	eventHandler.mouseDoubleClick().connect({this, &FileIo::onDoubleClick});
 	eventHandler.keyDown().connect({this, &FileIo::onKeyDown});
 
-	mOpenSaveFolder.size({std::max(105, mOpenSaveFolder.size().x + constants::Margin), 20});
-	add(mOpenSaveFolder, {5 + 690 - mOpenSaveFolder.size().x, sWindowTitleBarHeight + 2});
+	constexpr int margin = 12;
+	constexpr int listWidth = 676;
+	constexpr int listHeight = 256;
+	constexpr int btnHeight = 26;
+	constexpr int btnWidth = 86;
 
-	mListBox.size({690, 253});
+	mOpenSaveFolder.size({std::max(120, mOpenSaveFolder.size().x + constants::Margin), 22});
+	add(mOpenSaveFolder, {margin + listWidth - mOpenSaveFolder.size().x, sWindowTitleBarHeight + 8});
+#ifdef __EMSCRIPTEN__
+	mOpenSaveFolder.visible(false);
+#endif
+
+	const int listY = sWindowTitleBarHeight + 36;
+	mListBox.size({listWidth, listHeight});
 	mListBox.visible(true);
-	add(mListBox, {5, 45});
+	add(mListBox, {margin, listY});
 
-	mFileName.size({mListBox.size().x, std::max(18, mFileName.size().y)});
-	add(mFileName, mListBox.area().crossYPoint() - NAS2D::Point{0, 0} + NAS2D::Vector{0, 4});
+	mFileName.size({listWidth, std::max(24, mFileName.size().y)});
+	add(mFileName, {margin, mListBox.area().crossYPoint().y + 8});
 
-	const auto bottomButtonArea = NAS2D::Rectangle{mFileName.area().crossYPoint() + NAS2D::Vector{0, 5}, {mFileName.size().x, 20}};
+	const int buttonRowY = mFileName.area().crossYPoint().y + 10;
 
-	mFileOperation.size({50, 20});
+	mFileOperation.size({btnWidth, btnHeight});
 	mFileOperation.enabled(false);
-	add(mFileOperation, {bottomButtonArea.endPoint().x - mFileOperation.size().x, bottomButtonArea.position.y});
+	add(mFileOperation, {margin + listWidth - btnWidth, buttonRowY});
 
-	mDeleteFile.size({std::max(50, mDeleteFile.size().x + constants::Margin), 20});
+	mDeleteFile.size({btnWidth, btnHeight});
 	mDeleteFile.enabled(false);
-	add(mDeleteFile, {bottomButtonArea.position.x, bottomButtonArea.position.y});
+	add(mDeleteFile, {margin, buttonRowY});
 
-	mCancel.size({std::max(50, mCancel.size().x + constants::Margin), 20});
-	add(mCancel, {mFileOperation.position().x - mCancel.size().x - 5, bottomButtonArea.position.y});
+	mCancel.size({btnWidth, btnHeight});
+	add(mCancel, {mFileOperation.position().x - btnWidth - 8, buttonRowY});
 
-	size(bottomButtonArea.endPoint() - NAS2D::Point{0, 0} + NAS2D::Vector{5, 5});
+	size({listWidth + margin * 2, buttonRowY + btnHeight + margin});
 }
 
 
@@ -76,6 +88,9 @@ void FileIo::showOpen(const std::string& directory)
 	title(constants::WindowFileIoTitleLoad);
 	mFileOperation.text(constants::WindowFileIoLoad);
 	show();
+#ifdef __EMSCRIPTEN__
+	mOpenSaveFolder.visible(false);
+#endif
 }
 
 
@@ -86,6 +101,9 @@ void FileIo::showSave(const std::string& directory)
 	title(constants::WindowFileIoTitleSave);
 	mFileOperation.text(constants::WindowFileIoSave);
 	show();
+#ifdef __EMSCRIPTEN__
+	mOpenSaveFolder.visible(false);
+#endif
 }
 
 
@@ -236,4 +254,29 @@ void FileIo::onFileDelete()
 	mFileName.clear();
 	mDeleteFile.enabled(false);
 	scanDirectory(constants::SaveGamePath);
+}
+
+
+void FileIo::drawClientArea(NAS2D::Renderer& renderer) const
+{
+	const auto& font = Control::getDefaultFont();
+#ifdef __EMSCRIPTEN__
+	const std::string storageNote = "Browser Storage";
+	renderer.drawText(
+		font,
+		storageNote,
+		NAS2D::Point<int>{area().endPoint().x - font.width(storageNote) - 12, position().y + sWindowTitleBarHeight + 12},
+		NAS2D::Color{120, 136, 158}
+	);
+#endif
+
+	if (mListBox.isEmpty())
+	{
+		renderer.drawText(
+			font,
+			"No saved colonies found.",
+			NAS2D::Point<int>{mListBox.position().x + 14, mListBox.position().y + 14},
+			NAS2D::Color{120, 136, 158}
+		);
+	}
 }

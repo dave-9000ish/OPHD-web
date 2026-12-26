@@ -174,10 +174,8 @@ void TextField::draw(NAS2D::Renderer& renderer) const
 {
 	const auto showFocused = (mBorderVisibility == BorderVisibility::Always) ||
 		((mBorderVisibility == BorderVisibility::FocusOnly) && hasFocus() && editable());
-	const auto& skin = showFocused ? mSkinFocus : mSkinNormal;
-	skin.draw(renderer, mRect);
-
-	if (highlight()) { renderer.drawBox(mRect, NAS2D::Color::Yellow); }
+	renderer.drawBoxFilled(mRect, NAS2D::Color{14, 19, 27});
+	renderer.drawBox(mRect, (showFocused || highlight()) ? NAS2D::Color{64, 204, 236} : NAS2D::Color{48, 62, 82});
 
 	drawCursor(renderer);
 

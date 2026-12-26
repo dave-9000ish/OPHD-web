@@ -49,6 +49,8 @@ protected:
 	void onFileIo();
 	void onFileDelete();
 
+	void drawClientArea(NAS2D::Renderer& renderer) const override;
+
 private:
 	FileLoadDelegate mFileLoadHandler;
 	FileSaveDelegate mFileSaveHandler;

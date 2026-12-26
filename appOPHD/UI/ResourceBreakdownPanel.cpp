@@ -28,7 +28,7 @@ ResourceBreakdownPanel::ResourceBreakdownPanel() :
 	mIcons{getImage("ui/icons.png")},
 	mSkin{loadRectangleSkin("ui/skin/window")}
 {
-	size({270, 80});
+	size({294, 92});
 }
 
 
@@ -46,16 +46,16 @@ void ResourceBreakdownPanel::draw(NAS2D::Renderer& renderer) const
 		std::tuple{ResourceImageRectsRefined[3], ResourceNamesRefined[3], mPlayerResources->resources[3], mPreviousResources.resources[3]},
 	};
 
-	auto position = mRect.position + NAS2D::Vector{5, 5};
+	auto position = mRect.position + NAS2D::Vector{10, 10};
 	for (const auto& [imageRect, text, value, oldValue] : resources)
 	{
 		renderer.drawSubImage(mIcons, position, imageRect);
 		renderer.drawText(mFont, text, position + NAS2D::Vector{23, 0}, NAS2D::Color::White);
 		const auto valueString = std::to_string(value);
-		renderer.drawText(mFont, valueString, position + NAS2D::Vector{195 - mFont.width(valueString), 0}, NAS2D::Color::White);
+		renderer.drawText(mFont, valueString, position + NAS2D::Vector{206 - mFont.width(valueString), 0}, NAS2D::Color::White);
 		const auto diff = value - oldValue;
-		drawTrendIcon(renderer, mIcons, changeIconImageRects, diff, position + NAS2D::Vector{215, 3});
-		drawTrendLabel(renderer, mFont, diff, position + NAS2D::Vector{235, 0});
-		position.y += 18;
+		drawTrendIcon(renderer, mIcons, changeIconImageRects, diff, position + NAS2D::Vector{218, 3});
+		drawTrendLabel(renderer, mFont, diff, position + NAS2D::Vector{232, 0});
+		position.y += 20;
 	}
 }

@@ -15,12 +15,12 @@
 
 WarehouseInspector::WarehouseInspector() :
 	Window{constants::WindowWarehouseInspector},
-	btnClose{"Okay", {this, &WarehouseInspector::onClose}}
+	btnClose{"Close", {this, &WarehouseInspector::onClose}}
 {
-	size({260, 350});
+	size({284, 356});
 
-	add(btnClose, {105, 322});
-	btnClose.size({50, 22});
+	btnClose.size({72, 24});
+	add(btnClose, {200, 322});
 }
 
 
@@ -52,7 +52,7 @@ void WarehouseInspector::drawClientArea(NAS2D::Renderer& renderer) const
 	const int freeSpace = pool.availableStorage();
 	const int used = capacity - freeSpace;
 
-	const int labelWidth = 100;
+	const int labelWidth = 155;
 	auto position = mRect.position + NAS2D::Vector{constants::Margin, 25};
 	drawLabelAndValueLeftJustify(position, labelWidth, "Used:", std::to_string(used) + " / " + std::to_string(capacity));
 

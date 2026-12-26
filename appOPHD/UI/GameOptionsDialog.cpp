@@ -58,13 +58,13 @@ GameOptionsDialog::GameOptionsDialog(
 	}
 
 	// Audio section
-	y += 22;
+	y += 28;
 	add(btnMusicDown, {12, y});
 	add(btnMusicUp, {12 + buttonSize.x - smallButtonSize.x, y});
-	y += 38;
+	y += 46;
 	add(btnSfxDown, {12, y});
 	add(btnSfxUp, {12 + buttonSize.x - smallButtonSize.x, y});
-	y += 34;
+	y += 38;
 
 	for (auto* button : std::array{&btnExit, &btnContinue})
 	{
@@ -167,4 +167,18 @@ void GameOptionsDialog::drawClientArea(NAS2D::Renderer& renderer) const
 
 	drawVolRow(btnMusicDown, "Music Volume", musicVol, musicPct);
 	drawVolRow(btnSfxDown, "SFX Volume", sfxVol, sfxPct);
+
+	const auto dividerColor = NAS2D::Color{42, 54, 72};
+	const int topDividerY = btnHelp.area().endPoint().y + 6;
+	const int bottomDividerY = btnExit.position().y - 8;
+	renderer.drawLine(
+		NAS2D::Point<int>{position().x + 12, topDividerY},
+		NAS2D::Point<int>{position().x + mRect.size.x - 12, topDividerY},
+		dividerColor
+	);
+	renderer.drawLine(
+		NAS2D::Point<int>{position().x + 12, bottomDividerY},
+		NAS2D::Point<int>{position().x + mRect.size.x - 12, bottomDividerY},
+		dividerColor
+	);
 }

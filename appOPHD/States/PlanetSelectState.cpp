@@ -80,7 +80,7 @@ PlanetSelectState::PlanetSelectState() :
 	mSelect{tryLoadSound("sfx/click.ogg")},
 	mHover{tryLoadSound("sfx/menu4.ogg")},
 	mReturnState{this},
-	mQuit{"Main Menu", {100, 20}, {this, &PlanetSelectState::onQuit}},
+	mQuit{"Main Menu", {116, 28}, {this, &PlanetSelectState::onQuit}},
 	mPlanetDescription{getFontMedium()},
 	mPlanetSelection{NoSelection},
 	mPlanetAttributes{parsePlanetAttributes("planets/PlanetAttributes.xml")},
@@ -177,7 +177,28 @@ NAS2D::State* PlanetSelectState::update()
 	renderer.drawBoxFilled(descCard, NAS2D::Color{16, 22, 32, 230});
 	renderer.drawBox(descCard, NAS2D::Color{50, 66, 88});
 	renderer.drawBoxFilled(NAS2D::Rectangle<int>{descCard.position, {descCard.size.x, 3}}, NAS2D::Color{64, 204, 236});
-	mPlanetDescription.update();
+	if (mPlanetDescription.text().empty())
+	{
+		const auto& hintFont = getFontMedium();
+		const std::string line1 = "Hover a planet to inspect its profile and mission briefing.";
+		const std::string line2 = "Click a planet to launch your colony mission.";
+		renderer.drawText(
+			hintFont,
+			line1,
+			mPlanetDescription.position() + NAS2D::Vector{0, 8},
+			NAS2D::Color{155, 170, 190}
+		);
+		renderer.drawText(
+			hintFont,
+			line2,
+			mPlanetDescription.position() + NAS2D::Vector{0, 8 + hintFont.height() + 8},
+			NAS2D::Color{120, 136, 158}
+		);
+	}
+	else
+	{
+		mPlanetDescription.update();
+	}
 
 	renderer.drawText(mFontTiny, constants::Version, NAS2D::Point{-5, -5} + size - mFontTiny.size(constants::Version), NAS2D::Color{155, 170, 190});
 
@@ -238,14 +259,15 @@ void PlanetSelectState::onMousePlanetExit()
 void PlanetSelectState::onWindowResized(NAS2D::Vector<int> newSize)
 {
 	const auto offset = NAS2D::Vector{newSize.x / 4, 0};
-	auto planetPosition = NAS2D::Point{0, 0} + (newSize - NAS2D::Vector{128, 128}) / 2 - offset;
+	const int planetY = std::max(105, std::min((newSize.y - 128) / 2 - 20, newSize.y - 396));
+	auto planetPosition = NAS2D::Point{((newSize.x - 128) / 2) - offset.x, planetY};
 	for (auto& planetImage : mPlanetImages)
 	{
 		planetImage.position(planetPosition);
 		planetPosition += offset;
 	}
 
-	mQuit.position(NAS2D::Point{newSize.x - 105, 30});
+	mQuit.position(NAS2D::Point{newSize.x - 132, 24});
 	mPlanetDescription.position(NAS2D::Point{(newSize.x / 2) - 275, newSize.y - 225});
 }
 
