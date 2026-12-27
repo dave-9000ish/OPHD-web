@@ -432,7 +432,7 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 		}
 	}
 
-	// Tier 1: Animated cargo truck dots gliding along active surface Mine -> Smelter routes
+	// Tier 1: Animated round-trip cargo truck dots gliding between active surface Mines & Smelters
 	if (mOreHaulRoutes && mMapView.currentDepth() == 0)
 	{
 		const auto paths = mOreHaulRoutes->activeSurfaceRoutePaths();
@@ -450,21 +450,78 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 			const auto& pts = paths[r];
 			if (pts.size() < 2) { continue; }
 			const std::size_t segs = pts.size() - 1;
+			const double segsD = static_cast<double>(segs);
+			constexpr double dwell = 0.6;
+			const double cycleLen = segsD * 2.0 + dwell * 2.0;
 			const int trucks = (segs >= 5) ? 2 : 1;
+			const double bayMargin = (segs == 1) ? 0.32 : 0.42;
+
 			for (int k = 0; k < trucks; ++k)
 			{
-				const double raw = std::fmod(tSec * 0.85 + static_cast<double>(r) * 0.37 + static_cast<double>(k) * (static_cast<double>(segs) * 0.5), static_cast<double>(segs));
-				const std::size_t idx = std::min(segs - 1, static_cast<std::size_t>(raw));
-				const float frac = static_cast<float>(raw - static_cast<double>(idx));
+				const double phasePos = std::fmod(
+					tSec * 0.85 + static_cast<double>(r) * 1.37 + static_cast<double>(k) * (cycleLen * 0.5),
+					cycleLen);
+
+				bool loaded = true;
+				double pathT = 0.0;
+				if (phasePos < segsD)
+				{
+					loaded = true;
+					pathT = phasePos;
+				}
+				else if (phasePos < segsD + dwell)
+				{
+					continue; // Unloading inside Smelter
+				}
+				else if (phasePos < segsD * 2.0 + dwell)
+				{
+					loaded = false;
+					pathT = segsD - (phasePos - (segsD + dwell));
+				}
+				else
+				{
+					continue; // Loading inside Mine
+				}
+
+				// Hide while entering/exiting the Mine or Smelter bay
+				if (pathT < bayMargin || pathT > segsD - bayMargin)
+				{
+					continue;
+				}
+
+				const std::size_t idx = std::min(segs - 1, static_cast<std::size_t>(pathT));
+				const float frac = static_cast<float>(pathT - static_cast<double>(idx));
+
+				// Hide when passing under/through tubes or non-road structures
+				const auto nearestTile = (frac < 0.5f) ? pts[idx] : pts[idx + 1];
+				if (const auto* s = mTileMap.getTile({nearestTile, 0}).structure();
+					s && s->structureId() != StructureID::Road)
+				{
+					continue;
+				}
+
+				if (!viewRect.contains(pts[idx]) && !viewRect.contains(pts[idx + 1]))
+				{
+					continue;
+				}
+
 				const auto a = tileCenter(pts[idx]);
 				const auto b = tileCenter(pts[idx + 1]);
-				const int px = static_cast<int>(a.x + (b.x - a.x) * frac);
-				const int py = static_cast<int>(a.y + (b.y - a.y) * frac);
-				if (viewRect.contains(pts[idx]) || viewRect.contains(pts[idx + 1]))
-				{
-					renderer.drawBoxFilled(NAS2D::Rectangle<int>{{px - 2, py}, {5, 3}}, NAS2D::Color{12, 16, 22, 160});
-					renderer.drawBoxFilled(NAS2D::Rectangle<int>{{px - 2, py - 2}, {4, 3}}, NAS2D::Color{246, 198, 92, 235});
-				}
+				// Subtle right-hand lane offset so outbound and inbound trucks pass cleanly
+				const float dirSign = loaded ? 1.0f : -1.0f;
+				const float dx = (b.x - a.x) * dirSign;
+				const float dy = (b.y - a.y) * dirSign;
+				const float len = std::max(1.0f, std::sqrt(dx * dx + dy * dy));
+				const float laneX = (-dy / len) * 2.0f;
+				const float laneY = (dx / len) * 2.0f;
+
+				const int px = static_cast<int>(a.x + (b.x - a.x) * frac + laneX);
+				const int py = static_cast<int>(a.y + (b.y - a.y) * frac + laneY);
+				const NAS2D::Color truckColor = loaded
+					? NAS2D::Color{246, 198, 92, 235}
+					: NAS2D::Color{185, 205, 224, 225};
+				renderer.drawBoxFilled(NAS2D::Rectangle<int>{{px - 2, py}, {5, 3}}, NAS2D::Color{12, 16, 22, 160});
+				renderer.drawBoxFilled(NAS2D::Rectangle<int>{{px - 2, py - 2}, {4, 3}}, truckColor);
 			}
 		}
 	}
