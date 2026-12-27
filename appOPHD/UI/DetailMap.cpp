@@ -236,7 +236,8 @@ DetailMap::DetailMap(MapView& mapView, TileMap& tileMap, const std::string& tile
 	mMapView{mapView},
 	mTileMap{tileMap},
 	mTileset{tilesetPath},
-	mMineBeacon{"structures/mine_beacon.png"}
+	mMineBeacon{"structures/mine_beacon.png"},
+	mOreTruck{"robots/ore_truck.png"}
 {
 	size(NAS2D::Utility<NAS2D::Renderer>::get().size());
 
@@ -507,21 +508,50 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 
 				const auto a = tileCenter(pts[idx]);
 				const auto b = tileCenter(pts[idx + 1]);
-				// Subtle right-hand lane offset so outbound and inbound trucks pass cleanly
 				const float dirSign = loaded ? 1.0f : -1.0f;
 				const float dx = (b.x - a.x) * dirSign;
 				const float dy = (b.y - a.y) * dirSign;
 				const float len = std::max(1.0f, std::sqrt(dx * dx + dy * dy));
-				const float laneX = (-dy / len) * 2.0f;
-				const float laneY = (dx / len) * 2.0f;
+				const float ux = dx / len;
+				const float uy = dy / len;
+
+				// Subtle right-hand lane offset so outbound and inbound trucks pass cleanly
+				const float laneX = -uy * 4.5f;
+				const float laneY = ux * 4.5f;
 
 				const int px = static_cast<int>(a.x + (b.x - a.x) * frac + laneX);
 				const int py = static_cast<int>(a.y + (b.y - a.y) * frac + laneY);
-				const NAS2D::Color truckColor = loaded
-					? NAS2D::Color{246, 198, 92, 235}
-					: NAS2D::Color{185, 205, 224, 225};
-				renderer.drawBoxFilled(NAS2D::Rectangle<int>{{px - 2, py}, {5, 3}}, NAS2D::Color{12, 16, 22, 160});
-				renderer.drawBoxFilled(NAS2D::Rectangle<int>{{px - 2, py - 2}, {4, 3}}, truckColor);
+
+				// Subtle trailing tire dust puffs (2 soft low-alpha puffs behind the truck)
+				if (mAmbientEffects)
+				{
+					for (int p = 0; p < 2; ++p)
+					{
+						const float drift = std::fmod(static_cast<float>(tSec) * 2.2f + static_cast<float>(p) * 0.5f, 1.0f);
+						const float dist = 10.0f + drift * 10.0f;
+						const int dustX = px - static_cast<int>(ux * dist);
+						const int dustY = py + 2 - static_cast<int>(uy * dist);
+						const uint8_t dAlpha = static_cast<uint8_t>((1.0f - drift) * 42.0f);
+						renderer.drawBoxFilled(
+							NAS2D::Rectangle<int>{{dustX - 2, dustY - 1}, {5, 3}},
+							NAS2D::Color{mSurfaceDustTint.red, mSurfaceDustTint.green, mSurfaceDustTint.blue, dAlpha});
+						renderer.drawBoxFilled(
+							NAS2D::Rectangle<int>{{dustX - 1, dustY - 2}, {3, 5}},
+							NAS2D::Color{mSurfaceDustTint.red, mSurfaceDustTint.green, mSurfaceDustTint.blue, dAlpha});
+					}
+				}
+
+				// Quantize screen heading angle to 8 directions: E, SE, S, SW, W, NW, N, NE
+				constexpr double Pi = 3.14159265358979323846;
+				const double ang = std::atan2(static_cast<double>(dy), static_cast<double>(dx));
+				const int dirIndex = (static_cast<int>(std::floor((ang + Pi / 8.0) / (Pi / 4.0))) + 8) % 8;
+				const int animFrame = static_cast<int>(std::floor(tSec * 9.0 + static_cast<double>(r) * 3.0 + static_cast<double>(k))) % 4;
+				const int row = (loaded ? 0 : 8) + dirIndex;
+
+				constexpr int TruckW = 40;
+				constexpr int TruckH = 32;
+				const NAS2D::Rectangle<int> slice{{animFrame * TruckW, row * TruckH}, {TruckW, TruckH}};
+				renderer.drawSubImage(mOreTruck, NAS2D::Point<int>{px - TruckW / 2, py - 20}, slice);
 			}
 		}
 	}

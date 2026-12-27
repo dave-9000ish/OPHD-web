@@ -54,6 +54,7 @@ private:
 	TileMap& mTileMap;
 	const NAS2D::Image mTileset;
 	const NAS2D::Image mMineBeacon;
+	const NAS2D::Image mOreTruck;
 	const OreHaulRoutes* mOreHaulRoutes{nullptr};
 
 	NAS2D::Point<int> mOriginPixelPosition; // Top pixel at top of diamond
