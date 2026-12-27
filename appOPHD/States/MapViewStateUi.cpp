@@ -132,7 +132,7 @@ void MapViewState::initUi()
 
 	mBtnToggleAnimations.size(MainButtonSize);
 	mBtnToggleAnimations.type(Button::Type::Toggle);
-	mBtnToggleAnimations.toggle(NAS2D::Utility<NAS2D::Configuration>::get()["options"].get<bool>("ambient-effects", true));
+	mBtnToggleAnimations.toggle(!NAS2D::Utility<NAS2D::Configuration>::get()["options"].get<bool>("ambient-effects", true));
 
 	// Initial Structures
 	mMapObjectPicker.addStructure(StructureID::SeedLander);
@@ -151,7 +151,7 @@ void MapViewState::initUi()
 	mToolTip.add(mBtnToggleCommRangeOverlay, constants::ToolTipBtnCommRange);
 	mToolTip.add(mBtnTogglePoliceOverlay, constants::ToolTipBtnPolice);
 	mToolTip.add(mBtnToggleIntegrityOverlay, "Toggle Structure Integrity Bars [I]");
-	mToolTip.add(mBtnToggleAnimations, "Toggle Map Animations & Ambient Effects");
+	mToolTip.add(mBtnToggleAnimations, "Pause Map Animations & Ambient Effects");
 	mToolTip.add(mTooltipCurrentTurns, constants::ToolTipCurrentTurns);
 	mToolTip.add(mTooltipColonyShipOrbit, "Turns remaining before the colony ship de-orbits with any remaining landers.");
 	mToolTip.add(mTooltipSystemButton, constants::ToolTipSystemMenu);
@@ -550,7 +550,7 @@ void MapViewState::onToggleIntegrityOverlay()
 
 void MapViewState::onToggleAnimations()
 {
-	const bool enabled = mBtnToggleAnimations.isPressed();
+	const bool enabled = !mBtnToggleAnimations.isPressed();
 	auto& config = NAS2D::Utility<NAS2D::Configuration>::get();
 	config["options"].set("ambient-effects", enabled);
 	mGameOptionsDialog.syncAmbientEffectsLabel();

@@ -450,14 +450,13 @@ def render_walker_frame(dir_index: int, anim_frame: int, loaded: bool) -> Image.
 
 
 def render_animations_icon() -> None:
-    """Render a crisp 16x16 cyan sparkle/play icon matching integrity.png / police.png."""
+    """Render a crisp 16x16 monochrome Pause (||) icon matching HUD utility icons."""
     sz = 64
     im = Image.new("RGBA", (sz, sz), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
-    # Outer subtle cyan circular frame
-    d.ellipse([6, 6, sz - 7, sz - 7], fill=(18, 32, 46, 210), outline=(88, 206, 245, 255), width=4)
-    # Inner play triangle
-    d.polygon([(25, 18), (25, 46), (48, 32)], fill=(120, 228, 255, 255))
+    bar_color = (232, 238, 245, 255)
+    d.rounded_rectangle([14, 12, 27, 52], radius=4, fill=bar_color)
+    d.rounded_rectangle([37, 12, 50, 52], radius=4, fill=bar_color)
     icon = im.resize((16, 16), Image.Resampling.LANCZOS)
     OUT_ICON_PNG.parent.mkdir(parents=True, exist_ok=True)
     icon.save(OUT_ICON_PNG, "PNG", optimize=True)

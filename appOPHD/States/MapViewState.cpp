@@ -347,7 +347,7 @@ void MapViewState::initialize()
 
 void MapViewState::onAmbientEffectsChanged(bool enabled)
 {
-	mBtnToggleAnimations.toggle(enabled);
+	mBtnToggleAnimations.toggle(!enabled);
 	if (mDetailMap)
 	{
 		mDetailMap->ambientEffects(enabled);
@@ -364,7 +364,7 @@ void MapViewState::configureDetailMap()
 	mDetailMap->oreHaulRoutes(mOreHaulRoutes.get());
 	const auto& config = NAS2D::Utility<NAS2D::Configuration>::get();
 	const bool animationsEnabled = config["options"].get<bool>("ambient-effects", true);
-	mBtnToggleAnimations.toggle(animationsEnabled);
+	mBtnToggleAnimations.toggle(!animationsEnabled);
 	mDetailMap->ambientEffects(animationsEnabled);
 	mDetailMap->showIntegrityBars(mBtnToggleIntegrityOverlay.isPressed());
 	mDetailMap->leggedRobots(mResearchTracker.isCompleted(5060));
