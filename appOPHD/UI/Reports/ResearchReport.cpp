@@ -61,14 +61,15 @@ namespace
 	constexpr auto MarginSize = 10;
 
 	// Tree canvas layout constants
-	constexpr NAS2D::Vector<int> NodeSize{196, 68};
-	constexpr NAS2D::Vector<int> PortalSize{168, 42};
-	constexpr int ColGap = 44;
+	constexpr NAS2D::Vector<int> NodeSize{166, 66};
+	constexpr int ChipHeight = 18;
+	constexpr int ChipGap = 2;
+	constexpr int ColGap = 20;
 	constexpr int RowGap = 14;
-	constexpr NAS2D::Vector<int> TreePadding{24, 22};
+	constexpr NAS2D::Vector<int> TreePadding{10, 18};
 	constexpr int LaneHeaderH = 26;
 	constexpr int LaneBottomPad = 14;
-	constexpr int TreeLegendReserveH = 30;
+	constexpr int TreeLegendReserveH = 34;
 	constexpr int TopicAtlasColumns = 8;
 
 	constexpr NAS2D::Rectangle<int> HotLabIconRect = {{32, 224}, LabTypeIconSize};
@@ -347,25 +348,88 @@ namespace
 	}
 
 
-	void drawSteppedEdge(NAS2D::Renderer& renderer, NAS2D::Point<int> p1, NAS2D::Point<int> p2, int stagger, NAS2D::Color color, bool highlight)
+	bool hSegmentHitsRect(int x0, int x1, int y, const NAS2D::Rectangle<int>& r)
 	{
-		if (p1.x < p2.x - 10)
-		{
-			const int midX = p1.x + (p2.x - p1.x) / 2 + stagger;
-			const int clampedMid = std::clamp(midX, p1.x + 8, p2.x - 8);
-			renderer.drawLine(p1, NAS2D::Point<int>{clampedMid, p1.y}, color);
-			renderer.drawLine(NAS2D::Point<int>{clampedMid, p1.y}, NAS2D::Point<int>{clampedMid, p2.y}, color);
-			renderer.drawLine(NAS2D::Point<int>{clampedMid, p2.y}, p2, color);
+		const int lx = std::min(x0, x1);
+		const int rx = std::max(x0, x1);
+		return rx > r.position.x && lx < r.endPoint().x && y >= r.position.y && y <= r.endPoint().y;
+	}
+
+
+	void drawSteppedEdge(
+		NAS2D::Renderer& renderer,
+		NAS2D::Point<int> p1,
+		NAS2D::Point<int> p2,
+		int stagger,
+		NAS2D::Color color,
+		bool highlight,
+		const std::vector<NAS2D::Rectangle<int>>& obstacles,
+		int fromIdx,
+		int toIdx)
+	{
+		auto drawOrtho3 = [&](int xA, int yA, int midX, int xB, int yB) {
+			renderer.drawLine(NAS2D::Point<int>{xA, yA}, NAS2D::Point<int>{midX, yA}, color);
+			renderer.drawLine(NAS2D::Point<int>{midX, yA}, NAS2D::Point<int>{midX, yB}, color);
+			renderer.drawLine(NAS2D::Point<int>{midX, yB}, NAS2D::Point<int>{xB, yB}, color);
 			if (highlight)
 			{
-				renderer.drawLine(NAS2D::Point<int>{p1.x, p1.y + 1}, NAS2D::Point<int>{clampedMid, p1.y + 1}, color);
-				renderer.drawLine(NAS2D::Point<int>{clampedMid + 1, p1.y}, NAS2D::Point<int>{clampedMid + 1, p2.y}, color);
-				renderer.drawLine(NAS2D::Point<int>{clampedMid, p2.y + 1}, NAS2D::Point<int>{p2.x, p2.y + 1}, color);
+				renderer.drawLine(NAS2D::Point<int>{xA, yA + 1}, NAS2D::Point<int>{midX, yA + 1}, color);
+				renderer.drawLine(NAS2D::Point<int>{midX + 1, yA}, NAS2D::Point<int>{midX + 1, yB}, color);
+				renderer.drawLine(NAS2D::Point<int>{midX, yB + 1}, NAS2D::Point<int>{xB, yB + 1}, color);
+			}
+		};
+
+		if (p1.x < p2.x - 10)
+		{
+			const int span = p2.x - p1.x;
+			const int midX = std::clamp(p1.x + span / 2 + stagger, p1.x + 6, p2.x - 6);
+
+			// Check if horizontal segments cross an intermediate node card
+			int gutterY = 0;
+			bool blocked = false;
+			if (span > ColGap + 12)
+			{
+				for (size_t i = 0; i < obstacles.size(); ++i)
+				{
+					if (static_cast<int>(i) == fromIdx || static_cast<int>(i) == toIdx)
+					{
+						continue;
+					}
+					const auto box = obstacles[i].inset(-3);
+					if (hSegmentHitsRect(p1.x + 2, midX, p1.y, box) || hSegmentHitsRect(midX, p2.x - 2, p2.y, box))
+					{
+						const int above = box.position.y - 6;
+						const int below = box.endPoint().y + 6;
+						const int midY = (p1.y + p2.y) / 2;
+						gutterY = (std::abs(above - midY) <= std::abs(below - midY)) ? above : below;
+						blocked = true;
+						break;
+					}
+				}
+			}
+
+			if (!blocked)
+			{
+				drawOrtho3(p1.x, p1.y, midX, p2.x, p2.y);
+			}
+			else
+			{
+				const int exitX = p1.x + 8 + std::clamp(stagger, -3, 3);
+				const int enterX = p2.x - 8 + std::clamp(stagger, -3, 3);
+				renderer.drawLine(p1, NAS2D::Point<int>{exitX, p1.y}, color);
+				renderer.drawLine(NAS2D::Point<int>{exitX, p1.y}, NAS2D::Point<int>{exitX, gutterY}, color);
+				renderer.drawLine(NAS2D::Point<int>{exitX, gutterY}, NAS2D::Point<int>{enterX, gutterY}, color);
+				renderer.drawLine(NAS2D::Point<int>{enterX, gutterY}, NAS2D::Point<int>{enterX, p2.y}, color);
+				renderer.drawLine(NAS2D::Point<int>{enterX, p2.y}, p2, color);
+				if (highlight)
+				{
+					renderer.drawLine(NAS2D::Point<int>{exitX, gutterY + 1}, NAS2D::Point<int>{enterX, gutterY + 1}, color);
+				}
 			}
 		}
 		else
 		{
-			const int jogOut = 14;
+			const int jogOut = 10;
 			const int midY = (p1.y + p2.y) / 2;
 			renderer.drawLine(p1, NAS2D::Point<int>{p1.x + jogOut, p1.y}, color);
 			renderer.drawLine(NAS2D::Point<int>{p1.x + jogOut, p1.y}, NAS2D::Point<int>{p1.x + jogOut, midY}, color);
@@ -1258,21 +1322,24 @@ void ResearchReport::rebuildTreeLayout()
 
 		int maxTier = 0;
 		std::map<int, std::vector<int>> tierBuckets;
-		std::vector<int> externalIds;
-		std::unordered_set<int> externalSeen;
+		std::unordered_map<int, std::vector<int>> externalReqsByTech;
 
 		for (const auto& t : techs)
 		{
 			const int tier = computeTier(t.id);
 			maxTier = std::max(maxTier, tier);
 			tierBuckets[tier].push_back(t.id);
+			std::vector<int> extReqs;
 			for (const int reqId : t.requiredTechnologies)
 			{
-				if (!inCatIds.contains(reqId) && !externalSeen.contains(reqId))
+				if (!inCatIds.contains(reqId))
 				{
-					externalSeen.insert(reqId);
-					externalIds.push_back(reqId);
+					extReqs.push_back(reqId);
 				}
+			}
+			if (!extReqs.empty())
+			{
+				externalReqsByTech[t.id] = std::move(extReqs);
 			}
 		}
 
@@ -1281,93 +1348,80 @@ void ResearchReport::rebuildTreeLayout()
 			std::sort(ids.begin(), ids.end());
 		}
 
-		const bool hasPortals = !externalIds.empty();
-		const int tierStartX = TreePadding.x + (hasPortals ? (PortalSize.x + ColGap) : 0);
-
-		int maxRows = 1;
+		// Compute each column's exact stacked height (including docked prereq chips)
+		std::map<int, int> colHeights;
+		int maxColHeight = NodeSize.y;
 		for (const auto& [tier, ids] : tierBuckets)
 		{
-			maxRows = std::max(maxRows, static_cast<int>(ids.size()));
-		}
-		maxRows = std::max(maxRows, static_cast<int>(externalIds.size()));
-
-		const int totalColHeight = maxRows * NodeSize.y + std::max(0, maxRows - 1) * RowGap;
-
-		// Place in-category nodes
-		std::unordered_map<int, int> nodeIndexByTech;
-		std::unordered_map<int, int> rowCenterByTech;
-		for (const auto& [tier, ids] : tierBuckets)
-		{
-			const int x = tierStartX + tier * (NodeSize.x + ColGap);
-			const int count = static_cast<int>(ids.size());
-			const int colH = count * NodeSize.y + std::max(0, count - 1) * RowGap;
-			const int startY = TreePadding.y + (totalColHeight - colH) / 2;
-
-			for (int i = 0; i < count; ++i)
+			int h = 0;
+			for (size_t i = 0; i < ids.size(); ++i)
 			{
-				const int id = ids[static_cast<size_t>(i)];
-				const int y = startY + i * (NodeSize.y + RowGap);
+				const int id = ids[i];
+				if (const auto it = externalReqsByTech.find(id); it != externalReqsByTech.end())
+				{
+					h += static_cast<int>(it->second.size()) * (ChipHeight + ChipGap);
+				}
+				h += NodeSize.y;
+				if (i + 1 < ids.size())
+				{
+					h += RowGap;
+				}
+			}
+			colHeights[tier] = h;
+			maxColHeight = std::max(maxColHeight, h);
+		}
+
+		// Place in-category nodes and their docked external prerequisite chips directly above each card
+		std::unordered_map<int, int> nodeIndexByTech;
+		for (const auto& [tier, ids] : tierBuckets)
+		{
+			const int x = TreePadding.x + tier * (NodeSize.x + ColGap);
+			int curY = TreePadding.y + (maxColHeight - colHeights[tier]) / 2;
+
+			for (const int id : ids)
+			{
+				if (const auto it = externalReqsByTech.find(id); it != externalReqsByTech.end())
+				{
+					for (const int extId : it->second)
+					{
+						mTreeNodes.push_back(TreeNode{
+							extId,
+							{{x, curY}, {NodeSize.x, ChipHeight}},
+							tier,
+							0,
+							true,
+							id,
+							mTechCatalog->categoryName(extId),
+						});
+						curY += ChipHeight + ChipGap;
+					}
+				}
+
 				const int idx = static_cast<int>(mTreeNodes.size());
 				mTreeNodes.push_back(TreeNode{
 					id,
-					{{x, y}, NodeSize},
+					{{x, curY}, NodeSize},
 					tier,
 					0,
 					false,
+					-1,
 					mSelectedCategory->name,
 				});
 				nodeIndexByTech[id] = idx;
-				rowCenterByTech[id] = y + NodeSize.y / 2;
+				curY += NodeSize.y + RowGap;
 			}
 		}
 
-		// Sort external portals by average Y of their in-category dependents
-		if (hasPortals)
-		{
-			std::vector<std::pair<int, int>> portalSort;
-			for (const int extId : externalIds)
-			{
-				int sumY = 0;
-				int cnt = 0;
-				for (const auto& t : techs)
-				{
-					if (std::ranges::find(t.requiredTechnologies, extId) != t.requiredTechnologies.end())
-					{
-						sumY += rowCenterByTech[t.id];
-						++cnt;
-					}
-				}
-				const int avgY = (cnt > 0) ? (sumY / cnt) : 0;
-				portalSort.push_back({avgY, extId});
-			}
-			std::sort(portalSort.begin(), portalSort.end());
-
-			const int count = static_cast<int>(portalSort.size());
-			const int colH = count * PortalSize.y + std::max(0, count - 1) * RowGap;
-			const int startY = TreePadding.y + (totalColHeight - colH) / 2;
-			for (int i = 0; i < count; ++i)
-			{
-				const int extId = portalSort[static_cast<size_t>(i)].second;
-				const int y = startY + i * (PortalSize.y + RowGap);
-				const int idx = static_cast<int>(mTreeNodes.size());
-				mTreeNodes.push_back(TreeNode{
-					extId,
-					{{TreePadding.x, y}, PortalSize},
-					-1,
-					0,
-					true,
-					mTechCatalog->categoryName(extId),
-				});
-				nodeIndexByTech[extId] = idx;
-			}
-		}
-
-		// Build edges
+		// Build in-category edges only (external prereqs are docked right onto their owner card!)
 		for (const auto& t : techs)
 		{
 			const int toIdx = nodeIndexByTech[t.id];
 			for (const int reqId : t.requiredTechnologies)
 			{
+				if (!inCatIds.contains(reqId))
+				{
+					continue;
+				}
 				const auto it = nodeIndexByTech.find(reqId);
 				if (it != nodeIndexByTech.end())
 				{
@@ -1376,15 +1430,15 @@ void ResearchReport::rebuildTreeLayout()
 						toIdx,
 						reqId,
 						t.id,
-						!inCatIds.contains(reqId),
+						false,
 					});
 				}
 			}
 		}
 
 		mTreeContentSize = {
-			tierStartX + (maxTier + 1) * NodeSize.x + maxTier * ColGap + TreePadding.x,
-			TreePadding.y * 2 + totalColHeight + TreeLegendReserveH,
+			TreePadding.x * 2 + (maxTier + 1) * NodeSize.x + maxTier * ColGap,
+			TreePadding.y * 2 + maxColHeight + TreeLegendReserveH,
 		};
 		return;
 	}
@@ -1457,6 +1511,7 @@ void ResearchReport::rebuildTreeLayout()
 					tier,
 					static_cast<int>(laneIdx),
 					false,
+					-1,
 					catName,
 				});
 				nodeIndexByTech[id] = idx;
@@ -1972,6 +2027,14 @@ void ResearchReport::drawTechTree(NAS2D::Renderer& renderer) const
 		}
 	}
 
+	// Screen-space obstacle rects for clean multi-column edge routing
+	std::vector<NAS2D::Rectangle<int>> obstacles;
+	obstacles.reserve(mTreeNodes.size());
+	for (const auto& n : mTreeNodes)
+	{
+		obstacles.push_back(NAS2D::Rectangle<int>{{origin.x + n.rect.position.x, origin.y + n.rect.position.y}, n.rect.size});
+	}
+
 	// Pass 1: non-highlighted edges
 	for (size_t i = 0; i < mTreeEdges.size(); ++i)
 	{
@@ -1987,9 +2050,9 @@ void ResearchReport::drawTechTree(NAS2D::Renderer& renderer) const
 		const NAS2D::Point<int> p1{origin.x + fromRect.endPoint().x, origin.y + fromRect.position.y + fromRect.size.y / 2};
 		const NAS2D::Point<int> p2{origin.x + toRect.position.x, origin.y + toRect.position.y + toRect.size.y / 2};
 		const bool done = mResearchTracker->isCompleted(edge.fromTechId);
-		const int stagger = (static_cast<int>(i % 5) - 2) * 3;
+		const int stagger = (static_cast<int>(i % 5) - 2) * 2;
 		const auto col = (focusTechId >= 0) ? EdgeVeryDim : (done ? EdgeDimDone : EdgeDimLocked);
-		drawSteppedEdge(renderer, p1, p2, stagger, col, false);
+		drawSteppedEdge(renderer, p1, p2, stagger, col, false, obstacles, edge.fromNodeIndex, edge.toNodeIndex);
 	}
 
 	// Pass 2: highlighted edges on top
@@ -2008,13 +2071,13 @@ void ResearchReport::drawTechTree(NAS2D::Renderer& renderer) const
 			const auto& toRect = mTreeNodes[static_cast<size_t>(edge.toNodeIndex)].rect;
 			const NAS2D::Point<int> p1{origin.x + fromRect.endPoint().x, origin.y + fromRect.position.y + fromRect.size.y / 2};
 			const NAS2D::Point<int> p2{origin.x + toRect.position.x, origin.y + toRect.position.y + toRect.size.y / 2};
-			const int stagger = (static_cast<int>(i % 5) - 2) * 3;
+			const int stagger = (static_cast<int>(i % 5) - 2) * 2;
 			NAS2D::Color col = StatusActiveColor;
 			if (isUpstream)
 			{
 				col = mResearchTracker->isCompleted(edge.fromTechId) ? StatusCompletedColor : StatusQueuedColor;
 			}
-			drawSteppedEdge(renderer, p1, p2, stagger, col, true);
+			drawSteppedEdge(renderer, p1, p2, stagger, col, true, obstacles, edge.fromNodeIndex, edge.toNodeIndex);
 		}
 	}
 
@@ -2039,19 +2102,35 @@ void ResearchReport::drawTechTree(NAS2D::Renderer& renderer) const
 		if (node.isExternalPortal)
 		{
 			const bool done = (status == ResearchTopicListItem::Status::Completed);
+			const bool ownerFocused = (focusTechId >= 0 && node.parentTechId == focusTechId);
 			const auto catCol = categoryAccentColor(node.categoryName);
-			const NAS2D::Color bg = done ? NAS2D::Color{18, 36, 30, 235} : NAS2D::Color{24, 30, 46, 235};
-			const NAS2D::Color border = isHovered ? NAS2D::Color::White : (done ? StatusCompletedColor : catCol);
+			const NAS2D::Color bg = done ? NAS2D::Color{18, 36, 30, 240} : NAS2D::Color{22, 28, 42, 240};
+			const NAS2D::Color border = isHovered
+				? NAS2D::Color::White
+				: ownerFocused
+					? (done ? StatusCompletedColor : StatusQueuedColor)
+					: (done ? NAS2D::Color{56, 152, 102} : NAS2D::Color{60, 76, 102});
 
 			renderer.drawBoxFilled(rect, bg);
 			renderer.drawBox(rect, border);
-			renderer.drawBoxFilled(NAS2D::Rectangle<int>{rect.position, {4, rect.size.y}}, done ? StatusCompletedColor : catCol);
+			renderer.drawBoxFilled(NAS2D::Rectangle<int>{rect.position, {3, rect.size.y}}, done ? StatusCompletedColor : catCol);
 
-			const std::string tag = "< " + shortCategoryTag(node.categoryName) + " ";
-			renderer.drawText(smallFont, tag, NAS2D::Point<int>{rect.position.x + 8, rect.position.y + 5}, catCol);
-			renderer.drawText(smallFont, done ? "DONE" : "REQ", NAS2D::Point<int>{rect.endPoint().x - smallFont.width(done ? "DONE" : "REQ") - 7, rect.position.y + 5}, done ? StatusCompletedColor : StatusQueuedColor);
-			const std::string clean = truncateText(smallFont, reportTheme::cleanTechDisplayName(tech.name), rect.size.x - 16);
-			renderer.drawText(smallFont, clean, NAS2D::Point<int>{rect.position.x + 8, rect.position.y + 22}, done ? reportTheme::TextPrimary : reportTheme::TextSecondary);
+			const int chipY = rect.position.y + (rect.size.y - smallFont.height()) / 2;
+			const std::string tag = "<" + shortCategoryTag(node.categoryName);
+			renderer.drawText(smallFont, tag, NAS2D::Point<int>{rect.position.x + 6, chipY}, catCol);
+			const int tagW = smallFont.width(tag);
+			const std::string badge = done ? "OK" : "!";
+			const int badgeW = smallFont.width(badge);
+			renderer.drawText(smallFont, badge, NAS2D::Point<int>{rect.endPoint().x - badgeW - 5, chipY}, done ? StatusCompletedColor : StatusQueuedColor);
+
+			const int nameX = rect.position.x + 6 + tagW + 5;
+			const int nameMaxW = std::max(24, rect.endPoint().x - badgeW - 9 - nameX);
+			const std::string clean = truncateText(smallFont, reportTheme::cleanTechDisplayName(tech.name), nameMaxW);
+			renderer.drawText(smallFont, clean, NAS2D::Point<int>{nameX, chipY}, done ? reportTheme::TextPrimary : reportTheme::TextSecondary);
+
+			// Short 2px connector tick joining chip directly into its owner card or next chip below
+			const int tickX = rect.position.x + 18;
+			renderer.drawBoxFilled(NAS2D::Rectangle<int>{{tickX, rect.endPoint().y}, {2, ChipGap}}, done ? StatusCompletedColor : catCol);
 			continue;
 		}
 
@@ -2123,21 +2202,21 @@ void ResearchReport::drawTechTree(NAS2D::Renderer& renderer) const
 		renderer.drawBox(rect, border);
 
 		// Mini 36x36 sci-fi icon
-		const NAS2D::Point<int> iconPos{rect.position.x + 8, rect.position.y + (rect.size.y - 4 - MiniTopicIconSize.y) / 2};
+		const NAS2D::Point<int> iconPos{rect.position.x + 6, rect.position.y + (rect.size.y - 4 - MiniTopicIconSize.y) / 2};
 		renderer.drawSubImage(imageTopicMiniIcons, iconPos, getMiniIconSlice(tech.id));
 		renderer.drawBox(NAS2D::Rectangle<int>{iconPos, MiniTopicIconSize}, NAS2D::Color{44, 64, 88});
 
 		// Title (up to 2 crisp lines with generous gap above metadata footer)
-		const int textX = iconPos.x + MiniTopicIconSize.x + 7;
-		const int textW = rect.endPoint().x - textX - 6;
+		const int textX = iconPos.x + MiniTopicIconSize.x + 6;
+		const int textW = rect.endPoint().x - textX - 5;
 		const auto cleanName = reportTheme::cleanTechDisplayName(tech.name);
 		const auto [line1, line2] = wrapTwoLines(smallFont, cleanName, textW);
 		const NAS2D::Color titleColor = dimmed ? reportTheme::TextMuted : reportTheme::TextPrimary;
 		const int lineStep = smallFont.height() - 2;
-		renderer.drawText(smallFont, line1, NAS2D::Point<int>{textX, rect.position.y + 5}, titleColor);
+		renderer.drawText(smallFont, line1, NAS2D::Point<int>{textX, rect.position.y + 4}, titleColor);
 		if (!line2.empty())
 		{
-			renderer.drawText(smallFont, line2, NAS2D::Point<int>{textX, rect.position.y + 5 + lineStep}, titleColor);
+			renderer.drawText(smallFont, line2, NAS2D::Point<int>{textX, rect.position.y + 4 + lineStep}, titleColor);
 		}
 
 		// Bottom metadata row
@@ -2191,6 +2270,34 @@ void ResearchReport::drawTechTree(NAS2D::Renderer& renderer) const
 	renderer.drawBoxFilled(legRect, NAS2D::Color{10, 15, 24, 225});
 	renderer.drawLine(legRect.position, NAS2D::Point<int>{legRect.endPoint().x, legRect.position.y}, reportTheme::DividerColor);
 
+	// Sleek visual scrollbars when tree overflows the viewport
+	if (mTreeContentSize.x > mResearchTopicArea.size.x)
+	{
+		const int barH = 5;
+		const int trackW = mResearchTopicArea.size.x - 10;
+		const int trackX = mResearchTopicArea.position.x + 5;
+		const int trackY = legRect.position.y - barH - 2;
+		const int overflowX = mTreeContentSize.x - mResearchTopicArea.size.x;
+		const int thumbW = std::max(28, trackW * mResearchTopicArea.size.x / mTreeContentSize.x);
+		const int travelW = std::max(1, trackW - thumbW);
+		const int thumbX = trackX + ((-mTreeScrollOffset.x) * travelW / std::max(1, overflowX));
+		renderer.drawBoxFilled(NAS2D::Rectangle<int>{{trackX, trackY}, {trackW, barH}}, NAS2D::Color{16, 24, 36, 220});
+		renderer.drawBoxFilled(NAS2D::Rectangle<int>{{thumbX, trackY}, {thumbW, barH}}, NAS2D::Color{64, 175, 210, 225});
+	}
+	if (mTreeContentSize.y > mResearchTopicArea.size.y)
+	{
+		const int barW = 5;
+		const int trackH = mResearchTopicArea.size.y - legH - 12;
+		const int trackX = mResearchTopicArea.endPoint().x - barW - 2;
+		const int trackY = mResearchTopicArea.position.y + 4;
+		const int overflowY = mTreeContentSize.y - mResearchTopicArea.size.y;
+		const int thumbH = std::max(28, trackH * mResearchTopicArea.size.y / mTreeContentSize.y);
+		const int travelH = std::max(1, trackH - thumbH);
+		const int thumbY = trackY + ((-mTreeScrollOffset.y) * travelH / std::max(1, overflowY));
+		renderer.drawBoxFilled(NAS2D::Rectangle<int>{{trackX, trackY}, {barW, trackH}}, NAS2D::Color{16, 24, 36, 220});
+		renderer.drawBoxFilled(NAS2D::Rectangle<int>{{trackX, thumbY}, {barW, thumbH}}, NAS2D::Color{64, 175, 210, 225});
+	}
+
 	int lx = legRect.position.x + 10;
 	const int ly = legRect.position.y + (legH - smallFont.height()) / 2;
 	auto drawLegItem = [&](const char* label, NAS2D::Color col) {
@@ -2228,11 +2335,17 @@ void ResearchReport::drawTopicHeaderPanel(NAS2D::Renderer& renderer) const
 {
 	if (!hasSelectedTech()) { return; }
 
-	const std::string title = truncateText(
-		fontBigBold,
-		reportTheme::cleanTechDisplayName(selectedTechnology().name),
-		mTopicDetailsHeaderArea.size.x);
-	renderer.drawText(fontBigBold, title, mTopicDetailsHeaderArea.startPoint(), reportTheme::TextPrimary);
+	const std::string cleanTitle = reportTheme::cleanTechDisplayName(selectedTechnology().name);
+	if (fontBigBold.width(cleanTitle) <= mTopicDetailsHeaderArea.size.x)
+	{
+		renderer.drawText(fontBigBold, cleanTitle, mTopicDetailsHeaderArea.startPoint(), reportTheme::TextPrimary);
+	}
+	else
+	{
+		const std::string fitted = truncateText(fontMediumBold, cleanTitle, mTopicDetailsHeaderArea.size.x);
+		const int yOff = (fontBigBold.height() - fontMediumBold.height()) / 2;
+		renderer.drawText(fontMediumBold, fitted, mTopicDetailsHeaderArea.startPoint() + NAS2D::Vector<int>{0, yOff}, reportTheme::TextPrimary);
+	}
 
 	drawTopicLabRequirements(renderer);
 	drawDetailsHeaderSeparator(renderer, mTopicDetailsHeaderArea);

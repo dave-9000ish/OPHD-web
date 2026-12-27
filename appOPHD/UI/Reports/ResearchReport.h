@@ -129,6 +129,7 @@ private:
 		int tier{0};
 		int lane{0};
 		bool isExternalPortal{false};
+		int parentTechId{-1};
 		std::string categoryName{};
 	};
 
