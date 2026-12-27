@@ -31,6 +31,10 @@ def stage_assets() -> None:
         ignored = set()
         if ".git" in names:
             ignored.add(".git")
+        if Path(directory) == REPO_ROOT / "data":
+            for unused in ("topicicons.png", "categoryicons.png"):
+                if unused in names:
+                    ignored.add(unused)
         return ignored
 
     shutil.copytree(REPO_ROOT / "data", STAGE_DIR / "data", ignore=ignore_data)
@@ -58,7 +62,7 @@ def stage_assets() -> None:
         STAGE_DIR / "data" / "planets" / "planet_e.png",
         STAGE_DIR / "data" / "sys" / "mainmenu.png",
         STAGE_DIR / "data" / "sys" / "ophd_large.png",
-        STAGE_DIR / "data" / "topicicons.png",
+        STAGE_DIR / "assets" / "ui" / "tech_topics.png",
     ]
     for path in big_pngs:
         if not path.exists():
@@ -110,13 +114,34 @@ def emcc_command_env() -> dict[str, str]:
     return env
 
 
+def is_up_to_date(src: Path, obj: Path, dep: Path) -> bool:
+    if not obj.exists() or not dep.exists():
+        return False
+    obj_mtime = obj.stat().st_mtime
+    if src.stat().st_mtime > obj_mtime:
+        return False
+    try:
+        raw = dep.read_text(encoding="utf-8", errors="replace").replace("\\\n", " ")
+        if ":" not in raw:
+            return False
+        deps_part = raw.split(":", 1)[1]
+        for token in deps_part.split():
+            p = Path(token)
+            if not p.exists() or p.stat().st_mtime > obj_mtime:
+                return False
+    except OSError:
+        return False
+    return True
+
+
 def compile_one(args: tuple[Path, Path, dict[str, str], list[str]]) -> Path:
     src, obj, env, flags = args
     obj.parent.mkdir(parents=True, exist_ok=True)
-    # Incremental skip if object is newer than source
-    if obj.exists() and obj.stat().st_mtime >= src.stat().st_mtime:
+    dep = obj.with_suffix(".d")
+    # Incremental skip only when source and all header dependencies are unchanged
+    if is_up_to_date(src, obj, dep):
         return obj
-    cmd = ["em++", *flags, "-c", str(src), "-o", str(obj)]
+    cmd = ["em++", *flags, "-MMD", "-MP", "-MF", str(dep), "-c", str(src), "-o", str(obj)]
     res = subprocess.run(cmd, env=env, capture_output=True, text=True)
     if res.returncode != 0:
         raise RuntimeError(f"Failed compiling {src.relative_to(REPO_ROOT)}:\n{res.stderr}")

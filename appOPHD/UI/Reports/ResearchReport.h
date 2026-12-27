@@ -11,6 +11,7 @@
 
 #include <NAS2D/Math/Point.h>
 #include <NAS2D/Math/Rectangle.h>
+#include <NAS2D/Math/Vector.h>
 #include <NAS2D/Renderer/Color.h>
 #include <NAS2D/Signal/Delegate.h>
 
@@ -22,7 +23,6 @@ namespace NAS2D
 {
 	class Font;
 	class Image;
-	template <typename BaseType> struct Vector;
 }
 
 class Structure;
@@ -97,6 +97,18 @@ private:
 		Completed,
 	};
 
+	enum class ViewMode
+	{
+		Tree,
+		List,
+	};
+
+	enum class TreeScope
+	{
+		Category,
+		FullTree,
+	};
+
 	struct CategoryPanel
 	{
 		NAS2D::Rectangle<int> rect{};
@@ -110,6 +122,32 @@ private:
 		}
 	};
 
+	struct TreeNode
+	{
+		int techId{-1};
+		NAS2D::Rectangle<int> rect{};
+		int tier{0};
+		int lane{0};
+		bool isExternalPortal{false};
+		std::string categoryName{};
+	};
+
+	struct TreeEdge
+	{
+		int fromNodeIndex{-1};
+		int toNodeIndex{-1};
+		int fromTechId{-1};
+		int toTechId{-1};
+		bool isExternal{false};
+	};
+
+	struct SwimlaneHeader
+	{
+		std::string categoryName{};
+		int y{0};
+		int height{0};
+	};
+
 	struct LabsAvailable
 	{
 		int standard{};
@@ -121,13 +159,19 @@ private:
 	void onVisibilityChange(bool visible) override;
 	void onMouseMove(NAS2D::Point<int> position, NAS2D::Vector<int> relative);
 	void onMouseDown(NAS2D::MouseButton button, NAS2D::Point<int> position);
+	void onMouseUp(NAS2D::MouseButton button, NAS2D::Point<int> position);
 	void onMouseDoubleClick(NAS2D::MouseButton button, NAS2D::Point<int> position);
+	void onMouseWheel(NAS2D::Vector<int> scrollAmount);
 	void handleMouseDownInCategories(NAS2D::Point<int>& position);
 	void selectCategory(CategoryPanel& category);
 	void setTopicFilter(TopicFilter filter);
 	void onFilterAll();
 	void onFilterAvailable();
 	void onFilterCompleted();
+	void setViewMode(ViewMode mode);
+	void onViewTree();
+	void onViewList();
+	void onToggleFullTree();
 
 	void updateLayout();
 	void setIconPositions();
@@ -140,9 +184,17 @@ private:
 	void resetCategorySelection();
 
 	void fillResearchTopicsList();
+	void rebuildTreeLayout();
+	void clampTreeScroll();
+	void centerTreeOnTech(int techId);
+	void scrollToSwimlane(const std::string& categoryName);
+	int hitTestTreeNode(NAS2D::Point<int> screenPos) const;
 
 	void resetResearchDetails();
+	bool hasSelectedTech() const;
 	const Technology& selectedTechnology() const;
+	void selectTechnology(int techId, bool centerInTree = false);
+	void updateSelectedTechDetails();
 	void handleTopicChanged();
 	void onStartResearch();
 	void onQueueResearch();
@@ -153,6 +205,7 @@ private:
 	void drawCategoryHeader(NAS2D::Renderer& renderer) const;
 	void drawActiveLabsStrip(NAS2D::Renderer& renderer) const;
 	void drawVerticalSectionSpacer(NAS2D::Renderer& renderer, const int column) const;
+	void drawTechTree(NAS2D::Renderer& renderer) const;
 	void drawTopicLabRequirements(NAS2D::Renderer& renderer) const;
 	void drawTopicHeaderPanel(NAS2D::Renderer& renderer) const;
 	void drawTopicDetailsPanel(NAS2D::Renderer& renderer) const;
@@ -170,6 +223,7 @@ private:
 	const NAS2D::Image& imageUiIcons;
 	const NAS2D::Image& imageCategoryIcons;
 	const NAS2D::Image& imageTopicIcons;
+	const NAS2D::Image& imageTopicMiniIcons;
 
 	ListBox<ResearchTopicListItem> lstResearchTopics;
 
@@ -177,11 +231,32 @@ private:
 
 	Button btnStartResearch;
 	Button btnQueueResearch;
+	Button btnViewTree;
+	Button btnViewList;
+	Button btnFullTree;
 	Button btnFilterAll;
 	Button btnFilterAvailable;
 	Button btnFilterCompleted;
 
 	TopicFilter mTopicFilter{TopicFilter::All};
+	ViewMode mViewMode{ViewMode::Tree};
+	TreeScope mTreeScope{TreeScope::Category};
+
+	int mSelectedTechId{-1};
+	bool mSyncingListSelection{false};
+
+	// Tree interaction & layout state
+	std::vector<TreeNode> mTreeNodes;
+	std::vector<TreeEdge> mTreeEdges;
+	std::vector<SwimlaneHeader> mSwimlanes;
+	NAS2D::Vector<int> mTreeScrollOffset{};
+	NAS2D::Vector<int> mTreeContentSize{};
+	NAS2D::Point<int> mLastMousePos{};
+	int mHoveredNodeIndex{-1};
+	bool mDraggingTree{false};
+	bool mDragMoved{false};
+	NAS2D::Point<int> mDragStartMouse{};
+	NAS2D::Vector<int> mDragStartScroll{};
 
 	// Bare Control used for ToolTips
 	Control mTooltipLabType;
