@@ -3,6 +3,7 @@
 // ==================================================================================
 
 #include "MapViewState.h"
+#include "../UI/DetailMap.h"
 #include "MapViewStateHelper.h"
 #include "ColonyShip.h"
 
@@ -755,6 +756,11 @@ void MapViewState::updateResearch()
 	if (mResearchEffects.commRangeBonus != previousCommRangeBonus)
 	{
 		updateCommRangeOverlay();
+	}
+
+	if (mDetailMap)
+	{
+		mDetailMap->leggedRobots(mResearchTracker.isCompleted(5060));
 	}
 
 	// remove obsolete structures from available structure list

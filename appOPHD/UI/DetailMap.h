@@ -37,6 +37,8 @@ public:
 	bool ambientEffects() const { return mAmbientEffects; }
 	void showIntegrityBars(bool show) { mShowIntegrityBars = show; }
 	bool showIntegrityBars() const { return mShowIntegrityBars; }
+	void leggedRobots(bool enabled) { mLeggedRobots = enabled; }
+	bool leggedRobots() const { return mLeggedRobots; }
 	void surfaceDustTint(NAS2D::Color tint) { mSurfaceDustTint = tint; }
 
 	void update() override;
@@ -55,6 +57,7 @@ private:
 	const NAS2D::Image mTileset;
 	const NAS2D::Image mMineBeacon;
 	const NAS2D::Image mOreTruck;
+	const NAS2D::Image mOreWalker;
 	const OreHaulRoutes* mOreHaulRoutes{nullptr};
 
 	NAS2D::Point<int> mOriginPixelPosition; // Top pixel at top of diamond
@@ -62,5 +65,6 @@ private:
 	float mZoom = 1.0f;
 	bool mAmbientEffects = true;
 	bool mShowIntegrityBars = false;
+	bool mLeggedRobots = false;
 	NAS2D::Color mSurfaceDustTint{215, 165, 128};
 };

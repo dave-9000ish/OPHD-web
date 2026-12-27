@@ -1,9 +1,15 @@
 #!/usr/bin/env python3
-"""Render a 3D-projected 8-directional animated isometric Ore Haul Truck spritesheet.
+"""Render 3D-projected 8-directional animated isometric Ore Haul spritesheets.
 
-Atlas: assets/robots/ore_truck.png (160x512 = 4 cols x 16 rows of 40x32 px)
+Atlases (160x512 = 4 cols x 16 rows of 40x32 px):
+  - assets/robots/ore_truck.png  : 6-wheeled rover haul truck
+  - assets/robots/ore_walker.png : 6-legged hexapod ore walker (Legged Robots tech 5060)
+
   row = (0 if loaded else 8) + dirIndex   (dirIndex 0..7: E, SE, S, SW, W, NW, N, NE)
-  col = animFrame                         (0..3: rolling wheels + amber roof beacon + subtle bounce)
+  col = animFrame                         (0..3)
+
+The 4 diagonal headings are aligned to OPHD's exact 128x55 isometric tile axis:
+  ISO_ANG = atan2(27.5, 64.0) ~= 23.25 deg
 """
 
 from __future__ import annotations
@@ -15,29 +21,36 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-OUT_PNG = REPO_ROOT / "assets" / "robots" / "ore_truck.png"
+OUT_TRUCK_PNG = REPO_ROOT / "assets" / "robots" / "ore_truck.png"
+OUT_WALKER_PNG = REPO_ROOT / "assets" / "robots" / "ore_walker.png"
+OUT_ICON_PNG = REPO_ROOT / "assets" / "ui" / "icons" / "animations.png"
 
 CELL_W, CELL_H = 40, 32
 SS = 4  # 4x supersampling -> 160x128 downscaled via Lanczos to 40x32
 RW, RH = CELL_W * SS, CELL_H * SS
 
-# Match OPHD isometric plane (TileSize = 128x55 -> y compression ~0.43)
+# Match OPHD exact isometric plane (TileSize = 128x55 -> y compression = 0.4297)
 DIR_NAMES = ["E", "SE", "S", "SW", "W", "NW", "N", "NE"]
-# Screen angle of travel in radians for each heading index
-DIR_SCREEN_ANGLES = [i * math.pi / 4.0 for i in range(8)]
+ISO_ANG = math.atan2(27.5, 64.0)
+DIR_SCREEN_ANGLES = [
+    0.0,
+    ISO_ANG,
+    math.pi / 2.0,
+    math.pi - ISO_ANG,
+    math.pi,
+    -math.pi + ISO_ANG,
+    -math.pi / 2.0,
+    -ISO_ANG,
+]
 
 # Upper-left directional light vector (matching OPHD structures)
 LIGHT_X, LIGHT_Y, LIGHT_Z = -0.52, -0.45, 0.72
 LIGHT_LEN = math.sqrt(LIGHT_X**2 + LIGHT_Y**2 + LIGHT_Z**2)
 LIGHT = (LIGHT_X / LIGHT_LEN, LIGHT_Y / LIGHT_LEN, LIGHT_Z / LIGHT_LEN)
 
-# Ground-plane screen aspect (world y compressed relative to world x)
-ISO_Y_SCALE = 0.56
+# Ground-plane screen aspect matching OPHD tiles (55 / 128)
+ISO_Y_SCALE = 55.0 / 128.0
 Z_SCALE = 0.92
-
-
-def v_add(a: tuple[float, float, float], b: tuple[float, float, float]) -> tuple[float, float, float]:
-    return (a[0] + b[0], a[1] + b[1], a[2] + b[2])
 
 
 def v_sub(a: tuple[float, float, float], b: tuple[float, float, float]) -> tuple[float, float, float]:
@@ -80,7 +93,6 @@ def project(p: tuple[float, float, float], cx: float, cy: float) -> tuple[float,
 
 
 def depth_key(pts_w: list[tuple[float, float, float]]) -> float:
-    # Painter's algorithm: larger world y and larger z draw later (closer to camera/top)
     avg_y = sum(p[1] for p in pts_w) / len(pts_w)
     avg_z = sum(p[2] for p in pts_w) / len(pts_w)
     return avg_y + avg_z * 0.65
@@ -133,7 +145,6 @@ def add_box(
         ("left",   [v[0], v[1], v[5], v[4]]),
     ]
     for name, q in quads:
-        # Backface cull in projected space (view is from +Y, +Z looking down)
         e1 = v_sub(q[1], q[0])
         e2 = v_sub(q[2], q[0])
         n = v_norm(v_cross(e1, e2))
@@ -148,6 +159,52 @@ def add_box(
         faces.append((depth_key(q), q, rgba, outline))
 
 
+def add_leg_segment(
+    faces: list[tuple[float, list[tuple[float, float, float]], tuple[int, int, int, int], tuple[int, int, int, int] | None]],
+    yaw: float,
+    p0: tuple[float, float, float],
+    p1: tuple[float, float, float],
+    radius: float,
+    color: tuple[int, int, int],
+    outline: tuple[int, int, int, int] | None = (18, 26, 36, 200),
+) -> None:
+    """Add a 3D rectangular prism strut connecting local points p0 -> p1."""
+    d_vec = v_sub(p1, p0)
+    ln = math.sqrt(d_vec[0] ** 2 + d_vec[1] ** 2 + d_vec[2] ** 2)
+    if ln < 1e-4:
+        return
+    ax = (d_vec[0] / ln, d_vec[1] / ln, d_vec[2] / ln)
+    ref = (0.0, 0.0, 1.0) if abs(ax[2]) < 0.9 else (1.0, 0.0, 0.0)
+    u = v_norm(v_cross(ax, ref))
+    w = v_norm(v_cross(ax, u))
+
+    def corner(base: tuple[float, float, float], su: float, sw: float) -> tuple[float, float, float]:
+        return rotate_z((
+            base[0] + u[0] * su * radius + w[0] * sw * radius,
+            base[1] + u[1] * su * radius + w[1] * sw * radius,
+            base[2] + u[2] * su * radius + w[2] * sw * radius,
+        ), yaw)
+
+    a0, a1, a2, a3 = corner(p0, -1, -1), corner(p0, 1, -1), corner(p0, 1, 1), corner(p0, -1, 1)
+    b0, b1, b2, b3 = corner(p1, -1, -1), corner(p1, 1, -1), corner(p1, 1, 1), corner(p1, -1, 1)
+    quads = [
+        [a0, a1, b1, b0],
+        [a1, a2, b2, b1],
+        [a2, a3, b3, b2],
+        [a3, a0, b0, b3],
+        [b0, b1, b2, b3],
+        [a3, a2, a1, a0],
+    ]
+    for q in quads:
+        e1 = v_sub(q[1], q[0])
+        e2 = v_sub(q[2], q[0])
+        n = v_norm(v_cross(e1, e2))
+        view_dot = n[1] * 0.72 + n[2] * 0.69
+        if view_dot <= -0.05:
+            continue
+        faces.append((depth_key(q), q, shade_color(color, n), outline))
+
+
 def render_truck_frame(dir_index: int, anim_frame: int, loaded: bool) -> Image.Image:
     im = Image.new("RGBA", (RW, RH), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
@@ -156,7 +213,6 @@ def render_truck_frame(dir_index: int, anim_frame: int, loaded: bool) -> Image.I
     cx = RW * 0.50
     cy = RH * 0.64
 
-    # Subtle alternating suspension hum on body (wheels stay grounded)
     bounce = (0.35 if anim_frame % 2 == 1 else 0.0) * SS
     s = float(SS)
 
@@ -191,7 +247,6 @@ def render_truck_frame(dir_index: int, anim_frame: int, loaded: bool) -> Image.I
             tread_bright = (anim_frame + wi) % 2 == 0
             w_col = (54, 60, 68) if tread_bright else (38, 42, 48)
             add_box(faces, yaw, wx - 2.3 * s, wx + 2.3 * s, wy0, wy1, 0.0, 4.4 * s, w_col, outline=(16, 20, 26, 220))
-            # Metallic hubcap strip that subtly oscillates across frames
             hub_z = (1.6 + 0.5 * math.sin((tread_shift + wi * 0.25) * 2.0 * math.pi)) * s
             hy0 = (side * 6.75 - 0.15) * s
             hy1 = (side * 6.75 + 0.15) * s
@@ -211,9 +266,7 @@ def render_truck_frame(dir_index: int, anim_frame: int, loaded: bool) -> Image.I
         "bottom": (56, 64, 76),
     }
     add_box(faces, yaw, 3.6 * s, 11.0 * s, -4.6 * s, 4.6 * s, 4.8 * s, 10.6 * s, cab_cols, bounce_z=bounce)
-    # Glowing cyan visor wrapping front & front corners
     add_box(faces, yaw, 9.8 * s, 11.25 * s, -3.7 * s, 3.7 * s, 7.0 * s, 9.3 * s, (96, 224, 255), outline=(28, 86, 116, 220), unlit_faces={"front"}, bounce_z=bounce)
-    # Roof cargo rack / beacon housing
     add_box(faces, yaw, 4.6 * s, 8.6 * s, -3.4 * s, 3.4 * s, 10.4 * s, 11.4 * s, (78, 90, 106), bounce_z=bounce)
 
     # 6. Cargo bed: Loaded (heaped raw ore chunks) vs Empty (recessed dark steel bed)
@@ -227,7 +280,6 @@ def render_truck_frame(dir_index: int, anim_frame: int, loaded: bool) -> Image.I
             "bottom": (58, 66, 76),
         }
         add_box(faces, yaw, -11.4 * s, 3.0 * s, -5.0 * s, 5.0 * s, 4.8 * s, 9.6 * s, bed_outer, bounce_z=bounce)
-        # Heaped faceted copper/amber/gold raw ore chunks
         ore_chunks = [
             (-9.2, -3.2, -2.6, 3.2, 8.8, 12.2, (196, 124, 52)),
             (-4.2, 2.2, -3.4, 2.4, 8.6, 13.0, (232, 162, 64)),
@@ -237,7 +289,6 @@ def render_truck_frame(dir_index: int, anim_frame: int, loaded: bool) -> Image.I
         for x0, x1, y0, y1, z0, z1, col in ore_chunks:
             add_box(faces, yaw, x0 * s, x1 * s, y0 * s, y1 * s, z0 * s, z1 * s, col, outline=(54, 34, 16, 160), bounce_z=bounce)
     else:
-        # Empty ribbed open bed walls
         wall_col = (94, 106, 120)
         floor_col = (44, 52, 62)
         add_box(faces, yaw, -11.4 * s, 3.0 * s, -5.0 * s, 5.0 * s, 4.8 * s, 6.2 * s, floor_col, bounce_z=bounce)
@@ -250,7 +301,6 @@ def render_truck_frame(dir_index: int, anim_frame: int, loaded: bool) -> Image.I
     add_box(faces, yaw, -11.75 * s, -11.3 * s, -4.2 * s, -2.8 * s, 5.4 * s, 6.6 * s, (238, 72, 64), outline=None, unlit_faces={"back"}, bounce_z=bounce)
     add_box(faces, yaw, -11.75 * s, -11.3 * s, 2.8 * s, 4.2 * s, 5.4 * s, 6.6 * s, (238, 72, 64), outline=None, unlit_faces={"back"}, bounce_z=bounce)
 
-    # Painter's algorithm sort & rasterize
     faces.sort(key=lambda item: item[0])
     for _, q_w, rgba, outline in faces:
         pts_2d = [project(p, cx, cy) for p in q_w]
@@ -268,52 +318,209 @@ def render_truck_frame(dir_index: int, anim_frame: int, loaded: bool) -> Image.I
     return im.resize((CELL_W, CELL_H), Image.Resampling.LANCZOS)
 
 
+def render_walker_frame(dir_index: int, anim_frame: int, loaded: bool) -> Image.Image:
+    """Render a sleek 6-legged hexapod Ore Walker matching the Legged Robots tech icon."""
+    im = Image.new("RGBA", (RW, RH), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+
+    yaw = world_yaw_for_screen_angle(DIR_SCREEN_ANGLES[dir_index])
+    cx = RW * 0.50
+    cy = RH * 0.65
+
+    s = float(SS)
+    phase = (anim_frame / 4.0) * 2.0 * math.pi
+    bob = (0.45 * math.sin(phase * 2.0) + 0.45) * s
+
+    # 1. Ground shadow underneath the hexapod stance
+    sh_pts = []
+    for k in range(16):
+        a = k * 2.0 * math.pi / 16.0
+        lp = (math.cos(a) * 14.5 * s, math.sin(a) * 11.0 * s, 0.0)
+        wp = rotate_z(lp, yaw)
+        sh_pts.append(project((wp[0] + 1.2 * s, wp[1] + 0.9 * s, 0.0), cx, cy))
+    d.polygon(sh_pts, fill=(8, 12, 18, 120))
+
+    # 2. Subtle cyan scanner glow ahead of front visor
+    hl_local = [
+        (10.0 * s, -3.2 * s, 0.2 * s),
+        (10.0 * s, 3.2 * s, 0.2 * s),
+        (18.5 * s, 5.2 * s, 0.0),
+        (18.5 * s, -5.2 * s, 0.0),
+    ]
+    hl_proj = [project(rotate_z(p, yaw), cx, cy) for p in hl_local]
+    d.polygon(hl_proj, fill=(110, 228, 255, 36))
+
+    faces: list[tuple[float, list[tuple[float, float, float]], tuple[int, int, int, int], tuple[int, int, int, int] | None]] = []
+
+    # 3. 6 articulated legs in alternating tripod gait
+    # Tripod A: front-left, mid-right, rear-left
+    # Tripod B: front-right, mid-left, rear-right
+    leg_mounts = [
+        (6.0, -4.6, -1.0, 0),   # FL (A)
+        (0.0, -5.0, -1.0, 1),   # ML (B)
+        (-6.2, -4.5, -1.0, 0),  # RL (A)
+        (6.0, 4.6, 1.0, 1),     # FR (B)
+        (0.0, 5.0, 1.0, 0),     # MR (A)
+        (-6.2, 4.5, 1.0, 1),    # RR (B)
+    ]
+    leg_upper_col = (128, 148, 168)
+    leg_lower_col = (94, 114, 134)
+    joint_col = (68, 84, 102)
+    for mx, my, side, tripod in leg_mounts:
+        g_phase = phase + (0.0 if tripod == 0 else math.pi)
+        swing = math.sin(g_phase) * 2.8
+        lift = max(0.0, math.cos(g_phase)) * 2.8
+        # Hip socket
+        hip = (mx * s, my * s, 6.2 * s + bob)
+        # Knee arches outward and upward like the icon
+        knee_x = (mx + swing * 0.45 + (1.2 if mx > 1 else (-1.2 if mx < -1 else 0.0))) * s
+        knee_y = (my + side * 4.4) * s
+        knee_z = (9.4 + lift * 0.55) * s + bob * 0.4
+        knee = (knee_x, knee_y, knee_z)
+        # Foot plants at ground z=0 or lifts during swing
+        foot_x = (mx + swing + (1.8 if mx > 1 else (-1.8 if mx < -1 else 0.0))) * s
+        foot_y = (my + side * 6.8) * s
+        foot_z = lift * s
+        foot = (foot_x, foot_y, foot_z)
+
+        add_leg_segment(faces, yaw, hip, knee, 1.05 * s, leg_upper_col)
+        add_leg_segment(faces, yaw, knee, foot, 0.85 * s, leg_lower_col)
+        add_box(faces, yaw, knee[0] - 0.9 * s, knee[0] + 0.9 * s, knee[1] - 0.9 * s, knee[1] + 0.9 * s, knee[2] - 0.9 * s, knee[2] + 0.9 * s, joint_col, outline=(18, 24, 32, 180))
+
+    # 4. Sleek segmented brushed-steel carapace body
+    hull_cols = {
+        "top": (166, 184, 202),
+        "front": (132, 150, 170),
+        "left": (118, 136, 156),
+        "right": (118, 136, 156),
+        "back": (102, 118, 138),
+        "bottom": (64, 76, 92),
+    }
+    # Under-belly dark frame
+    add_box(faces, yaw, -9.2 * s, 9.2 * s, -4.4 * s, 4.4 * s, 4.2 * s, 6.2 * s, (60, 72, 86), bounce_z=bob)
+    # Forward armored head dome
+    add_box(faces, yaw, 2.2 * s, 9.8 * s, -4.6 * s, 4.6 * s, 5.6 * s, 10.6 * s, hull_cols, bounce_z=bob)
+    add_box(faces, yaw, 3.0 * s, 8.6 * s, -3.6 * s, 3.6 * s, 10.4 * s, 11.8 * s, (182, 198, 214), bounce_z=bob)
+    # Glowing electric-cyan wrap-around visor bar (icon signature!)
+    add_box(faces, yaw, 8.8 * s, 10.1 * s, -3.5 * s, 3.5 * s, 7.6 * s, 9.2 * s, (86, 232, 255), outline=(24, 96, 128, 230), unlit_faces={"front"}, bounce_z=bob)
+    # Tiny front manipulator pincers
+    for side in (-1.0, 1.0):
+        add_leg_segment(
+            faces, yaw,
+            (9.2 * s, side * 1.9 * s, 5.8 * s + bob),
+            (11.6 * s, side * 1.1 * s, 4.6 * s + bob),
+            0.55 * s, (118, 136, 156), outline=(18, 24, 32, 170),
+        )
+
+    # 5. Rear cargo saddle: Loaded ore pod vs empty metallic rack
+    if loaded:
+        add_box(faces, yaw, -9.8 * s, 2.0 * s, -4.8 * s, 4.8 * s, 5.6 * s, 10.2 * s, (108, 124, 142), bounce_z=bob)
+        ore_chunks = [
+            (-8.0, -2.8, -2.8, 2.8, 9.6, 13.0, (196, 124, 52)),
+            (-3.8, 1.2, -3.2, 2.2, 9.4, 13.6, (232, 162, 64)),
+            (-6.2, -0.6, 0.2, 3.8, 9.6, 12.8, (176, 106, 44)),
+            (-1.8, 1.6, 0.2, 3.4, 9.6, 12.4, (246, 192, 82)),
+        ]
+        for x0, x1, y0, y1, z0, z1, col in ore_chunks:
+            add_box(faces, yaw, x0 * s, x1 * s, y0 * s, y1 * s, z0 * s, z1 * s, col, outline=(54, 34, 16, 160), bounce_z=bob)
+    else:
+        add_box(faces, yaw, -9.6 * s, 2.0 * s, -4.5 * s, 4.5 * s, 5.6 * s, 9.8 * s, hull_cols, bounce_z=bob)
+        add_box(faces, yaw, -8.8 * s, 1.2 * s, -3.5 * s, 3.5 * s, 9.6 * s, 10.8 * s, (176, 192, 208), bounce_z=bob)
+        # Subtle panel seam stripe along back
+        add_box(faces, yaw, -9.0 * s, 1.0 * s, -0.5 * s, 0.5 * s, 10.6 * s, 11.1 * s, (86, 102, 120), outline=None, bounce_z=bob)
+
+    # Tiny red rear marker light
+    add_box(faces, yaw, -10.1 * s, -9.5 * s, -1.8 * s, 1.8 * s, 6.8 * s, 7.9 * s, (238, 72, 64), outline=None, unlit_faces={"back"}, bounce_z=bob)
+
+    faces.sort(key=lambda item: item[0])
+    for _, q_w, rgba, outline in faces:
+        pts_2d = [project(p, cx, cy) for p in q_w]
+        d.polygon(pts_2d, fill=rgba, outline=outline)
+
+    # Subtle cyan dorsal status pulse on head crest
+    crest_pos = project(rotate_z((5.8 * s, 0.0, 12.2 * s + bob), yaw), cx, cy)
+    bx, by = crest_pos
+    pulse = [0.95, 0.5, 0.25, 0.6][anim_frame]
+    hr = (2.8 + 1.4 * pulse) * s * 0.50
+    cr = (1.2 + 0.4 * pulse) * s * 0.50
+    d.ellipse([bx - hr, by - hr, bx + hr, by + hr], fill=(64, 218, 255, int(35 + pulse * 85)))
+    d.ellipse([bx - cr, by - cr, bx + cr, by + cr], fill=(168, 246, 255, int(120 + pulse * 120)))
+
+    return im.resize((CELL_W, CELL_H), Image.Resampling.LANCZOS)
+
+
+def render_animations_icon() -> None:
+    """Render a crisp 16x16 cyan sparkle/play icon matching integrity.png / police.png."""
+    sz = 64
+    im = Image.new("RGBA", (sz, sz), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    # Outer subtle cyan circular frame
+    d.ellipse([6, 6, sz - 7, sz - 7], fill=(18, 32, 46, 210), outline=(88, 206, 245, 255), width=4)
+    # Inner play triangle
+    d.polygon([(25, 18), (25, 46), (48, 32)], fill=(120, 228, 255, 255))
+    icon = im.resize((16, 16), Image.Resampling.LANCZOS)
+    OUT_ICON_PNG.parent.mkdir(parents=True, exist_ok=True)
+    icon.save(OUT_ICON_PNG, "PNG", optimize=True)
+    print(f"Saved {OUT_ICON_PNG} ({icon.size[0]}x{icon.size[1]}, {OUT_ICON_PNG.stat().st_size} bytes)")
+
+
+def save_preview(atlas: Image.Image, preview_path: Path, label: str) -> None:
+    scale = 3
+    pw = 24 + 4 * (CELL_W * scale + 8)
+    ph = 32 + 8 * (CELL_H * scale + 6)
+    sheet = Image.new("RGBA", (pw * 2 + 12, ph), (22, 26, 34, 255))
+    d = ImageDraw.Draw(sheet)
+
+    for state_idx, (loaded, title, title_col) in enumerate((
+        (True, f"LOADED {label} (8 dir x 4 frames, 3x zoom)", (246, 198, 92, 255)),
+        (False, f"EMPTY {label} (8 dir x 4 frames, 3x zoom)", (168, 210, 245, 255)),
+    )):
+        ox = 8 + state_idx * (pw + 4)
+        d.text((ox, 8), title, fill=title_col)
+        for dir_idx in range(8):
+            row = state_idx * 8 + dir_idx
+            y = 28 + dir_idx * (CELL_H * scale + 6)
+            d.text((ox, y + 36), DIR_NAMES[dir_idx], fill=(170, 188, 210, 255))
+            for f_idx in range(4):
+                tile = atlas.crop((f_idx * CELL_W, row * CELL_H, (f_idx + 1) * CELL_W, (row + 1) * CELL_H))
+                up = tile.resize((CELL_W * scale, CELL_H * scale), Image.Resampling.NEAREST)
+                x = ox + 22 + f_idx * (CELL_W * scale + 8)
+                d.rectangle([x, y, x + CELL_W * scale - 1, y + CELL_H * scale - 1], fill=(56, 46, 36, 255), outline=(44, 58, 76, 255))
+                sheet.alpha_composite(up, (x, y))
+
+    preview_path.parent.mkdir(parents=True, exist_ok=True)
+    sheet.convert("RGB").save(preview_path, "PNG", optimize=True)
+    print(f"Saved preview: {preview_path}")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--preview", type=Path, default=None)
+    parser.add_argument("--walker-preview", type=Path, default=None)
     args = parser.parse_args()
 
-    OUT_PNG.parent.mkdir(parents=True, exist_ok=True)
-    atlas = Image.new("RGBA", (CELL_W * 4, CELL_H * 16), (0, 0, 0, 0))
+    OUT_TRUCK_PNG.parent.mkdir(parents=True, exist_ok=True)
+    truck_atlas = Image.new("RGBA", (CELL_W * 4, CELL_H * 16), (0, 0, 0, 0))
+    walker_atlas = Image.new("RGBA", (CELL_W * 4, CELL_H * 16), (0, 0, 0, 0))
 
     for state_idx, loaded in enumerate((True, False)):
         for dir_idx in range(8):
             row = state_idx * 8 + dir_idx
             for frame_idx in range(4):
-                sprite = render_truck_frame(dir_idx, frame_idx, loaded)
-                atlas.alpha_composite(sprite, (frame_idx * CELL_W, row * CELL_H))
+                truck_atlas.alpha_composite(render_truck_frame(dir_idx, frame_idx, loaded), (frame_idx * CELL_W, row * CELL_H))
+                walker_atlas.alpha_composite(render_walker_frame(dir_idx, frame_idx, loaded), (frame_idx * CELL_W, row * CELL_H))
 
-    atlas.save(OUT_PNG, "PNG", optimize=True)
-    print(f"Saved {OUT_PNG} ({atlas.size[0]}x{atlas.size[1]}, {OUT_PNG.stat().st_size // 1024} KiB)")
+    truck_atlas.save(OUT_TRUCK_PNG, "PNG", optimize=True)
+    walker_atlas.save(OUT_WALKER_PNG, "PNG", optimize=True)
+    print(f"Saved {OUT_TRUCK_PNG} ({truck_atlas.size[0]}x{truck_atlas.size[1]}, {OUT_TRUCK_PNG.stat().st_size // 1024} KiB)")
+    print(f"Saved {OUT_WALKER_PNG} ({walker_atlas.size[0]}x{walker_atlas.size[1]}, {OUT_WALKER_PNG.stat().st_size // 1024} KiB)")
+
+    render_animations_icon()
 
     if args.preview is not None:
-        scale = 3
-        pw = 24 + 4 * (CELL_W * scale + 8)
-        ph = 32 + 8 * (CELL_H * scale + 6)
-        sheet = Image.new("RGBA", (pw * 2 + 12, ph), (22, 26, 34, 255))
-        d = ImageDraw.Draw(sheet)
-
-        for state_idx, (loaded, title, title_col) in enumerate((
-            (True, "LOADED ORE TRUCK (8 dir x 4 frames, 3x zoom)", (246, 198, 92, 255)),
-            (False, "EMPTY ORE TRUCK (8 dir x 4 frames, 3x zoom)", (168, 210, 245, 255)),
-        )):
-            ox = 8 + state_idx * (pw + 4)
-            d.text((ox, 8), title, fill=title_col)
-            for dir_idx in range(8):
-                row = state_idx * 8 + dir_idx
-                y = 28 + dir_idx * (CELL_H * scale + 6)
-                d.text((ox, y + 36), DIR_NAMES[dir_idx], fill=(170, 188, 210, 255))
-                for f_idx in range(4):
-                    tile = atlas.crop((f_idx * CELL_W, row * CELL_H, (f_idx + 1) * CELL_W, (row + 1) * CELL_H))
-                    up = tile.resize((CELL_W * scale, CELL_H * scale), Image.Resampling.NEAREST)
-                    x = ox + 22 + f_idx * (CELL_W * scale + 8)
-                    # Subtle road-tile checker background
-                    d.rectangle([x, y, x + CELL_W * scale - 1, y + CELL_H * scale - 1], fill=(56, 46, 36, 255), outline=(44, 58, 76, 255))
-                    sheet.alpha_composite(up, (x, y))
-
-        args.preview.parent.mkdir(parents=True, exist_ok=True)
-        sheet.convert("RGB").save(args.preview, "PNG", optimize=True)
-        print(f"Saved preview: {args.preview}")
+        save_preview(truck_atlas, args.preview, "ORE TRUCK")
+    if args.walker_preview is not None:
+        save_preview(walker_atlas, args.walker_preview, "HEXAPOD WALKER")
 
 
 if __name__ == "__main__":

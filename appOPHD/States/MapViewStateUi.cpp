@@ -44,6 +44,7 @@
 #include <libOPHD/MapObjects/StructureType.h>
 
 #include <NAS2D/Utility.h>
+#include <NAS2D/Configuration.h>
 #include <NAS2D/Renderer/Renderer.h>
 
 
@@ -129,6 +130,10 @@ void MapViewState::initUi()
 	mBtnToggleIntegrityOverlay.size(MainButtonSize);
 	mBtnToggleIntegrityOverlay.type(Button::Type::Toggle);
 
+	mBtnToggleAnimations.size(MainButtonSize);
+	mBtnToggleAnimations.type(Button::Type::Toggle);
+	mBtnToggleAnimations.toggle(NAS2D::Utility<NAS2D::Configuration>::get()["options"].get<bool>("ambient-effects", true));
+
 	// Initial Structures
 	mMapObjectPicker.addStructure(StructureID::SeedLander);
 
@@ -146,6 +151,7 @@ void MapViewState::initUi()
 	mToolTip.add(mBtnToggleCommRangeOverlay, constants::ToolTipBtnCommRange);
 	mToolTip.add(mBtnTogglePoliceOverlay, constants::ToolTipBtnPolice);
 	mToolTip.add(mBtnToggleIntegrityOverlay, "Toggle Structure Integrity Bars [I]");
+	mToolTip.add(mBtnToggleAnimations, "Toggle Map Animations & Ambient Effects");
 	mToolTip.add(mTooltipCurrentTurns, constants::ToolTipCurrentTurns);
 	mToolTip.add(mTooltipColonyShipOrbit, "Turns remaining before the colony ship de-orbits with any remaining landers.");
 	mToolTip.add(mTooltipSystemButton, constants::ToolTipSystemMenu);
@@ -183,6 +189,7 @@ void MapViewState::setupUiPositions(NAS2D::Vector<int> size)
 	const auto buttonColumnOrigin = mMiniMap->position() + NAS2D::Vector{-MainButtonSize - constants::MarginTight, 0};
 	mBtnTurns.position(NAS2D::Point{buttonColumnOrigin.x - MainButtonSize, buttonColumnOrigin.y});
 	mBtnToggleIntegrityOverlay.position({buttonColumnOrigin.x - MainButtonSize, buttonColumnOrigin.y + MainButtonSize});
+	mBtnToggleAnimations.position({buttonColumnOrigin.x - MainButtonSize, buttonColumnOrigin.y + MainButtonSize * 2});
 	mBtnToggleHeightmap.position({buttonColumnOrigin.x, buttonColumnOrigin.y});
 	mBtnToggleRouteOverlay.position({buttonColumnOrigin.x, buttonColumnOrigin.y + MainButtonSize});
 	mBtnToggleConnectedness.position({buttonColumnOrigin.x, buttonColumnOrigin.y + MainButtonSize * 2});
@@ -241,6 +248,7 @@ void MapViewState::hideUi()
 	mBtnToggleCommRangeOverlay.hide();
 	mBtnTogglePoliceOverlay.hide();
 	mBtnToggleIntegrityOverlay.hide();
+	mBtnToggleAnimations.hide();
 
 	mMapObjectPicker.hide();
 
@@ -261,6 +269,7 @@ void MapViewState::unhideUi()
 	mBtnToggleCommRangeOverlay.show();
 	mBtnTogglePoliceOverlay.visible(true);
 	mBtnToggleIntegrityOverlay.visible(true);
+	mBtnToggleAnimations.visible(true);
 
 	mMapObjectPicker.show();
 
@@ -373,6 +382,7 @@ void MapViewState::updateModalActionButtons()
 		mBtnToggleCommRangeOverlay.enabled(false);
 		mBtnTogglePoliceOverlay.enabled(false);
 		mBtnToggleIntegrityOverlay.enabled(false);
+		mBtnToggleAnimations.enabled(false);
 		mStructures.enabled(false);
 		mRobots.enabled(false);
 		mConnections.enabled(false);
@@ -386,6 +396,7 @@ void MapViewState::updateModalActionButtons()
 		mBtnToggleCommRangeOverlay.enabled(true);
 		mBtnTogglePoliceOverlay.enabled(true);
 		mBtnToggleIntegrityOverlay.enabled(true);
+		mBtnToggleAnimations.enabled(true);
 		mStructures.enabled(true);
 		mRobots.enabled(true);
 		mConnections.enabled(true);
@@ -427,6 +438,7 @@ void MapViewState::drawUI()
 	mBtnToggleCommRangeOverlay.update();
 	mBtnTogglePoliceOverlay.update();
 	mBtnToggleIntegrityOverlay.update();
+	mBtnToggleAnimations.update();
 
 	// Menus
 	mMapObjectPicker.update();
@@ -532,6 +544,19 @@ void MapViewState::onToggleIntegrityOverlay()
 	if (mDetailMap)
 	{
 		mDetailMap->showIntegrityBars(mBtnToggleIntegrityOverlay.isPressed());
+	}
+}
+
+
+void MapViewState::onToggleAnimations()
+{
+	const bool enabled = mBtnToggleAnimations.isPressed();
+	auto& config = NAS2D::Utility<NAS2D::Configuration>::get();
+	config["options"].set("ambient-effects", enabled);
+	mGameOptionsDialog.syncAmbientEffectsLabel();
+	if (mDetailMap)
+	{
+		mDetailMap->ambientEffects(enabled);
 	}
 }
 

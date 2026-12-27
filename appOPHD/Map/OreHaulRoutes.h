@@ -30,8 +30,14 @@ public:
 	void updateRoutes();
 	void transportOreFromMines();
 
+	struct ActiveSurfaceRoute
+	{
+		std::vector<NAS2D::Point<int>> tiles;
+		int assignedTrucks{0};
+	};
+
 	std::vector<Tile*> getRouteOverlay() const;
-	std::vector<std::vector<NAS2D::Point<int>>> activeSurfaceRoutePaths() const;
+	std::vector<ActiveSurfaceRoute> activeSurfaceRoutePaths() const;
 
 private:
 	RouteFinder mRouteFinder;

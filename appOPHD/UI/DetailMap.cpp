@@ -132,7 +132,7 @@ namespace {
 	}
 
 
-	void drawStructureEffects(NAS2D::Renderer& renderer, const Structure& structure, NAS2D::Point<int> tileTopLeft, NAS2D::Point<int> tilePos, double tSec, bool showIntegrityBars)
+	void drawStructureEffects(NAS2D::Renderer& renderer, const Structure& structure, NAS2D::Point<int> tileTopLeft, NAS2D::Point<int> tilePos, double tSec, bool showIntegrityBars, bool animationsEnabled)
 	{
 		if (structure.destroyed())
 		{
@@ -142,6 +142,29 @@ namespace {
 		const double phase = tilePhase(tilePos);
 		const int cx = tileTopLeft.x + 64;
 		const int cy = tileTopLeft.y + 32;
+
+		// Integrity bars remain independent of the animation toggle
+		const int integrity = structure.integrity();
+		if (integrity < 85 && !structure.underConstruction() && showIntegrityBars)
+		{
+			const bool critical = (integrity < 50);
+			const int barW = 28;
+			const int barH = 4;
+			const int barX = cx - barW / 2;
+			const int barY = tileTopLeft.y + 4;
+			const int fillW = std::max(1, barW * std::clamp(integrity, 0, 100) / 100);
+			const double pulse = animationsEnabled ? (0.5 + 0.5 * std::sin(tSec * 4.5 + phase * 6.28)) : 0.5;
+			const NAS2D::Color fillColor = critical
+				? NAS2D::Color{245, static_cast<uint8_t>(78.0 + pulse * 48.0), 72, 235}
+				: NAS2D::Color{242, 188, 78, 225};
+			renderer.drawBoxFilled(NAS2D::Rectangle<int>{{barX - 1, barY - 1}, {barW + 2, barH + 2}}, NAS2D::Color{10, 15, 24, 210});
+			renderer.drawBoxFilled(NAS2D::Rectangle<int>{{barX, barY}, {fillW, barH}}, fillColor);
+		}
+
+		if (!animationsEnabled)
+		{
+			return;
+		}
 
 		// Under construction welding-arc flashes
 		if (structure.underConstruction())
@@ -156,25 +179,10 @@ namespace {
 			return;
 		}
 
-		// Damaged structure indicator: optional mini integrity bar (OFF by default) + subtle soft smoke
-		const int integrity = structure.integrity();
+		// Damaged structure indicator: subtle soft smoke & critical sparks
 		if (integrity < 85)
 		{
 			const bool critical = (integrity < 50);
-			if (showIntegrityBars)
-			{
-				const int barW = 28;
-				const int barH = 4;
-				const int barX = cx - barW / 2;
-				const int barY = tileTopLeft.y + 4;
-				const int fillW = std::max(1, barW * std::clamp(integrity, 0, 100) / 100);
-				const double pulse = 0.5 + 0.5 * std::sin(tSec * 4.5 + phase * 6.28);
-				const NAS2D::Color fillColor = critical
-					? NAS2D::Color{245, static_cast<uint8_t>(78.0 + pulse * 48.0), 72, 235}
-					: NAS2D::Color{242, 188, 78, 225};
-				renderer.drawBoxFilled(NAS2D::Rectangle<int>{{barX - 1, barY - 1}, {barW + 2, barH + 2}}, NAS2D::Color{10, 15, 24, 210});
-				renderer.drawBoxFilled(NAS2D::Rectangle<int>{{barX, barY}, {fillW, barH}}, fillColor);
-			}
 
 			if (integrity < 70)
 			{
@@ -237,7 +245,8 @@ DetailMap::DetailMap(MapView& mapView, TileMap& tileMap, const std::string& tile
 	mTileMap{tileMap},
 	mTileset{tilesetPath},
 	mMineBeacon{"structures/mine_beacon.png"},
-	mOreTruck{"robots/ore_truck.png"}
+	mOreTruck{"robots/ore_truck.png"},
+	mOreWalker{"robots/ore_walker.png"}
 {
 	size(NAS2D::Utility<NAS2D::Renderer>::get().size());
 
@@ -361,6 +370,11 @@ Tile& DetailMap::mouseTile()
 
 void DetailMap::update()
 {
+	if (!mAmbientEffects)
+	{
+		return;
+	}
+
 	for (const auto tilePosition : NAS2D::PointInRectangleRange{mMapView.viewTileRect()})
 	{
 		auto& tile = mTileMap.getTile({tilePosition, mMapView.currentDepth()});
@@ -419,7 +433,7 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 				constexpr NAS2D::Vector<int> beaconLightOffsetInTile{59, 15};
 				constexpr NAS2D::Rectangle<int> beaconLightSubImageRect{{59, 79}, {10, 7}};
 				renderer.drawImage(mMineBeacon, position + beaconOffsetInTile);
-				renderer.drawSubImage(mMineBeacon, position + beaconLightOffsetInTile, beaconLightSubImageRect, glowColor());
+				renderer.drawSubImage(mMineBeacon, position + beaconLightOffsetInTile, beaconLightSubImageRect, mAmbientEffects ? glowColor() : NAS2D::Color::Normal);
 			}
 
 			if (tile.mapObject())
@@ -427,14 +441,14 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 				tile.mapObject()->draw(position);
 				if (const auto* structure = dynamic_cast<const Structure*>(tile.mapObject()))
 				{
-					drawStructureEffects(renderer, *structure, position, tilePosition, tSec, mShowIntegrityBars);
+					drawStructureEffects(renderer, *structure, position, tilePosition, tSec, mShowIntegrityBars, mAmbientEffects);
 				}
 			}
 		}
 	}
 
-	// Tier 1: Animated round-trip cargo truck dots gliding between active surface Mines & Smelters
-	if (mOreHaulRoutes && mMapView.currentDepth() == 0)
+	// Tier 1: Animated round-trip haul trucks (or hexapod walkers after Legged Robots tech 5060)
+	if (mAmbientEffects && mOreHaulRoutes && mMapView.currentDepth() == 0)
 	{
 		const auto paths = mOreHaulRoutes->activeSurfaceRoutePaths();
 		auto tileCenter = [&](NAS2D::Point<int> tp) -> NAS2D::Point<float>
@@ -446,21 +460,39 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 			};
 		};
 
+		// Exact 8 heading unit vectors aligned to OPHD's 128x55 isometric road axis
+		constexpr double IsoLen = 69.65809357138623; // sqrt(64^2 + 27.5^2)
+		constexpr double IsoUx = 64.0 / IsoLen;
+		constexpr double IsoUy = 27.5 / IsoLen;
+		constexpr std::array<std::pair<double, double>, 8> DirVectors{{
+			{ 1.0,    0.0  }, // E
+			{ IsoUx,  IsoUy}, // SE
+			{ 0.0,    1.0  }, // S
+			{-IsoUx,  IsoUy}, // SW
+			{-1.0,    0.0  }, // W
+			{-IsoUx, -IsoUy}, // NW
+			{ 0.0,   -1.0  }, // N
+			{ IsoUx, -IsoUy}, // NE
+		}};
+
+		const NAS2D::Image& haulerSprite = mLeggedRobots ? mOreWalker : mOreTruck;
+
 		for (std::size_t r = 0; r < paths.size(); ++r)
 		{
-			const auto& pts = paths[r];
+			const auto& route = paths[r];
+			const auto& pts = route.tiles;
 			if (pts.size() < 2) { continue; }
 			const std::size_t segs = pts.size() - 1;
 			const double segsD = static_cast<double>(segs);
 			constexpr double dwell = 0.6;
 			const double cycleLen = segsD * 2.0 + dwell * 2.0;
-			const int trucks = (segs >= 5) ? 2 : 1;
+			const int trucks = std::clamp(route.assignedTrucks, 1, 5);
 			const double bayMargin = (segs == 1) ? 0.32 : 0.42;
 
 			for (int k = 0; k < trucks; ++k)
 			{
 				const double phasePos = std::fmod(
-					tSec * 0.85 + static_cast<double>(r) * 1.37 + static_cast<double>(k) * (cycleLen * 0.5),
+					tSec * 0.85 + static_cast<double>(r) * 1.37 + static_cast<double>(k) * (cycleLen / static_cast<double>(trucks)),
 					cycleLen);
 
 				bool loaded = true;
@@ -515,43 +547,49 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 				const float ux = dx / len;
 				const float uy = dy / len;
 
-				// Subtle right-hand lane offset so outbound and inbound trucks pass cleanly
+				// Subtle right-hand lane offset so outbound and inbound haulers pass cleanly
 				const float laneX = -uy * 4.5f;
 				const float laneY = ux * 4.5f;
 
 				const int px = static_cast<int>(a.x + (b.x - a.x) * frac + laneX);
 				const int py = static_cast<int>(a.y + (b.y - a.y) * frac + laneY);
 
-				// Subtle trailing tire dust puffs (2 soft low-alpha puffs behind the truck)
-				if (mAmbientEffects)
+				// Subtle trailing tire/foot dust puffs
+				for (int p = 0; p < 2; ++p)
 				{
-					for (int p = 0; p < 2; ++p)
-					{
-						const float drift = std::fmod(static_cast<float>(tSec) * 2.2f + static_cast<float>(p) * 0.5f, 1.0f);
-						const float dist = 10.0f + drift * 10.0f;
-						const int dustX = px - static_cast<int>(ux * dist);
-						const int dustY = py + 2 - static_cast<int>(uy * dist);
-						const uint8_t dAlpha = static_cast<uint8_t>((1.0f - drift) * 42.0f);
-						renderer.drawBoxFilled(
-							NAS2D::Rectangle<int>{{dustX - 2, dustY - 1}, {5, 3}},
-							NAS2D::Color{mSurfaceDustTint.red, mSurfaceDustTint.green, mSurfaceDustTint.blue, dAlpha});
-						renderer.drawBoxFilled(
-							NAS2D::Rectangle<int>{{dustX - 1, dustY - 2}, {3, 5}},
-							NAS2D::Color{mSurfaceDustTint.red, mSurfaceDustTint.green, mSurfaceDustTint.blue, dAlpha});
-					}
+					const float drift = std::fmod(static_cast<float>(tSec) * 2.2f + static_cast<float>(p) * 0.5f, 1.0f);
+					const float dist = 10.0f + drift * 10.0f;
+					const int dustX = px - static_cast<int>(ux * dist);
+					const int dustY = py + 2 - static_cast<int>(uy * dist);
+					const uint8_t dAlpha = static_cast<uint8_t>((1.0f - drift) * 42.0f);
+					renderer.drawBoxFilled(
+						NAS2D::Rectangle<int>{{dustX - 2, dustY - 1}, {5, 3}},
+						NAS2D::Color{mSurfaceDustTint.red, mSurfaceDustTint.green, mSurfaceDustTint.blue, dAlpha});
+					renderer.drawBoxFilled(
+						NAS2D::Rectangle<int>{{dustX - 1, dustY - 2}, {3, 5}},
+						NAS2D::Color{mSurfaceDustTint.red, mSurfaceDustTint.green, mSurfaceDustTint.blue, dAlpha});
 				}
 
-				// Quantize screen heading angle to 8 directions: E, SE, S, SW, W, NW, N, NE
-				constexpr double Pi = 3.14159265358979323846;
-				const double ang = std::atan2(static_cast<double>(dy), static_cast<double>(dx));
-				const int dirIndex = (static_cast<int>(std::floor((ang + Pi / 8.0) / (Pi / 4.0))) + 8) % 8;
+				// Select exact nearest heading via max dot product against isometric road axis vectors
+				int dirIndex = 0;
+				double bestDot = -2.0;
+				for (int dIdx = 0; dIdx < 8; ++dIdx)
+				{
+					const double dot = static_cast<double>(ux) * DirVectors[static_cast<std::size_t>(dIdx)].first
+						+ static_cast<double>(uy) * DirVectors[static_cast<std::size_t>(dIdx)].second;
+					if (dot > bestDot)
+					{
+						bestDot = dot;
+						dirIndex = dIdx;
+					}
+				}
 				const int animFrame = static_cast<int>(std::floor(tSec * 9.0 + static_cast<double>(r) * 3.0 + static_cast<double>(k))) % 4;
 				const int row = (loaded ? 0 : 8) + dirIndex;
 
 				constexpr int TruckW = 40;
 				constexpr int TruckH = 32;
 				const NAS2D::Rectangle<int> slice{{animFrame * TruckW, row * TruckH}, {TruckW, TruckH}};
-				renderer.drawSubImage(mOreTruck, NAS2D::Point<int>{px - TruckW / 2, py - 20}, slice);
+				renderer.drawSubImage(haulerSprite, NAS2D::Point<int>{px - TruckW / 2, py - 20}, slice);
 			}
 		}
 	}

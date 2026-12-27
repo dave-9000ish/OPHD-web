@@ -184,6 +184,7 @@ MapViewState::MapViewState(GameState& gameState, SavedGameFile& saveGameFile, Ev
 	mBtnToggleCommRangeOverlay{Control::getImage("ui/icons/comm_overlay.png"), {this, &MapViewState::onToggleCommRangeOverlay}},
 	mBtnTogglePoliceOverlay{Control::getImage("ui/icons/police.png"), {this, &MapViewState::onTogglePoliceOverlay}},
 	mBtnToggleIntegrityOverlay{Control::getImage("ui/icons/integrity.png"), {this, &MapViewState::onToggleIntegrityOverlay}},
+	mBtnToggleAnimations{Control::getImage("ui/icons/animations.png"), {this, &MapViewState::onToggleAnimations}},
 	mCheatMenu{{this, &MapViewState::onCheatCodeEntry}},
 	mDiggerDirection{{this, &MapViewState::onDiggerSelectionDialog}},
 	mFileIoDialog{gameState.fileIoDialog()},
@@ -235,6 +236,7 @@ MapViewState::MapViewState(GameState& gameState, const PlanetAttributes& planetA
 	mBtnToggleCommRangeOverlay{Control::getImage("ui/icons/comm_overlay.png"), {this, &MapViewState::onToggleCommRangeOverlay}},
 	mBtnTogglePoliceOverlay{Control::getImage("ui/icons/police.png"), {this, &MapViewState::onTogglePoliceOverlay}},
 	mBtnToggleIntegrityOverlay{Control::getImage("ui/icons/integrity.png"), {this, &MapViewState::onToggleIntegrityOverlay}},
+	mBtnToggleAnimations{Control::getImage("ui/icons/animations.png"), {this, &MapViewState::onToggleAnimations}},
 	mCheatMenu{{this, &MapViewState::onCheatCodeEntry}},
 	mDiggerDirection{{this, &MapViewState::onDiggerSelectionDialog}},
 	mFileIoDialog{gameState.fileIoDialog()},
@@ -345,6 +347,7 @@ void MapViewState::initialize()
 
 void MapViewState::onAmbientEffectsChanged(bool enabled)
 {
+	mBtnToggleAnimations.toggle(enabled);
 	if (mDetailMap)
 	{
 		mDetailMap->ambientEffects(enabled);
@@ -360,8 +363,11 @@ void MapViewState::configureDetailMap()
 	}
 	mDetailMap->oreHaulRoutes(mOreHaulRoutes.get());
 	const auto& config = NAS2D::Utility<NAS2D::Configuration>::get();
-	mDetailMap->ambientEffects(config["options"].get<bool>("ambient-effects", true));
+	const bool animationsEnabled = config["options"].get<bool>("ambient-effects", true);
+	mBtnToggleAnimations.toggle(animationsEnabled);
+	mDetailMap->ambientEffects(animationsEnabled);
 	mDetailMap->showIntegrityBars(mBtnToggleIntegrityOverlay.isPressed());
+	mDetailMap->leggedRobots(mResearchTracker.isCompleted(5060));
 
 	NAS2D::Color dustTint{215, 165, 128};
 	if (mPlanetAttributes.tilesetPath.find("merc") != std::string::npos)
