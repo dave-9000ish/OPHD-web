@@ -1162,6 +1162,29 @@ void MapViewState::checkSurvivalWarnings()
 	const int currentCm = mResourcesCount.resources[0];
 	const int previousCm = mResourceBreakdownPanel.previousResources().resources[0];
 
+	if (mRareReserveAlertCooldown > 0) { --mRareReserveAlertCooldown; }
+	const int currentRm = mResourcesCount.resources[2];
+	const int previousRm = mResourceBreakdownPanel.previousResources().resources[2];
+	const int currentRn = mResourcesCount.resources[3];
+	const int previousRn = mResourceBreakdownPanel.previousResources().resources[3];
+	const bool rmDraining = (currentRm < 120) && (currentRm < previousRm);
+	const bool rnDraining = (currentRn < 120) && (currentRn < previousRn);
+	if (mTurnCount >= 25 && (rmDraining || rnDraining) && mRareReserveAlertCooldown == 0)
+	{
+		std::string which;
+		if (rmDraining && rnDraining) { which = "Rare Metals (" + std::to_string(currentRm) + ") & Rare Minerals (" + std::to_string(currentRn) + ")"; }
+		else if (rmDraining) { which = "Rare Metals (" + std::to_string(currentRm) + ")"; }
+		else { which = "Rare Minerals (" + std::to_string(currentRn) + ")"; }
+
+		mNotificationArea.push({
+			"Rare Reserves Draining",
+			which + " are running low under active upkeep. Build another Smelter or idle excess Hot Labs/facilities.",
+			{{-1, -1}, 0},
+			NotificationArea::NotificationType::Warning
+		});
+		mRareReserveAlertCooldown = 12;
+	}
+
 	const bool metalSupplyAtRisk = (mTurnCount >= 5) && (currentCm < smelterCmCost) && (operationalSmelters == 0 || activeMineRoutes == 0);
 	if (metalSupplyAtRisk && !mMetalSupplyWarningShown)
 	{

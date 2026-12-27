@@ -355,6 +355,7 @@ private:
 	int mFoodDrainAlertCooldown{0};
 	int mPowerMarginAlertCooldown{0};
 	int mAgingWaveAlertCooldown{0};
+	int mRareReserveAlertCooldown{0};
 	ColonyHistory mColonyHistory;
 	std::size_t mAttentionCycleIndex{0};
 

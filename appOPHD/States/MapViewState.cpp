@@ -1044,7 +1044,7 @@ void MapViewState::rebuildDragPreview()
 		for (std::size_t i = 0; i < ordered.size(); ++i)
 		{
 			auto& tile = mTileMap->getTile(ordered[i]);
-			const bool clear = !tile.mapObject() && !tile.oreDeposit() && tile.excavated();
+			const bool clear = tile.isBulldozed() && !tile.mapObject() && !tile.oreDeposit() && tile.excavated();
 			const bool connected = validTubeConnection(*mTileMap, ordered[i]) || prevValidTube;
 			okFlags[i] = clear && connected;
 			prevValidTube = okFlags[i];
@@ -1132,7 +1132,7 @@ void MapViewState::executeDragBuild()
 		for (const auto& coord : ordered)
 		{
 			auto& tile = mTileMap->getTile(coord);
-			if (!tile.mapObject() && !tile.oreDeposit() && tile.excavated() && validTubeConnection(*mTileMap, coord))
+			if (tile.isBulldozed() && !tile.mapObject() && !tile.oreDeposit() && tile.excavated() && validTubeConnection(*mTileMap, coord))
 			{
 				insertTube(tile);
 				++placed;
