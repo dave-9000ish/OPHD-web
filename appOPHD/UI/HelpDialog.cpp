@@ -99,7 +99,9 @@ namespace
 			"## Housing & Morale\n"
 			"- Build Residences underground via Air Shafts and Tubes.\n"
 			"- Parks, Recreation Centers, Commercial structures, and research upgrades raise morale and support population growth.\n"
-			"- Nurseries boost birth rates (+25% each, up to +100%) and protect children; Universities scale scientist graduation and upskill surplus idle workers into scientists.\n"
+			"- Nurseries boost birth rates (+15% each, up to +45%) and protect children; Universities scale scientist graduation (40-50%) and upskill surplus idle workers into scientists.\n"
+			"- Food complexity scales with colony growth (10 colonists/food up to 60 pop, 9 up to 120, 8 above 120, and -1 further with Administration Facility's enriched diet, floor 7).\n"
+			"- Roads halve truck haul cost (cost 2.0 vs 6.0-10.0 on rough/difficult terrain) when maintained above 75% integrity.\n"
 			"- Click any staffed building and toggle Priority: High to pin its workers/scientists ahead of non-essential structures."
 		},
 		HelpTopic{

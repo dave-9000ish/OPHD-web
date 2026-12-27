@@ -149,7 +149,7 @@ namespace
 		effects.smelterEfficiencyBonus = std::clamp(effects.smelterEfficiencyBonus, 0.0f, 0.75f);
 		effects.solarOutputBonus = std::clamp(effects.solarOutputBonus, 0.0f, 1.00f);
 		effects.smelterOutputBonus = std::clamp(effects.smelterOutputBonus, 0.0f, 1.00f);
-		effects.researchSpeedBonus = std::clamp(effects.researchSpeedBonus, 0.0f, 1.00f);
+		effects.researchSpeedBonus = std::clamp(effects.researchSpeedBonus, 0.0f, 0.60f);
 		effects.factorySpeedBonus = std::clamp(effects.factorySpeedBonus, 0.0f, 1.00f);
 	}
 
@@ -269,7 +269,11 @@ StorableResources ResearchEffects::applyRecyclingBonus(const StorableResources& 
 
 int ResearchEffects::moraleBonusPoints() const
 {
-	return static_cast<int>(std::lround(populationMoraleBonus * 100.0f));
+	if (populationMoraleBonus <= 0.0f)
+	{
+		return 0;
+	}
+	return std::clamp(static_cast<int>(std::lround(populationMoraleBonus * 16.0f)), 1, 6);
 }
 
 
@@ -287,7 +291,8 @@ std::vector<std::string> ResearchEffects::activeBonusSummaries() const
 	if (structureDecayReduction > 0.0f) { lines.push_back(formatPercentLine("Structure Decay", structureDecayReduction, true)); }
 	if (structureCostReduction > 0.0f) { lines.push_back(formatPercentLine("Structure Build Cost", structureCostReduction, true)); }
 	if (breakdownReduction > 0.0f) { lines.push_back(formatPercentLine("Breakdown / Collapse Risk", breakdownReduction, true)); }
-	if (populationMoraleBonus > 0.0f) { lines.push_back(formatPercentLine("Colony Morale", populationMoraleBonus, false) + " (+" + std::to_string(moraleBonusPoints()) + " pts)"); }
+	if (populationMoraleBonus > 0.0f) { lines.push_back(formatPercentLine("Colony Morale", populationMoraleBonus, false) + " (+" + std::to_string(moraleBonusPoints()) + " pts/t, cap +6)"); }
+	if (enrichedDiet) { lines.emplace_back("Enriched Colony Diet: +1 Morale, richer food demand (-1 pop/food)"); }
 	if (populationFertilityBonus > 0.0f) { lines.push_back(formatPercentLine("Population Fertility", populationFertilityBonus, false)); }
 	if (populationMortalityReduction > 0.0f) { lines.push_back(formatPercentLine("Population Mortality", populationMortalityReduction, true)); }
 	if (agricultureBonus > 0.0f) { lines.push_back(formatPercentLine("Agriculture Efficiency", agricultureBonus, false)); }
@@ -320,6 +325,7 @@ std::string ResearchEffects::describeTechnologyEffects(const Technology& technol
 	{
 		lines.emplace_back("Upgrade: Lab Research Speed +10%");
 		lines.emplace_back("Upgrade: Factory Production Speed +10%");
+		lines.emplace_back("Enriched Colony Diet: +1 Morale, richer food demand (-1 pop/food)");
 	}
 
 	if (lines.empty())
@@ -354,6 +360,8 @@ ResearchEffects computeResearchEffects(const std::vector<Technology>& completedT
 		{
 			effects.researchSpeedBonus += 0.10f;
 			effects.factorySpeedBonus += 0.10f;
+			effects.populationMoraleBonus += 0.02f;
+			effects.enrichedDiet = true;
 		}
 	}
 

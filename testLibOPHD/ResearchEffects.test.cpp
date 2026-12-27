@@ -113,7 +113,8 @@ TEST(ResearchEffects, StacksModifiersAndUpgrades)
 	EXPECT_EQ(effects.robotCommandBonusPerCenter, 5);
 	EXPECT_FLOAT_EQ(effects.researchSpeedBonus, 0.35f);
 	EXPECT_FLOAT_EQ(effects.factorySpeedBonus, 0.35f);
-	EXPECT_EQ(effects.moraleBonusPoints(), 2);
+	EXPECT_TRUE(effects.enrichedDiet);
+	EXPECT_EQ(effects.moraleBonusPoints(), 1);
 	EXPECT_FLOAT_EQ(effects.populationFertilityBonus, 0.10f);
 	EXPECT_FLOAT_EQ(effects.populationMortalityReduction, 0.02f);
 	EXPECT_FALSE(effects.activeBonusSummaries().empty());
@@ -126,11 +127,17 @@ TEST(ResearchEffects, ClampsExcessiveModifiers)
 	mega.modifiers.push_back({Technology::Modifier::Modifies::MaintenanceCost, 2.0f});
 	mega.modifiers.push_back({Technology::Modifier::Modifies::StructureDecay, 2.0f});
 	mega.modifiers.push_back({Technology::Modifier::Modifies::StructureCost, 2.0f});
+	mega.modifiers.push_back({Technology::Modifier::Modifies::PopulationMorale, 1.0f});
+	mega.unlocks.push_back({Technology::Unlock::Unlocks::Structure, "placeholder_research_speed_upgrade"});
+	mega.unlocks.push_back({Technology::Unlock::Unlocks::Structure, "placeholder_research_speed_upgrade"});
+	mega.unlocks.push_back({Technology::Unlock::Unlocks::Structure, "placeholder_research_speed_upgrade"});
 
 	const auto effects = computeResearchEffects({mega});
 	EXPECT_FLOAT_EQ(effects.maintenanceCostReduction, 0.50f);
 	EXPECT_FLOAT_EQ(effects.structureDecayReduction, 0.75f);
 	EXPECT_FLOAT_EQ(effects.structureCostReduction, 0.50f);
+	EXPECT_FLOAT_EQ(effects.researchSpeedBonus, 0.60f);
+	EXPECT_EQ(effects.moraleBonusPoints(), 6);
 }
 
 
@@ -257,7 +264,7 @@ TEST(ResearchEffects, UniversityUpskillsSurplusWorkersWithoutStarvingColony)
 	PopulationModel surplus;
 	surplus.addPopulation({0, 0, 25, 10, 0});
 	int totalTrained = 0;
-	for (int turn = 0; turn < 25; ++turn)
+	for (int turn = 0; turn < 45; ++turn)
 	{
 		surplus.update({700, 1000, 2, 1, 0, 0, 0.0f, 0.0f, 4});
 		totalTrained += surplus.trainedScientistCount();
@@ -274,6 +281,31 @@ TEST(ResearchEffects, UniversityUpskillsSurplusWorkersWithoutStarvingColony)
 		EXPECT_EQ(tight.trainedScientistCount(), 0);
 	}
 	EXPECT_LE(tight.getPopulations().scientist, 10);
+}
+
+
+TEST(ResearchEffects, DynamicFoodComplexityScalesWithPopAndTech)
+{
+	EXPECT_EQ(PopulationModel::colonistsPerFood(50, false), 10);
+	EXPECT_EQ(PopulationModel::colonistsPerFood(60, false), 10);
+	EXPECT_EQ(PopulationModel::colonistsPerFood(61, false), 9);
+	EXPECT_EQ(PopulationModel::colonistsPerFood(120, false), 9);
+	EXPECT_EQ(PopulationModel::colonistsPerFood(121, false), 8);
+	EXPECT_EQ(PopulationModel::colonistsPerFood(50, true), 9);
+	EXPECT_EQ(PopulationModel::colonistsPerFood(100, true), 8);
+	EXPECT_EQ(PopulationModel::colonistsPerFood(160, true), 7);
+
+	PopulationModel simple;
+	simple.addPopulation({0, 0, 80, 0, 0});
+	const int simpleFood = simple.update({600, 1000, 0, 0, 0, 0, 0.0f, 0.0f, 0, false});
+
+	PopulationModel enriched;
+	enriched.addPopulation({0, 0, 80, 0, 0});
+	const int enrichedFood = enriched.update({600, 1000, 0, 0, 0, 0, 0.0f, 0.0f, 0, true});
+
+	EXPECT_EQ(simpleFood, 9);   // ceil(80 / 9)
+	EXPECT_EQ(enrichedFood, 10); // ceil(80 / 8)
+	EXPECT_GT(enrichedFood, simpleFood);
 }
 
 

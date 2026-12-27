@@ -180,7 +180,7 @@ void MaintenanceFacility::repairStructure(Structure* structure)
 	}
 	else if (structure->isOperable())
 	{
-		const int repairThreshold = structure->isRoad() ? 90 : 75;
+		const int repairThreshold = 75;
 		if (structure->integrity() >= repairThreshold) { return; }
 
 		--mMaterialsLevel;

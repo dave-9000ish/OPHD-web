@@ -45,7 +45,7 @@ CrimeRateUpdate::CrimeRateUpdate(const StructureManager& structureManager, const
 }
 
 
-void CrimeRateUpdate::update()
+void CrimeRateUpdate::update(int currentMorale)
 {
 	mMeanCrimeRate = 0;
 	mStructuresCommittingCrimes.clear();
@@ -64,7 +64,8 @@ void CrimeRateUpdate::update()
 	const auto& policeStations = mStructureManager.activePoliceStations();
 	for (auto* structure : structuresWithCrime)
 	{
-		int crimeRateChange = isProtectedByPolice(policeStations, *structure) ? -1 : 1;
+		const bool protectedByPolice = isProtectedByPolice(policeStations, *structure);
+		int crimeRateChange = protectedByPolice ? -1 : (currentMorale < 300 ? 2 : 1);
 		structure->increaseCrimeRate(crimeRateChange);
 
 		// Crime Rate of 0% means no crime
@@ -104,12 +105,12 @@ std::vector<Structure*> CrimeRateUpdate::structuresCommittingCrimes() const
 
 int CrimeRateUpdate::calculateMoraleChange() const
 {
-	if (mMeanCrimeRate > 50)
+	if (mMeanCrimeRate > 40)
 	{
-		// Reduce morale by 1 for every 10% above 50%
-		return -1 * (mMeanCrimeRate / 10 - 4);
+		// Reduce morale by 1 for every 10% above 40%
+		return -1 * ((mMeanCrimeRate - 31) / 10);
 	}
-	else if (mMeanCrimeRate < 10)
+	else if (mMeanCrimeRate < 5)
 	{
 		return 1;
 	}

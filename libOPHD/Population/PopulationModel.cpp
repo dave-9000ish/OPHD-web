@@ -13,8 +13,8 @@
 
 namespace
 {
-	constexpr auto StudentToAdultBase = 120;
-	constexpr auto WorkerUpskillThreshold = 20;
+	constexpr auto StudentToAdultBase = 150;
+	constexpr auto WorkerUpskillThreshold = 35;
 	constexpr auto AdultToRetireeBase = 2000;
 	constexpr auto MinRetireeGrowthThreshold = 1200; // Prevents retirees for approximately 150 turns
 
@@ -69,7 +69,7 @@ namespace
 			return 0;
 		}
 		const int baseGrowth = population.scientist / 4 + population.worker / 2;
-		const int nurseryBonusPercent = 25 * std::min(std::max(0, nurseries), 4);
+		const int nurseryBonusPercent = 15 * std::min(std::max(0, nurseries), 3);
 		return (baseGrowth * (100 + nurseryBonusPercent) + 50) / 100;
 	}
 }
@@ -97,8 +97,8 @@ void PopulationModel::spawnPopulation(int morale, int residences, int nurseries,
 	const auto growthChild = childGrowth(residences, nurseries, mPopulation);
 
 	const int clampedUniversities = std::clamp(universities, 0, 3);
-	const int convertRate = (clampedUniversities > 0) ? (35 + 10 * clampedUniversities) : 0; // 45%, 55%, 65%
-	const int universitySpeedPercent = 100 + 20 * clampedUniversities; // 120%, 140%, 160%
+	const int convertRate = (clampedUniversities > 0) ? (35 + 5 * clampedUniversities) : 0; // 40%, 45%, 50%
+	const int universitySpeedPercent = 100 + 10 * clampedUniversities; // 110%, 120%, 130%
 	const int effectiveStudents = (mPopulation.student * universitySpeedPercent + 50) / 100;
 	const int growthScientist = (convertRate > 0 && effectiveStudents > 0)
 		? std::max(1, (effectiveStudents * convertRate + 50) / 100)
@@ -109,8 +109,8 @@ void PopulationModel::spawnPopulation(int morale, int residences, int nurseries,
 
 	const int baseDivisorChild = MoraleModifierTable[moraleIndex(morale)].fertilityResistance;
 	const int divisorChild = std::max(5, static_cast<int>(std::lround(static_cast<float>(baseDivisorChild) / (1.0f + std::max(0.0f, fertilityBonus)))));
-	const int divisorStudent = ((std::max(mPopulation.adults(), StudentToAdultBase) / 40) * 3 + 10) * 3;
-	const int divisorAdult = ((std::max(mPopulation.adults(), StudentToAdultBase) / 40) * 3 + 22) * 3;
+	const int divisorStudent = ((std::max(mPopulation.adults(), StudentToAdultBase) / 40) * 3 + 11) * 3;
+	const int divisorAdult = ((std::max(mPopulation.adults(), StudentToAdultBase) / 40) * 3 + 26) * 3;
 	const int divisorRetiree = (mPopulationGrowth.retiree < MinRetireeGrowthThreshold) ?
 		std::numeric_limits<int>::max() : ((std::max(totalAdults, AdultToRetireeBase) / 40) * 3 + 40) * 4;
 
@@ -201,16 +201,26 @@ void PopulationModel::upskillWorkers(int universities, int surplusWorkers)
 }
 
 
+int PopulationModel::colonistsPerFood(int populationSize, bool enrichedDiet)
+{
+	int perFood = 10;
+	if (populationSize > 120) { perFood = 8; }
+	else if (populationSize > 60) { perFood = 9; }
+	if (enrichedDiet) { --perFood; }
+	return std::max(7, perFood);
+}
+
+
 /**
  * Determine how much food should be consumed and kill off any population that
  * starves.
  *
  * \return	Actual amount of food consumed.
  */
-int PopulationModel::consumeFood(int food)
+int PopulationModel::consumeFood(int food, bool enrichedDiet)
 {
-	const int PopulationPerFood = 10;
-	const int populationFed = food * PopulationPerFood;
+	const int populationPerFood = colonistsPerFood(mPopulation.size(), enrichedDiet);
+	const int populationFed = food * populationPerFood;
 	const int populationUnfed = mPopulation.size() - populationFed;
 	const int minKill = std::clamp(populationUnfed, 0, 1);
 	const int populationToKill = std::clamp(static_cast<int>(static_cast<float>(populationUnfed) * mStarveRate), minKill, mPopulation.size());
@@ -226,7 +236,7 @@ int PopulationModel::consumeFood(int food)
 	}
 
 	// Round up food consumption for remaining people
-	return (mPopulation.size() + (PopulationPerFood - 1)) / PopulationPerFood;
+	return (mPopulation.size() + (populationPerFood - 1)) / populationPerFood;
 }
 
 
@@ -243,5 +253,5 @@ int PopulationModel::update(const UpdateParameters& paremters)
 	upskillWorkers(paremters.universities, paremters.surplusWorkers);
 	killPopulation(paremters.morale, paremters.nurseries, paremters.hospitals, paremters.mortalityReduction);
 
-	return consumeFood(paremters.food);
+	return consumeFood(paremters.food, paremters.enrichedDiet);
 }

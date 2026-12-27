@@ -17,9 +17,12 @@ public:
 		float fertilityBonus{0.0f};
 		float mortalityReduction{0.0f};
 		int surplusWorkers{0};
+		bool enrichedDiet{false};
 	};
 
 public:
+	static int colonistsPerFood(int populationSize, bool enrichedDiet = false);
+
 	int birthCount() const { return mBirthCount; }
 	int deathCount() const { return mDeathCount; }
 	int trainedScientistCount() const { return mTrainedScientistCount; }
@@ -41,7 +44,7 @@ private:
 	void killPopulation(int morale, int nurseries, int hospitals, float mortalityReduction);
 	void upskillWorkers(int universities, int surplusWorkers);
 
-	int consumeFood(int food);
+	int consumeFood(int food, bool enrichedDiet);
 
 
 	int mBirthCount{0};

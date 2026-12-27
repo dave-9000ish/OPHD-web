@@ -174,7 +174,8 @@ void MapViewState::updatePopulation()
 			mStructureManager.operationalCount(StructureClass::MedicalCenter),
 			mResearchEffects.populationFertilityBonus + mColonyEvents.totalFertilityModifier(),
 			mResearchEffects.populationMortalityReduction + (mMedicineSupplied ? 0.20f : 0.0f),
-			mPopulationPool.availableWorkers()
+			mPopulationPool.availableWorkers(),
+			mResearchEffects.enrichedDiet
 		});
 
 	consumeFood(foodProducers, amountToConsume);
@@ -288,8 +289,8 @@ void MapViewState::updateMorale()
 	mMorale.journalMoraleChange({moraleString(MoraleIndexs::Deaths), -deathCount});
 	mMorale.journalMoraleChange({moraleString(MoraleIndexs::ResidentialOverflow), -residentialOverCapacityHit});
 	mMorale.journalMoraleChange({moraleString(MoraleIndexs::BiowasteOverflow), -std::min(bioWasteAccumulation * 2, 6)});
-	mMorale.journalMoraleChange({moraleString(MoraleIndexs::StructuresDisabled), -std::min(structuresDisabled, 6)});
-	mMorale.journalMoraleChange({moraleString(MoraleIndexs::StructuresDestroyed), -std::min(structuresDestroyed, 6)});
+	mMorale.journalMoraleChange({moraleString(MoraleIndexs::StructuresDisabled), -std::min(structuresDisabled, 8)});
+	mMorale.journalMoraleChange({moraleString(MoraleIndexs::StructuresDestroyed), -std::min(structuresDestroyed, 8)});
 	mMorale.journalMoraleChange({"Food Production Issues", -foodProductionHit});
 
 
@@ -691,7 +692,26 @@ void MapViewState::updateResearchProgress()
 
 void MapViewState::notifyResearchCompleted(const Technology& technology)
 {
-	mColonyEvents.addModifier({"Research Breakthrough", 3, 0.0f, 5});
+	static constexpr std::array MajorCapstoneTechIds{
+		1100, // Hot Laboratory
+		5001, // University
+		5005, // Commercial / Administration Facility
+		3230, // Smelter Mark II
+		3300, // Photovoltaic Cells (Solar Mk II)
+		7020, // Nano-Immunology
+		1030, // Commsat
+		6120, // Orbital Mechanics / Solar PowerSat
+		5084, // SurveySat
+		1130, // Fusion Reactor
+		6130, // Electromagnetic Mass Driver
+		6140, // Orbital Colony Architecture
+		5069, // Artificial General Intelligence
+		5070, // Humanoid Workers
+	};
+	if (std::ranges::find(MajorCapstoneTechIds, technology.id) != MajorCapstoneTechIds.end())
+	{
+		mColonyEvents.addModifier({"Major Breakthrough", 1, 0.0f, 3});
+	}
 	playSoundEffect(SoundEffect::ResearchComplete);
 	const std::string displayName = (technology.name == "Oribtal Mechanics") ? "Orbital Mechanics" : technology.name;
 	mNotificationArea.push({
@@ -933,7 +953,8 @@ void MapViewState::checkSurvivalWarnings()
 	const int pop = mPopulationModel.getPopulations().size();
 	if (pop > 0)
 	{
-		const int foodPerTurn = (pop + 9) / 10;
+		const int perFood = PopulationModel::colonistsPerFood(pop, mResearchEffects.enrichedDiet);
+		const int foodPerTurn = (pop + perFood - 1) / perFood;
 		int foodProduced = 0;
 		for (const auto* farm : mStructureManager.getStructures<FoodProduction>())
 		{
@@ -1162,7 +1183,7 @@ void MapViewState::nextTurn()
 
 	if (isMoraleEnabled)
 	{
-		mCrimeRateUpdate.update();
+		mCrimeRateUpdate.update(mMorale.currentMorale());
 		auto structuresCommittingCrimes = mCrimeRateUpdate.structuresCommittingCrimes();
 		mCrimeExecution.executeCrimes(structuresCommittingCrimes);
 	}

@@ -14,7 +14,7 @@ class CrimeRateUpdate
 public:
 	CrimeRateUpdate(const StructureManager& structureManager, const Difficulty& difficulty);
 
-	void update();
+	void update(int currentMorale = 600);
 
 	int meanCrimeRate() const;
 	std::vector<MoraleChangeEntry> moraleChanges() const;

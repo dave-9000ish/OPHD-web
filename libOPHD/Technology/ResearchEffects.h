@@ -35,6 +35,7 @@ struct ResearchEffects
 	float factorySpeedBonus{0.0f};
 	int robotLifespanBonus{0};
 	bool explorerBotUnlocked{false};
+	bool enrichedDiet{false};
 
 	StorableResources applyStructureCost(const StorableResources& baseCost) const;
 	StorableResources applyRecyclingBonus(const StorableResources& baseRecycle, const StorableResources& maxCost) const;
