@@ -1,10 +1,13 @@
 #include "ResourceBreakdownPanel.h"
 
+#include "Sparkline.h"
 #include "TrendLabel.h"
 
 #include "../CacheImage.h"
 #include "../Resources.h"
 #include "../Constants/UiConstants.h"
+
+#include <libOPHD/ColonyHistory.h>
 
 #include <libControls/LoadRectangleSkin.h>
 
@@ -28,7 +31,7 @@ ResourceBreakdownPanel::ResourceBreakdownPanel() :
 	mIcons{getImage("ui/icons.png")},
 	mSkin{loadRectangleSkin("ui/skin/window")}
 {
-	size({404, 118});
+	size({404, 170});
 }
 
 
@@ -78,4 +81,33 @@ void ResourceBreakdownPanel::draw(NAS2D::Renderer& renderer) const
 	{
 		renderer.drawText(mFont, mEconomyStatus, NAS2D::Point<int>{mRect.position.x + 10, mRect.position.y + 98}, mEconomyStatusColor);
 	}
+
+	// 30-turn quick-glance sparklines
+	const int sparkY = mRect.position.y + 120;
+	const int sparkGap = 8;
+	const int sparkW = (mRect.size.x - 20 - sparkGap) / 2;
+	std::vector<int> foodVals;
+	std::vector<int> cmVals;
+	if (mColonyHistory)
+	{
+		for (const auto& s : mColonyHistory->snapshots())
+		{
+			foodVals.push_back(s.food);
+			cmVals.push_back(s.commonMetals);
+		}
+	}
+	sparkline::drawSparkline(
+		renderer,
+		mFont,
+		NAS2D::Rectangle<int>{{mRect.position.x + 10, sparkY}, {sparkW, 42}},
+		"Food (30t)",
+		foodVals,
+		NAS2D::Color{82, 224, 146});
+	sparkline::drawSparkline(
+		renderer,
+		mFont,
+		NAS2D::Rectangle<int>{{mRect.position.x + 10 + sparkW + sparkGap, sparkY}, {sparkW, 42}},
+		"Common Metals (30t)",
+		cmVals,
+		NAS2D::Color{242, 188, 78});
 }

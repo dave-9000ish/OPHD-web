@@ -44,6 +44,7 @@ GameOptionsDialog::GameOptionsDialog(
 	btnMusicUp{"+", smallButtonSize, {this, &GameOptionsDialog::onMusicUp}},
 	btnSfxDown{"-", smallButtonSize, {this, &GameOptionsDialog::onSfxDown}},
 	btnSfxUp{"+", smallButtonSize, {this, &GameOptionsDialog::onSfxUp}},
+	btnAmbientEffects{"Ambient Effects: ON", buttonSize, {this, &GameOptionsDialog::onToggleAmbient}},
 	btnExit{"Exit to Main Menu", exitClickHandler},
 	btnContinue{"Continue Playing", continueClickHandler}
 {
@@ -64,7 +65,10 @@ GameOptionsDialog::GameOptionsDialog(
 	y += 46;
 	add(btnSfxDown, {12, y});
 	add(btnSfxUp, {12 + buttonSize.x - smallButtonSize.x, y});
-	y += 38;
+	y += 32;
+	btnAmbientEffects.size(buttonSize);
+	add(btnAmbientEffects, {12, y});
+	y += buttonSize.y + 12;
 
 	for (auto* button : std::array{&btnExit, &btnContinue})
 	{
@@ -75,6 +79,7 @@ GameOptionsDialog::GameOptionsDialog(
 
 	size({buttonSize.x + 24, y + 6});
 	anchored(true);
+	syncAmbientEffectsLabel();
 
 	NAS2D::Utility<NAS2D::EventHandler>::get().keyDown().connect({this, &GameOptionsDialog::onKeyDown});
 }
@@ -102,6 +107,7 @@ void GameOptionsDialog::onEnableChange()
 	btnMusicUp.enabled(en);
 	btnSfxDown.enabled(en);
 	btnSfxUp.enabled(en);
+	btnAmbientEffects.enabled(en);
 	btnExit.enabled(en);
 	btnContinue.enabled(en);
 }
@@ -143,6 +149,28 @@ void GameOptionsDialog::onMusicDown() { adjustMusicVolume(-volumeStep); }
 void GameOptionsDialog::onMusicUp() { adjustMusicVolume(volumeStep); }
 void GameOptionsDialog::onSfxDown() { adjustSfxVolume(-volumeStep); }
 void GameOptionsDialog::onSfxUp() { adjustSfxVolume(volumeStep); }
+
+
+void GameOptionsDialog::syncAmbientEffectsLabel()
+{
+	auto& config = NAS2D::Utility<NAS2D::Configuration>::get();
+	const bool enabled = config["options"].get<bool>("ambient-effects", true);
+	btnAmbientEffects.text(enabled ? "Ambient Effects: ON" : "Ambient Effects: OFF");
+}
+
+
+void GameOptionsDialog::onToggleAmbient()
+{
+	auto& config = NAS2D::Utility<NAS2D::Configuration>::get();
+	const bool next = !config["options"].get<bool>("ambient-effects", true);
+	config["options"].set("ambient-effects", next);
+	syncAmbientEffectsLabel();
+	playSoundEffect(SoundEffect::Click);
+	if (mAmbientChangedHandler)
+	{
+		mAmbientChangedHandler(next);
+	}
+}
 
 
 void GameOptionsDialog::drawClientArea(NAS2D::Renderer& renderer) const

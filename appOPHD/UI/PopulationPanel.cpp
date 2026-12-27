@@ -1,11 +1,14 @@
 #include "PopulationPanel.h"
 
+#include "Sparkline.h"
 #include "TrendLabel.h"
 
 #include "../CacheImage.h"
 #include "../MoraleString.h"
 #include "../Constants/Strings.h"
 #include "../Constants/UiConstants.h"
+
+#include <libOPHD/ColonyHistory.h>
 
 #include <libOPHD/EnumMoraleIndex.h>
 #include <libOPHD/Population/PopulationModel.h>
@@ -75,7 +78,7 @@ PopulationPanel::PopulationPanel(const PopulationModel& pop, const PopulationPoo
 	const int windowWidth = largestStringLength + edgeBuffer + mPopulationPanelWidth;
 
 
-	size({windowWidth, windowHeight});
+	size({windowWidth, windowHeight + 54});
 }
 
 
@@ -144,7 +147,7 @@ void PopulationPanel::draw(NAS2D::Renderer& renderer) const
 
 	// DIVIDER LINE Between population statistics and morale statistics
 	position = this->position() + NAS2D::Vector{mPopulationPanelWidth, constants::Margin};
-	renderer.drawLine(position, position + NAS2D::Vector<int>{0, area().size.y - constants::Margin * 2}, NAS2D::Color{44, 58, 76});
+	renderer.drawLine(position, position + NAS2D::Vector<int>{0, area().size.y - constants::Margin * 2 - 54}, NAS2D::Color{44, 58, 76});
 
 	// MORALE
 	position.x += constants::Margin;
@@ -175,7 +178,7 @@ void PopulationPanel::draw(NAS2D::Renderer& renderer) const
 	for (auto& entry : mMorale.moraleChangeJournal())
 	{
 		if (entry.value == 0) { continue; }
-		if (position.y + fontHeight > area().endPoint().y - constants::Margin) { break; }
+		if (position.y + fontHeight > area().endPoint().y - constants::Margin - 54) { break; }
 		renderer.drawText(mFont, entry.description , position);
 
 		const auto text = formatDiff(entry.value);
@@ -184,4 +187,38 @@ void PopulationPanel::draw(NAS2D::Renderer& renderer) const
 		drawTrendLabel(renderer, mFont, entry.value, labelPosition);
 		position.y += fontHeight;
 	}
+
+	// 30-turn quick-glance sparklines
+	const int sparkY = area().endPoint().y - 50;
+	const int sparkGap = 8;
+	const int sparkW = (area().size.x - constants::Margin * 2 - sparkGap) / 2;
+	std::vector<int> moraleVals;
+	std::vector<int> crimeVals;
+	if (mColonyHistory)
+	{
+		for (const auto& s : mColonyHistory->snapshots())
+		{
+			moraleVals.push_back(s.morale);
+			crimeVals.push_back(s.meanCrime);
+		}
+	}
+	sparkline::drawSparkline(
+		renderer,
+		mFont,
+		NAS2D::Rectangle<int>{{area().position.x + constants::Margin, sparkY}, {sparkW, 42}},
+		"Morale (30t)",
+		moraleVals,
+		NAS2D::Color{64, 204, 236},
+		0,
+		1000);
+	const auto crimeColor = (!crimeVals.empty() && crimeVals.back() >= 30) ? NAS2D::Color{238, 92, 92} : NAS2D::Color{242, 188, 78};
+	sparkline::drawSparkline(
+		renderer,
+		mFont,
+		NAS2D::Rectangle<int>{{area().position.x + constants::Margin + sparkW + sparkGap, sparkY}, {sparkW, 42}},
+		"Crime % (30t)",
+		crimeVals,
+		crimeColor,
+		0,
+		100);
 }

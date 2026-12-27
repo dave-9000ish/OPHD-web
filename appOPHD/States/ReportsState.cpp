@@ -13,6 +13,7 @@
 #include "../UI/Reports/ResearchReport.h"
 #include "../UI/Reports/SatellitesReport.h"
 #include "../UI/Reports/SpaceportsReport.h"
+#include "../UI/Reports/TelemetryReport.h"
 #include "../UI/Reports/WarehouseReport.h"
 
 #include <NAS2D/EnumKeyCode.h>
@@ -32,6 +33,7 @@ namespace
 	enum class NavigationPanel
 	{
 		Research,
+		Telemetry,
 		Production,
 		Warehouse,
 		Mines,
@@ -41,6 +43,7 @@ namespace
 	};
 
 	constexpr auto ResearchPanelIndex = static_cast<size_t>(NavigationPanel::Research);
+	constexpr auto TelemetryPanelIndex = static_cast<size_t>(NavigationPanel::Telemetry);
 	constexpr auto MinePanelIndex = static_cast<size_t>(NavigationPanel::Mines);
 	constexpr auto SatellitesPanelIndex = static_cast<size_t>(NavigationPanel::Satellites);
 	constexpr auto SpaceportsPanelIndex = static_cast<size_t>(NavigationPanel::Spaceports);
@@ -104,14 +107,15 @@ namespace
 	};
 
 
-	static std::array<Panel, 7> panels;
+	static std::array<Panel, 8> panels;
 
 
 	void initializePanels(const StructureManager& structureManager, ReportsState::TakeMeThereDelegate takeMeThereHandler)
 	{
 		/* NOTE: Matches the order in enum NavigationPanel */
-		panels = std::array<Panel, 7>{
+		panels = std::array<Panel, 8>{
 			Panel{new ResearchReport(structureManager, takeMeThereHandler), "Research", &getImage("ui/icons/research.png")},
+			Panel{new TelemetryReport(), "Telemetry", &getImage("ui/icons/telemetry.png")},
 			Panel{new FactoryReport(structureManager, takeMeThereHandler), "Factories", &getImage("ui/icons/production.png")},
 			Panel{new WarehouseReport(structureManager, takeMeThereHandler), "Warehouses", &getImage("ui/icons/warehouse.png")},
 			Panel{new MineReport(structureManager, takeMeThereHandler), "Mines", &getImage("ui/icons/mine.png")},
@@ -138,7 +142,7 @@ namespace
 		exitPanel.iconPosition = {width - 40, 8};
 
 		int remaining_width = width - exitPanel.tabArea.size.x;
-		const auto panelSize = NAS2D::Vector{remaining_width / 6, 48};
+		const auto panelSize = NAS2D::Vector{remaining_width / static_cast<int>(panels.size() - 1), 48};
 
 		auto panelPosition = NAS2D::Point{0, 0};
 		for (std::size_t i = 0; i < panels.size() - 1; ++i)
@@ -445,6 +449,13 @@ void ReportsState::injectOreHaulRoutes(const OreHaulRoutes& oreHaulRoutes)
 {
 	auto* minePanel = panels[MinePanelIndex].report;
 	dynamic_cast<MineReport&>(*minePanel).injectOreHaulRoutes(oreHaulRoutes);
+}
+
+
+void ReportsState::injectColonyHistory(const ColonyHistory& history)
+{
+	auto* telemetryPanel = panels[TelemetryPanelIndex].report;
+	dynamic_cast<TelemetryReport&>(*telemetryPanel).injectColonyHistory(history);
 }
 
 

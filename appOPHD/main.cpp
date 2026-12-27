@@ -217,7 +217,8 @@ int main(int argc, char *argv[])
 					NAS2D::Dictionary{{
 						{"skip-splash", true},
 						{"maximized", true},
-						{"autosave", true}
+						{"autosave", true},
+						{"ambient-effects", true}
 					}}
 				}
 			}

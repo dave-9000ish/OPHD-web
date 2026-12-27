@@ -2,6 +2,7 @@
 
 #include <libControls/Control.h>
 
+#include <NAS2D/Renderer/Color.h>
 #include <NAS2D/Resource/Image.h>
 
 
@@ -9,6 +10,7 @@ struct MapCoordinate;
 class Tile;
 class TileMap;
 class MapView;
+class OreHaulRoutes;
 
 
 class DetailMap : public Control
@@ -30,6 +32,11 @@ public:
 	void zoomOut();
 	void resetZoom();
 
+	void oreHaulRoutes(const OreHaulRoutes* routes) { mOreHaulRoutes = routes; }
+	void ambientEffects(bool enabled) { mAmbientEffects = enabled; }
+	bool ambientEffects() const { return mAmbientEffects; }
+	void surfaceDustTint(NAS2D::Color tint) { mSurfaceDustTint = tint; }
+
 	void update() override;
 	void draw(NAS2D::Renderer& renderer) const override;
 
@@ -45,8 +52,11 @@ private:
 	TileMap& mTileMap;
 	const NAS2D::Image mTileset;
 	const NAS2D::Image mMineBeacon;
+	const OreHaulRoutes* mOreHaulRoutes{nullptr};
 
 	NAS2D::Point<int> mOriginPixelPosition; // Top pixel at top of diamond
 	NAS2D::Point<int> mMouseTilePosition;
 	float mZoom = 1.0f;
+	bool mAmbientEffects = true;
+	NAS2D::Color mSurfaceDustTint{215, 165, 128};
 };

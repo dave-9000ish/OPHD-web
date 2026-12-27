@@ -287,6 +287,7 @@ void MapViewState::save(SavedGameFile& savedGameFile)
 		));
 	}
 	root->linkEndChild(moraleChangeReasons);
+	root->linkEndChild(mColonyHistory.serialize());
 }
 
 
@@ -402,6 +403,9 @@ void MapViewState::load(SavedGameFile& savedGameFile)
 			std::move(modifiers)
 		);
 	}
+
+	mColonyHistory.deserialize(root->firstChildElement("colony_history"));
+	configureDetailMap();
 
 	mResourceBreakdownPanel.previousResources() = readResources(*root, "prev_resources");
 	readPopulation(root->firstChildElement("population"));

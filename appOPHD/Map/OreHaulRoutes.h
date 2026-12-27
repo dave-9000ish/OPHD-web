@@ -2,6 +2,8 @@
 
 #include "RouteFinder.h"
 
+#include <NAS2D/Math/Point.h>
+
 #include <vector>
 
 
@@ -29,6 +31,7 @@ public:
 	void transportOreFromMines();
 
 	std::vector<Tile*> getRouteOverlay() const;
+	std::vector<std::vector<NAS2D::Point<int>>> activeSurfaceRoutePaths() const;
 
 private:
 	RouteFinder mRouteFinder;

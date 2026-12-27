@@ -95,10 +95,10 @@ ResourceInfoBar::ResourceInfoBar(const StorableResources& resources, const Struc
 	mTooltipEnergy.size({55, mRect.size.y});
 
 	mTooltipPopulation.position({670, 0});
-	mTooltipPopulation.size({70, mRect.size.y});
+	mTooltipPopulation.size({76, mRect.size.y});
 
-	mTooltipRobots.position({744, 0});
-	mTooltipRobots.size({74, mRect.size.y});
+	mTooltipRobots.position({766, 0});
+	mTooltipRobots.size({76, mRect.size.y});
 
 	// Tool Tips
 	mToolTip.add(mTooltipResourceBreakdown, constants::ToolTipRefinedResources);
@@ -231,7 +231,7 @@ void ResourceInfoBar::draw(NAS2D::Renderer& renderer) const
 	// Robot Active / Command Capacity
 	const auto activeRobots = mRobotPool.currentControlCount();
 	const auto maxRobots = mRobotPool.robotControlMax();
-	const auto robotPos = NAS2D::Point<int>{748, constants::MarginTight};
+	const auto robotPos = NAS2D::Point<int>{770, constants::MarginTight};
 	const auto robotIconRect = NAS2D::Rectangle<int>{{231, 43}, {25, 25}};
 	renderer.drawSubImage(mUiIcons, robotPos + NAS2D::Vector<int>{0, -2}, robotIconRect);
 	const auto robotColor = (maxRobots > 0 && activeRobots >= maxRobots) ? NAS2D::Color{242, 188, 78} : NAS2D::Color::White;
@@ -252,5 +252,5 @@ void ResourceInfoBar::onMouseDown(NAS2D::MouseButton button, NAS2D::Point<int> p
 void ResourceInfoBar::onMouseMove(NAS2D::Point<int> position, NAS2D::Vector<int> /*relative*/)
 {
 	mHoverResourcePanel = NAS2D::Rectangle<int>{{0, 1}, {270, 19}}.contains(position);
-	mHoverPopulationPanel = NAS2D::Rectangle<int>{{675, 1}, {75, 19}}.contains(position);
+	mHoverPopulationPanel = NAS2D::Rectangle<int>{{675, 1}, {78, 19}}.contains(position);
 }

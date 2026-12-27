@@ -9,6 +9,7 @@
 
 class StructureManager;
 class Structure;
+class ColonyHistory;
 class OreHaulRoutes;
 class TechnologyCatalog;
 class ResearchTracker;
@@ -49,6 +50,7 @@ public:
 	void showResearchReport();
 
 	void injectOreHaulRoutes(const OreHaulRoutes& oreHaulRoutes);
+	void injectColonyHistory(const ColonyHistory& history);
 	void injectTechnology(TechnologyCatalog&, ResearchTracker&);
 	void injectSpaceProgram(
 		const SpaceProgram& spaceProgram,

@@ -49,6 +49,7 @@
 #include <libOPHD/MapObjects/StructureType.h>
 
 #include <NAS2D/StringFrom.h>
+#include <NAS2D/Configuration.h>
 #include <NAS2D/Utility.h>
 #include <NAS2D/EventHandler.h>
 #include <NAS2D/EnumKeyCode.h>
@@ -301,12 +302,22 @@ void MapViewState::initialize()
 	{
 		load(*mExistingToLoad);
 	}
+	else
+	{
+		recordColonySnapshot();
+	}
+
+	configureDetailMap();
+	mPopulationPanel.colonyHistory(&mColonyHistory);
+	mResourceBreakdownPanel.colonyHistory(&mColonyHistory);
+	mGameOptionsDialog.ambientEffectsChangedHandler({this, &MapViewState::onAmbientEffectsChanged});
 
 	mResourceInfoBar.ignoreGlow(mTurnCount == 0);
 
 	setupUiPositions(renderer.size());
 
 	mReportsState.injectOreHaulRoutes(*mOreHaulRoutes);
+	mReportsState.injectColonyHistory(mColonyHistory);
 	mReportsState.injectTechnology(mTechnologyReader, mResearchTracker);
 	mReportsState.injectSpaceProgram(
 		mSpaceProgram,
@@ -327,6 +338,38 @@ void MapViewState::initialize()
 	eventHandler.mouseMotion().connect({this, &MapViewState::onMouseMove});
 	eventHandler.mouseWheel().connect({this, &MapViewState::onMouseWheel});
 	eventHandler.mouseDoubleClick().connect({this, &MapViewState::onMouseDoubleClick});
+}
+
+
+void MapViewState::onAmbientEffectsChanged(bool enabled)
+{
+	if (mDetailMap)
+	{
+		mDetailMap->ambientEffects(enabled);
+	}
+}
+
+
+void MapViewState::configureDetailMap()
+{
+	if (!mDetailMap)
+	{
+		return;
+	}
+	mDetailMap->oreHaulRoutes(mOreHaulRoutes.get());
+	const auto& config = NAS2D::Utility<NAS2D::Configuration>::get();
+	mDetailMap->ambientEffects(config["options"].get<bool>("ambient-effects", true));
+
+	NAS2D::Color dustTint{215, 165, 128};
+	if (mPlanetAttributes.tilesetPath.find("merc") != std::string::npos)
+	{
+		dustTint = NAS2D::Color{185, 185, 192};
+	}
+	else if (mPlanetAttributes.tilesetPath.find("gany") != std::string::npos)
+	{
+		dustTint = NAS2D::Color{178, 206, 224};
+	}
+	mDetailMap->surfaceDustTint(dustTint);
 }
 
 

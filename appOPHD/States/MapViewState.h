@@ -39,6 +39,7 @@
 
 #include <libOPHD/Population/PopulationPool.h>
 #include <libOPHD/Population/PopulationModel.h>
+#include <libOPHD/ColonyHistory.h>
 #include <libOPHD/Population/Morale.h>
 
 #include <libOPHD/Technology/ResearchEffects.h>
@@ -206,6 +207,9 @@ private:
 	void onColonyShipCrash(const ColonyShipLanders&);
 	void checkWarehouseCapacity();
 	void checkSurvivalWarnings();
+	void recordColonySnapshot();
+	void configureDetailMap();
+	void onAmbientEffectsChanged(bool enabled);
 	void autoSave();
 	void quickSave();
 	void quickLoad();
@@ -337,6 +341,11 @@ private:
 	bool mMetalSupplyWarningShown{false};
 	bool mSeedSmelterAgingWarningShown{false};
 	bool mMetalDecliningWarningShown{false};
+	int mCrimeRisingAlertCooldown{0};
+	int mFoodDrainAlertCooldown{0};
+	int mPowerMarginAlertCooldown{0};
+	int mAgingWaveAlertCooldown{0};
+	ColonyHistory mColonyHistory;
 	std::size_t mAttentionCycleIndex{0};
 
 	ReportsState& mReportsState;

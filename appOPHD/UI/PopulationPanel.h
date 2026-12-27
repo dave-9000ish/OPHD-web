@@ -8,6 +8,7 @@
 
 
 struct MoraleChangeEntry;
+class ColonyHistory;
 class PopulationModel;
 class PopulationPool;
 class Morale;
@@ -28,6 +29,7 @@ public:
 
 	void crimeRate(int val) { mCrimeRate = val; }
 	int crimeRate() const { return mCrimeRate; }
+	void colonyHistory(const ColonyHistory* history) { mColonyHistory = history; }
 	void draw(NAS2D::Renderer& renderer) const override;
 
 private:
@@ -41,6 +43,7 @@ private:
 	const PopulationModel& mPopulationModel;
 	const PopulationPool& mPopulationPool;
 	const Morale& mMorale;
+	const ColonyHistory* mColonyHistory{nullptr};
 
 	int mResidentialCapacity{0};
 	int mCrimeRate{0};

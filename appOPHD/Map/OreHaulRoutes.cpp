@@ -135,3 +135,30 @@ std::vector<Tile*> OreHaulRoutes::getRouteOverlay() const
 	}
 	return routeTiles;
 }
+
+
+std::vector<std::vector<NAS2D::Point<int>>> OreHaulRoutes::activeSurfaceRoutePaths() const
+{
+	std::vector<std::vector<NAS2D::Point<int>>> paths;
+	for (const auto& [mine, route] : routeTable)
+	{
+		if (!mine || !mine->operational() || mine->assignedTrucks() <= 0 || route.path.size() < 2)
+		{
+			continue;
+		}
+		std::vector<NAS2D::Point<int>> pts;
+		pts.reserve(route.path.size());
+		for (const auto* tile : route.path)
+		{
+			if (tile && tile->xyz().z == 0)
+			{
+				pts.push_back(tile->xyz().xy);
+			}
+		}
+		if (pts.size() >= 2)
+		{
+			paths.push_back(std::move(pts));
+		}
+	}
+	return paths;
+}

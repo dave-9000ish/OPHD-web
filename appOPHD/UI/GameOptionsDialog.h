@@ -17,6 +17,7 @@ class GameOptionsDialog : public Window
 {
 public:
 	using ClickHandler = NAS2D::Delegate<void()>;
+	using ToggleHandler = NAS2D::Delegate<void(bool)>;
 
 	GameOptionsDialog(
 		ClickHandler saveClickHandler,
@@ -27,6 +28,9 @@ public:
 	);
 	~GameOptionsDialog() override;
 
+	void ambientEffectsChangedHandler(ToggleHandler handler) { mAmbientChangedHandler = handler; }
+	void syncAmbientEffectsLabel();
+
 	void drawClientArea(NAS2D::Renderer& renderer) const override;
 
 protected:
@@ -36,6 +40,7 @@ protected:
 	void onMusicUp();
 	void onSfxDown();
 	void onSfxUp();
+	void onToggleAmbient();
 
 	void onEnableChange() override;
 
@@ -45,6 +50,7 @@ private:
 
 	ClickHandler mContinueClickHandler;
 	ClickHandler mHelpClickHandler;
+	ToggleHandler mAmbientChangedHandler;
 	Button btnSave;
 	Button btnLoad;
 	Button btnHelp;
@@ -52,6 +58,7 @@ private:
 	Button btnMusicUp;
 	Button btnSfxDown;
 	Button btnSfxUp;
+	Button btnAmbientEffects;
 	Button btnExit;
 	Button btnContinue;
 };

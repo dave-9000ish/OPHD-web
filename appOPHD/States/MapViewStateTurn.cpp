@@ -1252,6 +1252,96 @@ void MapViewState::nextTurn()
 		checkColonyShip();
 	}
 
+	// Proactive trend alerts (cooldown-gated so notifications stay calm)
+	if (mCrimeRisingAlertCooldown > 0) { --mCrimeRisingAlertCooldown; }
+	if (mFoodDrainAlertCooldown > 0) { --mFoodDrainAlertCooldown; }
+	if (mPowerMarginAlertCooldown > 0) { --mPowerMarginAlertCooldown; }
+	if (mAgingWaveAlertCooldown > 0) { --mAgingWaveAlertCooldown; }
+
+	const auto& snaps = mColonyHistory.snapshots();
+	if (!snaps.empty())
+	{
+		const auto& latest = snaps.back();
+		const int risingStreak = mColonyHistory.crimeRisingStreak(20);
+		const bool peakSpike = (latest.maxCrime >= 35 && snaps.size() >= 2 && latest.maxCrime > snaps[snaps.size() - 2].maxCrime);
+		if (mCrimeRisingAlertCooldown == 0 && (risingStreak >= 4 || peakSpike))
+		{
+			MapCoordinate worstPos{{-1, -1}, 0};
+			int worstCrime = -1;
+			for (const auto* s : mStructureManager.allStructures())
+			{
+				if (s->crimeRate() > worstCrime)
+				{
+					worstCrime = s->crimeRate();
+					worstPos = s->xyz();
+				}
+			}
+			mNotificationArea.push({
+				"Crime Rising",
+				"Mean crime is " + std::to_string(latest.meanCrime) + "% (peak " + std::to_string(latest.maxCrime) + "%). Add Police coverage or raise Police priority.",
+				worstPos,
+				NotificationArea::NotificationType::Warning
+			});
+			mCrimeRisingAlertCooldown = 10;
+		}
+
+		const int foodTurnsLeft = mColonyHistory.estimatedFoodTurnsLeft();
+		if (mFoodDrainAlertCooldown == 0 && mColonyHistory.foodDeficitStreak() >= 3 && foodTurnsLeft > 0 && foodTurnsLeft <= 20)
+		{
+			mNotificationArea.push({
+				"Food Reserves Draining",
+				"Net food has dropped for 3+ turns (~" + std::to_string(foodTurnsLeft) + " turns left). Check Telemetry [F1].",
+				{{-1, -1}, 0},
+				NotificationArea::NotificationType::Warning
+			});
+			mFoodDrainAlertCooldown = 10;
+		}
+
+		if (mPowerMarginAlertCooldown == 0 && latest.powerProduction > 0 && latest.powerAvailable > 0 && (latest.powerAvailable * 100 / latest.powerProduction) < 10)
+		{
+			mNotificationArea.push({
+				"Power Margin Tight",
+				"Only " + std::to_string(latest.powerAvailable) + " / " + std::to_string(latest.powerProduction) + " spare energy remaining.",
+				{{-1, -1}, 0},
+				NotificationArea::NotificationType::Warning
+			});
+			mPowerMarginAlertCooldown = 10;
+		}
+	}
+
+	if (mAgingWaveAlertCooldown == 0)
+	{
+		int agingSoonCount = 0;
+		int oldestRemaining = 9999;
+		MapCoordinate oldestPos{{-1, -1}, 0};
+		for (const auto* s : mStructureManager.allStructures())
+		{
+			if (s->operational() && s->ages())
+			{
+				const int remaining = s->maxAge() - s->age();
+				if (remaining > 10 && remaining <= 25)
+				{
+					++agingSoonCount;
+					if (remaining < oldestRemaining)
+					{
+						oldestRemaining = remaining;
+						oldestPos = s->xyz();
+					}
+				}
+			}
+		}
+		if (agingSoonCount >= 3)
+		{
+			mNotificationArea.push({
+				"Aging Wave Ahead",
+				std::to_string(agingSoonCount) + " structures are within 25 turns of end-of-life (earliest: " + std::to_string(oldestRemaining) + "t).",
+				oldestPos,
+				NotificationArea::NotificationType::Information
+			});
+			mAgingWaveAlertCooldown = 12;
+		}
+	}
+
 	checkWarehouseCapacity();
 	checkSurvivalWarnings();
 
@@ -1270,6 +1360,7 @@ void MapViewState::nextTurn()
 	mMorale.commitMoraleChanges();
 
 	mTurnCount++;
+	recordColonySnapshot();
 
 	mResourceInfoBar.ignoreGlow(false);
 
@@ -1277,4 +1368,35 @@ void MapViewState::nextTurn()
 	{
 		autoSave();
 	}
+}
+
+
+void MapViewState::recordColonySnapshot()
+{
+	int maxCrime = 0;
+	for (const auto* s : mStructureManager.allStructures())
+	{
+		if (s->crimeRate() > maxCrime)
+		{
+			maxCrime = s->crimeRate();
+		}
+	}
+
+	mColonyHistory.record(ColonySnapshot{
+		.turn = mTurnCount,
+		.population = mPopulationModel.getPopulations().size(),
+		.births = mPopulationModel.birthCount(),
+		.deaths = mPopulationModel.deathCount(),
+		.morale = mMorale.currentMorale(),
+		.meanCrime = mCrimeRateUpdate.meanCrimeRate(),
+		.maxCrime = maxCrime,
+		.food = mFood,
+		.foodCapacity = mStructureManager.totalFoodStorageCapacity(),
+		.powerAvailable = mStructureManager.totalEnergyAvailable(),
+		.powerProduction = mStructureManager.totalEnergyProduction(),
+		.commonMetals = mResourcesCount.resources[0],
+		.commonMinerals = mResourcesCount.resources[1],
+		.rareMetals = mResourcesCount.resources[2],
+		.rareMinerals = mResourcesCount.resources[3],
+	});
 }
