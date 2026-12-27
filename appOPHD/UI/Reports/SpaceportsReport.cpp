@@ -378,6 +378,29 @@ void SpaceportsReport::draw(NAS2D::Renderer& renderer) const
 	drawReq(col2X, origin.y + 452, hasAllSats, "All 3 Satellite Types (Comm/Solar/Survey)");
 	drawReq(rightX, origin.y + 474, hasPop, "Colony Population (" + std::to_string(colonyPop) + " / " + std::to_string(SpaceProgram::MinVictoryPopulation) + ")");
 
+	const auto payloadCost = SpaceProgram::orbitalColonyPayloadCost();
+	const bool hasResources = (mResources != nullptr) && (payloadCost <= *mResources);
+	if (hasResources)
+	{
+		drawReq(col2X, origin.y + 474, true, "Refined Resources Ready");
+	}
+	else
+	{
+		std::string shortfall = "Short:";
+		const char* tags[4] = {"CM", "CN", "RM", "RN"};
+		for (std::size_t i = 0; i < 4; ++i)
+		{
+			const int have = mResources ? mResources->resources[i] : 0;
+			const int diff = payloadCost.resources[i] - have;
+			if (diff > 0)
+			{
+				shortfall += " " + std::string{tags[i]} + ":" + std::to_string(diff);
+			}
+		}
+		renderer.drawText(fontBold, "[--]", NAS2D::Point<int>{col2X, origin.y + 474}, reportTheme::StatusWarn);
+		renderer.drawText(font, shortfall, NAS2D::Point<int>{col2X + 36, origin.y + 474}, reportTheme::StatusWarn);
+	}
+
 	if (mSpaceProgram && mSpaceProgram->victoryAchieved)
 	{
 		renderer.drawText(
