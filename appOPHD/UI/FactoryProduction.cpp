@@ -1,5 +1,6 @@
 #include "FactoryProduction.h"
 
+#include "MessageBox.h"
 #include "ProgressBar.h"
 #include "StringTable.h"
 
@@ -38,6 +39,16 @@ namespace
 			return false;
 		}
 	}
+
+	std::string formatOrderSummary(ProductType type, bool continuous, int queueCount)
+	{
+		if (type == ProductType::PRODUCT_NONE)
+		{
+			return "None";
+		}
+		return ProductCatalog::get(type).name + (continuous ? " (Always On)" : (" (x" + std::to_string(queueCount) + ")"));
+	}
+
 
 	std::string factoryIdleStatusText(const Factory& factory)
 	{
@@ -130,8 +141,9 @@ FactoryProduction::FactoryProduction() :
 	mProductGrid.height(chkIdle.area().endPoint().y - mProductGrid.area().position.y);
 
 	const auto rowRightWidth = chkContinuous.size().x + 6 + 22 + 46 + 22;
-	const auto rightColWidth = std::max({162, stringTable.area().size.x, rowRightWidth});
-	const auto buttonArea = NAS2D::Rectangle{mProductGrid.area().endPoint() + NAS2D::Vector{constants::Margin, constants::MarginTight}, {rightColWidth, 22}};
+	const auto rightColWidth = std::max({184, stringTable.area().size.x, rowRightWidth});
+	const int feedbackRowOffset = 22;
+	const auto buttonArea = NAS2D::Rectangle{mProductGrid.area().endPoint() + NAS2D::Vector{constants::Margin, constants::MarginTight + feedbackRowOffset}, {rightColWidth, 22}};
 	const auto buttonSize = NAS2D::Vector{(buttonArea.size.x - (constants::MarginTight * 2)) / 3, buttonArea.size.y};
 	const auto buttonSpacing = buttonSize.x + constants::MarginTight;
 
@@ -194,17 +206,33 @@ void FactoryProduction::onClearSelection()
 
 void FactoryProduction::onApply()
 {
+	if (!mFactory) { return; }
 	mFactory->productType(mProduct);
 	if (mProduct != ProductType::PRODUCT_NONE)
 	{
 		mFactory->productionRemaining(mContinuous ? 0 : mQueueCount);
+		mFeedbackText = "Saved: " + formatOrderSummary(mProduct, mContinuous, mQueueCount);
 	}
+	else
+	{
+		mFeedbackText = "Cleared production order";
+	}
+	mFeedbackTimer.reset();
+	mFeedbackActive = true;
 }
 
 
 void FactoryProduction::onOkay()
 {
+	if (!mFactory)
+	{
+		hide();
+		return;
+	}
+	const std::string factoryName = mFactory->name();
+	const auto orderText = formatOrderSummary(mProduct, mContinuous, mQueueCount);
 	onApply();
+	doAlertMessage("Factory Order Updated", factoryName + ": " + orderText);
 	hide();
 }
 
@@ -316,6 +344,8 @@ void FactoryProduction::factory(Factory* newFactory)
 	chkContinuous.enabled(true);
 	btnQtyMinus.enabled(true);
 	btnQtyPlus.enabled(true);
+	mFeedbackActive = false;
+	mFeedbackText.clear();
 }
 
 
@@ -350,6 +380,31 @@ void FactoryProduction::drawClientArea(NAS2D::Renderer& renderer) const
 		{
 			const auto textPos = NAS2D::Point{chkIdle.area().crossXPoint().x + constants::Margin, chkIdle.position().y + (chkIdle.size().y - font.height()) / 2};
 			renderer.drawText(font, statusText, textPos, NAS2D::Color{255, 200, 0});
+		}
+
+		// Dedicated feedback / pending-change strip above bottom buttons
+		const int stripY = btnClearSelection.position().y - font.height() - 6;
+		const int stripX = mProductGrid.position().x;
+		const bool liveContinuous = mFactory->isContinuousProduction();
+		const int liveQty = liveContinuous ? 1 : mFactory->productionRemaining();
+		const bool pending = (mProduct != mFactory->productType()) ||
+			(mProduct != ProductType::PRODUCT_NONE && (mContinuous != liveContinuous || (!mContinuous && mQueueCount != liveQty)));
+
+		if (mFeedbackActive && mFeedbackTimer.elapsedTicks().milliseconds < 3000)
+		{
+			renderer.drawText(font, mFeedbackText, NAS2D::Point<int>{stripX, stripY}, NAS2D::Color{82, 224, 146});
+		}
+		else if (mFeedbackActive)
+		{
+			mFeedbackActive = false;
+		}
+		else if (pending)
+		{
+			renderer.drawText(font, "Pending: " + formatOrderSummary(mProduct, mContinuous, mQueueCount) + " (click Apply)", NAS2D::Point<int>{stripX, stripY}, NAS2D::Color{242, 188, 78});
+		}
+		else
+		{
+			renderer.drawText(font, "Active: " + formatOrderSummary(mFactory->productType(), liveContinuous, liveQty), NAS2D::Point<int>{stripX, stripY}, NAS2D::Color{155, 175, 198});
 		}
 	}
 }

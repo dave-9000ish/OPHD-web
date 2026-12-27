@@ -977,7 +977,26 @@ void MapViewState::onLaunchOrbitalColonyPayload()
 void MapViewState::onTakeMeThere(const MapCoordinate& position)
 {
 	mMapView->centerOn(position);
+	if (mDetailMap)
+	{
+		mDetailMap->highlightTile(position);
+	}
 	populateStructureMenu();
+}
+
+
+bool MapViewState::canAdvanceTurn() const
+{
+	return mBtnTurns.enabled() && !mModalActionButtonsDisabled && !mGameOverDialog.visible() && !mVictoryDialog.visible();
+}
+
+
+void MapViewState::advanceTurnFromReports()
+{
+	if (canAdvanceTurn())
+	{
+		nextTurn();
+	}
 }
 
 

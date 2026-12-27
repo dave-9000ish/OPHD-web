@@ -110,6 +110,10 @@ public:
 	void difficulty(Difficulty difficulty);
 
 	bool hasGameEnded();
+	bool canAdvanceTurn() const;
+	bool hasModalOverlayOpen() const { return modalUiElementDisplayed(); }
+	const int& turnCountRef() const { return mTurnCount; }
+	void advanceTurnFromReports();
 
 	void initialize() override;
 	State* update() override;

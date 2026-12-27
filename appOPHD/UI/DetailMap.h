@@ -2,6 +2,9 @@
 
 #include <libControls/Control.h>
 
+#include <libOPHD/Map/MapCoordinate.h>
+
+#include <NAS2D/Timer.h>
 #include <NAS2D/Renderer/Color.h>
 #include <NAS2D/Resource/Image.h>
 
@@ -40,6 +43,8 @@ public:
 	void leggedRobots(bool enabled) { mLeggedRobots = enabled; }
 	bool leggedRobots() const { return mLeggedRobots; }
 	void surfaceDustTint(NAS2D::Color tint) { mSurfaceDustTint = tint; }
+	void highlightTile(const MapCoordinate& coord, uint64_t durationMs = 4500);
+	void clearHighlight();
 
 	void update() override;
 	void draw(NAS2D::Renderer& renderer) const override;
@@ -67,4 +72,8 @@ private:
 	bool mShowIntegrityBars = false;
 	bool mLeggedRobots = false;
 	NAS2D::Color mSurfaceDustTint{215, 165, 128};
+	MapCoordinate mHighlightCoord{{-1, -1}, -1};
+	mutable NAS2D::Timer mHighlightTimer;
+	uint64_t mHighlightDurationMs{0};
+	mutable bool mHighlightActive{false};
 };

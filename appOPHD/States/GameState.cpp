@@ -72,6 +72,7 @@ GameState::~GameState()
 void GameState::initializeGameState()
 {
 	mReportsState.initialize();
+	mReportsState.injectNextTurn({this, &GameState::onReportsNextTurn}, &mMapViewState.turnCountRef());
 
 	mMapViewState.initialize();
 	initializeMapViewState();
@@ -423,6 +424,24 @@ void GameState::onTakeMeThere(const Structure* structure)
 {
 	onHideReports();
 	mMapViewState.focusOnStructure(structure);
+}
+
+
+void GameState::onReportsNextTurn()
+{
+	if (!mMapViewState.canAdvanceTurn())
+	{
+		return;
+	}
+	mMapViewState.advanceTurnFromReports();
+	if (mMapViewState.hasGameEnded() || mMapViewState.hasModalOverlayOpen())
+	{
+		onHideReports();
+	}
+	else
+	{
+		mReportsState.refreshActiveReports();
+	}
 }
 
 

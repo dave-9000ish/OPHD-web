@@ -227,6 +227,133 @@
       border-left-color: #ee5c5c;
       color: #ffd0d0;
     }
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      background: rgba(6, 10, 16, 0.78);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-card {
+      width: min(560px, 100%);
+      max-height: min(82vh, 620px);
+      display: flex;
+      flex-direction: column;
+      background: #101722;
+      border: 1px solid #354760;
+      border-top: 3px solid #40cceb;
+      box-shadow: 0 20px 52px rgba(0, 0, 0, 0.65);
+      color: #dce6f2;
+    }
+    .modal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 16px;
+      border-bottom: 1px solid #243246;
+      background: #141d2b;
+    }
+    .modal-head h2 {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      color: #e6f0fa;
+    }
+    .modal-close {
+      background: transparent;
+      border: 1px solid #33465e;
+      color: #b4c6dc;
+      font-size: 12px;
+      padding: 3px 9px;
+      cursor: pointer;
+    }
+    .modal-close:hover { border-color: #40cceb; color: #fff; }
+    .modal-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 16px;
+      border-bottom: 1px solid #1e2a3c;
+      font-size: 12px;
+      color: #93a7be;
+    }
+    .modal-toolbar button {
+      background: #1a2638;
+      border: 1px solid #32445c;
+      color: #cfe0f2;
+      font-size: 11px;
+      padding: 3px 8px;
+      cursor: pointer;
+    }
+    .modal-toolbar button:hover { border-color: #40cceb; color: #fff; }
+    .export-list {
+      overflow-y: auto;
+      padding: 8px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      flex: 1 1 auto;
+    }
+    .export-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 7px 10px;
+      background: #151e2c;
+      border: 1px solid #27364c;
+    }
+    .export-row:hover { border-color: #3a5272; }
+    .export-row input[type="checkbox"] { accent-color: #40cceb; cursor: pointer; }
+    .export-meta { flex: 1 1 auto; min-width: 0; }
+    .export-name {
+      font-size: 13px;
+      color: #e6f0fa;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .export-sub { font-size: 11px; color: #8296ad; margin-top: 2px; }
+    .export-row button {
+      background: #1d2b40;
+      border: 1px solid #384d69;
+      color: #cfe0f2;
+      font-size: 11px;
+      padding: 4px 8px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .export-row button:hover { border-color: #40cceb; color: #fff; }
+    .modal-foot {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 8px;
+      padding: 10px 16px;
+      border-top: 1px solid #243246;
+      background: #131b28;
+    }
+    .modal-foot button {
+      font-size: 12px;
+      padding: 6px 12px;
+      border: 1px solid #354963;
+      background: #1b283b;
+      color: #d8e5f3;
+      cursor: pointer;
+    }
+    .modal-foot button.primary {
+      background: #184254;
+      border-color: #40cceb;
+      color: #e8fbff;
+      font-weight: 600;
+    }
+    .modal-foot button.primary:hover { background: #20576e; }
+    .modal-foot button:disabled { opacity: 0.45; cursor: not-allowed; }
   </style>
 </head>
 <body>
@@ -261,6 +388,27 @@
       </div>
     </div>
   </main>
+
+  <div id="export-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="export-modal-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="export-modal-title">Export Saves</h2>
+        <button id="export-close" class="modal-close" type="button">Close</button>
+      </div>
+      <div class="modal-toolbar">
+        <span id="export-summary">0 saves selected</span>
+        <div>
+          <button id="export-select-all" type="button">Select All</button>
+          <button id="export-select-none" type="button">Select None</button>
+        </div>
+      </div>
+      <div id="export-list" class="export-list"></div>
+      <div class="modal-foot">
+        <button id="export-cancel" type="button">Cancel</button>
+        <button id="export-zip" class="primary" type="button">Download Selected (.zip)</button>
+      </div>
+    </div>
+  </div>
 
   <script>
     const statusEl = document.getElementById('status');
@@ -412,7 +560,110 @@
       return base;
     }
 
-    document.getElementById('btn-export').addEventListener('click', () => {
+    function crc32(bytes) {
+      let crc = 0xFFFFFFFF;
+      for (let i = 0; i < bytes.length; i++) {
+        crc ^= bytes[i];
+        for (let j = 0; j < 8; j++) {
+          crc = (crc >>> 1) ^ (0xEDB88320 & -(crc & 1));
+        }
+      }
+      return (crc ^ 0xFFFFFFFF) >>> 0;
+    }
+
+    function buildZipBlob(entries) {
+      const encoder = new TextEncoder();
+      const parts = [];
+      const central = [];
+      let offset = 0;
+
+      for (const entry of entries) {
+        const nameBytes = encoder.encode(entry.name);
+        const data = entry.data;
+        const crc = crc32(data);
+        const local = new Uint8Array(30 + nameBytes.length);
+        const lv = new DataView(local.buffer);
+        lv.setUint32(0, 0x04034b50, true);
+        lv.setUint16(4, 20, true);
+        lv.setUint16(6, 0, true);
+        lv.setUint16(8, 0, true); // STORE (no compression)
+        lv.setUint16(10, 0, true);
+        lv.setUint16(12, 0x5421, true);
+        lv.setUint32(14, crc, true);
+        lv.setUint32(18, data.length, true);
+        lv.setUint32(22, data.length, true);
+        lv.setUint16(26, nameBytes.length, true);
+        lv.setUint16(28, 0, true);
+        local.set(nameBytes, 30);
+        parts.push(local, data);
+
+        const cd = new Uint8Array(46 + nameBytes.length);
+        const cv = new DataView(cd.buffer);
+        cv.setUint32(0, 0x02014b50, true);
+        cv.setUint16(4, 20, true);
+        cv.setUint16(6, 20, true);
+        cv.setUint16(8, 0, true);
+        cv.setUint16(10, 0, true);
+        cv.setUint16(12, 0, true);
+        cv.setUint16(14, 0x5421, true);
+        cv.setUint32(16, crc, true);
+        cv.setUint32(20, data.length, true);
+        cv.setUint32(24, data.length, true);
+        cv.setUint16(28, nameBytes.length, true);
+        cv.setUint16(30, 0, true);
+        cv.setUint16(32, 0, true);
+        cv.setUint16(34, 0, true);
+        cv.setUint16(36, 0, true);
+        cv.setUint32(38, 0, true);
+        cv.setUint32(42, offset, true);
+        cd.set(nameBytes, 46);
+        central.push(cd);
+
+        offset += local.length + data.length;
+      }
+
+      const cdSize = central.reduce((sum, a) => sum + a.length, 0);
+      const eocd = new Uint8Array(22);
+      const ev = new DataView(eocd.buffer);
+      ev.setUint32(0, 0x06054b50, true);
+      ev.setUint16(4, 0, true);
+      ev.setUint16(6, 0, true);
+      ev.setUint16(8, entries.length, true);
+      ev.setUint16(10, entries.length, true);
+      ev.setUint32(12, cdSize, true);
+      ev.setUint32(16, offset, true);
+      ev.setUint16(20, 0, true);
+
+      return new Blob([...parts, ...central, eocd], { type: 'application/zip' });
+    }
+
+    function downloadBlob(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+    }
+
+    const exportModalEl = document.getElementById('export-modal');
+    const exportListEl = document.getElementById('export-list');
+    const exportSummaryEl = document.getElementById('export-summary');
+    const exportZipBtn = document.getElementById('export-zip');
+    let exportItems = [];
+
+    function closeExportModal() {
+      exportModalEl.classList.remove('open');
+      canvasEl.focus();
+    }
+
+    function updateExportSummary() {
+      const checked = exportItems.filter(it => it.checkbox.checked).length;
+      exportSummaryEl.textContent = checked + ' of ' + exportItems.length + ' save' + (exportItems.length === 1 ? '' : 's') + ' selected';
+      exportZipBtn.disabled = checked === 0;
+    }
+
+    function openExportModal() {
       if (!runtimeReady || !window.Module || !Module.FS) {
         showToast('Game is still loading. Try exporting again in a moment.');
         return;
@@ -424,28 +675,115 @@
           canvasEl.focus();
           return;
         }
-        const files = fs.readdir(SAVE_DIR).filter(f => /\.xml$/i.test(f));
-        if (files.length === 0) {
+        const names = fs.readdir(SAVE_DIR).filter(f => /\.xml$/i.test(f));
+        if (names.length === 0) {
           showToast('No .xml save files found yet.');
           canvasEl.focus();
           return;
         }
-        files.forEach(name => {
-          const data = fs.readFile(SAVE_DIR + '/' + name);
-          const blob = new Blob([data], { type: 'application/xml' });
-          const url = URL.createObjectURL(blob);
-          const a = document.createElement('a');
-          a.href = url;
-          a.download = name;
-          a.click();
-          setTimeout(() => URL.revokeObjectURL(url), 1000);
+        const meta = names.map(name => {
+          let size = 0;
+          let mtime = 0;
+          try {
+            const st = fs.stat(SAVE_DIR + '/' + name);
+            size = st.size || 0;
+            mtime = st.mtime ? new Date(st.mtime).getTime() : 0;
+          } catch (_) {}
+          return { name, size, mtime };
+        }).sort((a, b) => (b.mtime - a.mtime) || a.name.localeCompare(b.name));
+
+        exportListEl.innerHTML = '';
+        exportItems = meta.map(info => {
+          const row = document.createElement('div');
+          row.className = 'export-row';
+
+          const cb = document.createElement('input');
+          cb.type = 'checkbox';
+          cb.checked = true;
+          cb.addEventListener('change', updateExportSummary);
+
+          const metaDiv = document.createElement('div');
+          metaDiv.className = 'export-meta';
+          const nameDiv = document.createElement('div');
+          nameDiv.className = 'export-name';
+          nameDiv.textContent = info.name;
+          const subDiv = document.createElement('div');
+          subDiv.className = 'export-sub';
+          const sizeKb = Math.max(1, Math.round(info.size / 1024));
+          const when = info.mtime ? new Date(info.mtime).toLocaleString() : 'Unknown time';
+          subDiv.textContent = sizeKb + ' KiB \u00b7 ' + when;
+          metaDiv.appendChild(nameDiv);
+          metaDiv.appendChild(subDiv);
+
+          const dlBtn = document.createElement('button');
+          dlBtn.type = 'button';
+          dlBtn.textContent = 'Download .xml';
+          dlBtn.addEventListener('click', () => {
+            try {
+              const data = fs.readFile(SAVE_DIR + '/' + info.name);
+              downloadBlob(new Blob([data], { type: 'application/xml' }), info.name);
+              showToast('Downloaded ' + info.name + '.');
+            } catch (e) {
+              showToast('Download failed: ' + e.message, true);
+            }
+          });
+
+          row.appendChild(cb);
+          row.appendChild(metaDiv);
+          row.appendChild(dlBtn);
+          exportListEl.appendChild(row);
+          return { name: info.name, checkbox: cb };
         });
-        showToast('Exported ' + files.length + ' save file' + (files.length === 1 ? '' : 's') + '.');
+
+        updateExportSummary();
+        exportModalEl.classList.add('open');
       } catch (e) {
         showToast('Export failed: ' + e.message, true);
+        canvasEl.focus();
       }
-      canvasEl.focus();
+    }
+
+    document.getElementById('btn-export').addEventListener('click', openExportModal);
+    document.getElementById('export-close').addEventListener('click', closeExportModal);
+    document.getElementById('export-cancel').addEventListener('click', closeExportModal);
+    exportModalEl.addEventListener('click', (ev) => {
+      if (ev.target === exportModalEl) closeExportModal();
     });
+    document.getElementById('export-select-all').addEventListener('click', () => {
+      exportItems.forEach(it => { it.checkbox.checked = true; });
+      updateExportSummary();
+    });
+    document.getElementById('export-select-none').addEventListener('click', () => {
+      exportItems.forEach(it => { it.checkbox.checked = false; });
+      updateExportSummary();
+    });
+    exportZipBtn.addEventListener('click', () => {
+      const selected = exportItems.filter(it => it.checkbox.checked);
+      if (selected.length === 0) return;
+      try {
+        const fs = Module.FS;
+        const entries = selected.map(it => ({
+          name: it.name,
+          data: new Uint8Array(fs.readFile(SAVE_DIR + '/' + it.name))
+        }));
+        const d = new Date();
+        const stamp = d.getFullYear().toString() +
+          String(d.getMonth() + 1).padStart(2, '0') +
+          String(d.getDate()).padStart(2, '0');
+        const zipName = 'ophd-saves-' + stamp + '.zip';
+        downloadBlob(buildZipBlob(entries), zipName);
+        showToast('Exported ' + entries.length + ' save' + (entries.length === 1 ? '' : 's') + ' as ' + zipName + '.');
+        closeExportModal();
+      } catch (e) {
+        showToast('ZIP export failed: ' + e.message, true);
+      }
+    });
+    window.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Escape' && exportModalEl.classList.contains('open')) {
+        ev.stopPropagation();
+        closeExportModal();
+      }
+    }, true);
 
     document.getElementById('import-save').addEventListener('change', async (ev) => {
       const files = Array.from(ev.target.files || []);
@@ -501,7 +839,7 @@
 
     window.Module = {
       canvas: canvasEl,
-      locateFile: (path) => '/' + path + '?v=47',
+      locateFile: (path) => '/' + path + '?v=48',
       onRuntimeInitialized: function() {
         runtimeReady = true;
         scheduleCanvasResize();
@@ -573,6 +911,6 @@
       onAbort: (what) => showError(what)
     };
   </script>
-  <script async src="/ophd.js?v=47"></script>
+  <script async src="/ophd.js?v=48"></script>
 </body>
 </html>

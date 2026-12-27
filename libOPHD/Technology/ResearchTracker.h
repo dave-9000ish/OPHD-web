@@ -54,6 +54,12 @@ public:
 	void unqueueResearch(int techId);
 	std::optional<int> popNextQueuedResearch(LabType labType);
 
+	static constexpr int BasicScienceCycleCost{100};
+	int basicScienceProgress(LabType labType) const;
+	int basicScienceCycles(LabType labType) const;
+	void setBasicScienceState(LabType labType, int progress, int cycles);
+	bool addBasicScienceProgress(LabType labType, int points);
+
 
 private:
 	void clearActiveResearch(const Technology& technology);
@@ -62,4 +68,6 @@ private:
 	std::map<int, ResearchProgress> mTechnologiesBeingResearched;
 	std::map<LabType, int> mActiveResearch;
 	std::map<LabType, std::vector<int>> mQueuedResearch;
+	std::map<LabType, int> mBasicScienceProgress;
+	std::map<LabType, int> mBasicScienceCycles;
 };

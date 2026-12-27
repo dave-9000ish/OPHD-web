@@ -9,6 +9,10 @@
 #include <libControls/Button.h>
 #include <libControls/CheckBox.h>
 
+#include <NAS2D/Timer.h>
+
+#include <string>
+
 
 class Factory;
 
@@ -60,4 +64,8 @@ private:
 	Button btnApply;
 	Button btnOkay;
 	Button btnCancel;
+
+	mutable NAS2D::Timer mFeedbackTimer;
+	std::string mFeedbackText;
+	mutable bool mFeedbackActive{false};
 };

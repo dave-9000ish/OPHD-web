@@ -14,6 +14,7 @@
 #include "../UI/NavControl.h"
 #include "../Constants/UiConstants.h"
 #include "../MapObjects/Structures/SeedLander.h"
+#include "../MapObjects/Structures/ResearchFacility.h"
 #include "../MapObjects/RobotTypeIndex.h"
 
 #include <libOPHD/EnumStructureID.h>
@@ -154,24 +155,149 @@ void MapViewState::drawSystemButton() const
 	const int hotLabs = mStructureManager.operationalCount(StructureID::HotLaboratory);
 	if (stdLabs > 0 || hotLabs > 0)
 	{
-		const auto activeStd = mResearchTracker.activeResearch(LabType::Standard);
-		const auto activeHot = mResearchTracker.activeResearch(LabType::Hot);
-		const bool anyIdle = (stdLabs > 0 && !activeStd) || (hotLabs > 0 && !activeHot);
-		if (anyIdle)
+		const auto hasRemainingForLab = [&](LabType labType) -> bool
 		{
-			drawPill("Lab: Idle", NAS2D::Color{242, 188, 78}, NAS2D::Color{242, 188, 78}, mHudResearchRect);
+			for (const auto& category : mTechnologyReader.categories())
+			{
+				for (const auto& tech : category.technologies)
+				{
+					if (tech.labType == labType && !mResearchTracker.isCompleted(tech.id))
+					{
+						return true;
+					}
+				}
+			}
+			return false;
+		};
+
+		const auto cleanTechName = [](const std::string& name) -> std::string
+		{
+			return (name == "Oribtal Mechanics") ? "Orbital Mechanics" : name;
+		};
+
+		int stdPts = 0;
+		int hotPts = 0;
+		for (const auto* lab : mStructureManager.getStructures<ResearchFacility>())
+		{
+			stdPts += lab->regularResearchProduced();
+			hotPts += lab->hotResearchProduced();
+		}
+		if (mResearchEffects.researchSpeedBonus > 0.0f)
+		{
+			if (stdPts > 0) { stdPts = std::max(stdPts + 1, static_cast<int>(std::lround(static_cast<float>(stdPts) * (1.0f + mResearchEffects.researchSpeedBonus)))); }
+			if (hotPts > 0) { hotPts = std::max(hotPts + 1, static_cast<int>(std::lround(static_cast<float>(hotPts) * (1.0f + mResearchEffects.researchSpeedBonus)))); }
+		}
+
+		struct LabSummary
+		{
+			std::string shortText;
+			std::string detailLine;
+			bool isIdle{false};
+			bool isBasicScience{false};
+		};
+
+		const auto describeLab = [&](LabType labType, const std::string& tag, const std::string& fullLabel, int count, int pts) -> LabSummary
+		{
+			LabSummary info{};
+			const auto activeId = mResearchTracker.activeResearch(labType);
+			if (activeId)
+			{
+				const auto& tech = mTechnologyReader.technologyFromId(*activeId);
+				const int progress = mResearchTracker.isInProgress(tech.id) ? mResearchTracker.researchProgress(tech.id).progress : 0;
+				const int rem = std::max(0, tech.cost - progress);
+				const int eta = (pts > 0) ? ((rem + pts - 1) / pts) : 0;
+				info.shortText = tag + " " + std::to_string(progress) + "/" + std::to_string(tech.cost);
+				info.detailLine = fullLabel + " (" + std::to_string(count) + ", +" + std::to_string(pts) + "/t): " +
+					cleanTechName(tech.name) + " (" + std::to_string(progress) + "/" + std::to_string(tech.cost) +
+					(eta > 0 ? ", ~" + std::to_string(eta) + "t)" : ")");
+			}
+			else if (!hasRemainingForLab(labType))
+			{
+				const int prog = mResearchTracker.basicScienceProgress(labType);
+				const int cycle = mResearchTracker.basicScienceCycles(labType) + 1;
+				info.isBasicScience = true;
+				info.shortText = tag + " Sci " + std::to_string(prog) + "/100";
+				info.detailLine = fullLabel + " (" + std::to_string(count) + ", +" + std::to_string(pts) + "/t): Basic Science (Cycle #" +
+					std::to_string(cycle) + ", " + std::to_string(prog) + "/" + std::to_string(ResearchTracker::BasicScienceCycleCost) + ")";
+			}
+			else
+			{
+				info.isIdle = true;
+				info.shortText = tag + " Idle";
+				info.detailLine = fullLabel + " (" + std::to_string(count) + ", +" + std::to_string(pts) + "/t): Idle (click to select)";
+			}
+			return info;
+		};
+
+		const bool hasStd = stdLabs > 0;
+		const bool hasHot = hotLabs > 0;
+		const LabSummary stdInfo = hasStd ? describeLab(LabType::Standard, "Std", "Standard Labs", stdLabs, stdPts) : LabSummary{};
+		const LabSummary hotInfo = hasHot ? describeLab(LabType::Hot, "Hot", "Hot Labs", hotLabs, hotPts) : LabSummary{};
+
+		std::string pillText;
+		if (hasStd && hasHot)
+		{
+			pillText = stdInfo.shortText + " | " + hotInfo.shortText;
+		}
+		else if (hasStd)
+		{
+			pillText = stdInfo.shortText;
 		}
 		else
 		{
-			const auto activeId = activeStd ? *activeStd : *activeHot;
-			const auto& tech = mTechnologyReader.technologyFromId(activeId);
-			const int progress = mResearchTracker.isInProgress(tech.id) ? mResearchTracker.researchProgress(tech.id).progress : 0;
-			drawPill(
-				"Tech: " + std::to_string(progress) + "/" + std::to_string(tech.cost),
-				NAS2D::Color{64, 204, 236},
-				NAS2D::Color{64, 204, 236},
-				mHudResearchRect
-			);
+			pillText = hotInfo.shortText;
+		}
+
+		const bool anyIdle = (hasStd && stdInfo.isIdle) || (hasHot && hotInfo.isIdle);
+		const bool anyActiveTech = (hasStd && !stdInfo.isIdle && !stdInfo.isBasicScience) || (hasHot && !hotInfo.isIdle && !hotInfo.isBasicScience);
+		const NAS2D::Color pillColor = anyIdle
+			? NAS2D::Color{242, 188, 78}
+			: (anyActiveTech ? NAS2D::Color{64, 204, 236} : NAS2D::Color{82, 224, 146});
+
+		drawPill(pillText, pillColor, pillColor, mHudResearchRect);
+
+		if (mHudResearchRect.size.x > 0 && mHudResearchRect.contains(MOUSE_COORDS) && !modalUiElementDisplayed())
+		{
+			const auto& boldFont = getFontBold();
+			std::vector<std::pair<std::string, NAS2D::Color>> lines;
+			if (hasStd)
+			{
+				const auto col = stdInfo.isIdle ? NAS2D::Color{242, 188, 78} : (stdInfo.isBasicScience ? NAS2D::Color{82, 224, 146} : NAS2D::Color{225, 236, 248});
+				lines.emplace_back(stdInfo.detailLine, col);
+			}
+			if (hasHot)
+			{
+				const auto col = hotInfo.isIdle ? NAS2D::Color{242, 188, 78} : (hotInfo.isBasicScience ? NAS2D::Color{82, 224, 146} : NAS2D::Color{225, 236, 248});
+				lines.emplace_back(hotInfo.detailLine, col);
+			}
+			const std::string footer = "Click to open Research Tree [F1]";
+			int maxW = std::max(boldFont.width("Active Research"), font.width(footer));
+			for (const auto& [txt, _] : lines)
+			{
+				maxW = std::max(maxW, font.width(txt));
+			}
+			const int pad = 10;
+			const int boxW = maxW + pad * 2;
+			const int lineH = font.height() + 4;
+			const int boxH = pad * 2 + boldFont.height() + 4 + static_cast<int>(lines.size()) * lineH + 4 + font.height();
+			const int boxX = std::clamp(mHudResearchRect.position.x, 8, std::max(8, renderer.size().x - boxW - 8));
+			const int boxY = mResourceInfoBar.size().y + 4;
+			const NAS2D::Rectangle<int> tipRect{{boxX, boxY}, {boxW, boxH}};
+
+			renderer.drawBoxFilled(tipRect, NAS2D::Color{14, 20, 30, 245});
+			renderer.drawBox(tipRect, NAS2D::Color{56, 74, 96});
+			renderer.drawBoxFilled(NAS2D::Rectangle<int>{tipRect.position, {tipRect.size.x, 2}}, pillColor);
+
+			int ty = boxY + pad;
+			renderer.drawText(boldFont, "Active Research", NAS2D::Point<int>{boxX + pad, ty}, pillColor);
+			ty += boldFont.height() + 4;
+			for (const auto& [txt, col] : lines)
+			{
+				renderer.drawText(font, txt, NAS2D::Point<int>{boxX + pad, ty}, col);
+				ty += lineH;
+			}
+			ty += 4;
+			renderer.drawText(font, footer, NAS2D::Point<int>{boxX + pad, ty}, NAS2D::Color{136, 156, 180});
 		}
 	}
 	else

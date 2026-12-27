@@ -135,13 +135,16 @@ namespace
 	}
 
 
-	void onResizeTabBar(int width, const NAS2D::Font& font)
+	void onResizeTabBar(int width, const NAS2D::Font& font, NAS2D::Rectangle<int>& nextTurnRect)
 	{
 		auto& exitPanel = panels[ExitPanelIndex];
 		exitPanel.tabArea = {{width - 48, 0}, {48, 48}};
 		exitPanel.iconPosition = {width - 40, 8};
 
-		int remaining_width = width - exitPanel.tabArea.size.x;
+		constexpr int nextTurnW = 144;
+		nextTurnRect = {{exitPanel.tabArea.position.x - nextTurnW, 0}, {nextTurnW, 48}};
+
+		int remaining_width = nextTurnRect.position.x;
 		const auto panelSize = NAS2D::Vector{remaining_width / static_cast<int>(panels.size() - 1), 48};
 
 		auto panelPosition = NAS2D::Point{0, 0};
@@ -149,7 +152,7 @@ namespace
 		{
 			auto& panel = panels[i];
 			const auto thisWidth = (i == panels.size() - 2)
-				? (width - exitPanel.tabArea.size.x - panelPosition.x)
+				? (nextTurnRect.position.x - panelPosition.x)
 				: panelSize.x;
 			const auto thisSize = NAS2D::Vector{thisWidth, 48};
 			panel.tabArea = NAS2D::Rectangle{panelPosition, thisSize};
@@ -276,7 +279,7 @@ void ReportsState::onDeactivate()
 
 void ReportsState::onWindowResized(NAS2D::Vector<int> newSize)
 {
-	onResizeTabBar(newSize.x, fontMain);
+	onResizeTabBar(newSize.x, fontMain, mNextTurnRect);
 	for (Panel& panel : panels)
 	{
 		if (panel.report)
@@ -337,6 +340,12 @@ void ReportsState::onMouseDown(NAS2D::MouseButton button, NAS2D::Point<int> posi
 
 	if (button == NAS2D::MouseButton::Left)
 	{
+		if (mNextTurnHandler && mNextTurnRect.contains(position))
+		{
+			mNextTurnHandler();
+			return;
+		}
+
 		bool matchedAny = false;
 		for (const Panel& panel : panels)
 		{
@@ -372,6 +381,7 @@ void ReportsState::onMouseDown(NAS2D::MouseButton button, NAS2D::Point<int> posi
 
 void ReportsState::onMouseMove(NAS2D::Point<int> position, NAS2D::Vector<int> /*relative*/)
 {
+	mNextTurnHovered = mNextTurnRect.contains(position);
 	for (auto& panel : panels)
 	{
 		panel.highlighted(panel.tabArea.contains(position));
@@ -466,6 +476,26 @@ void ReportsState::injectTechnology(TechnologyCatalog& catalog, ResearchTracker&
 }
 
 
+void ReportsState::injectNextTurn(NextTurnDelegate handler, const int* turnCountPtr)
+{
+	mNextTurnHandler = handler;
+	mTurnCountPtr = turnCountPtr;
+}
+
+
+void ReportsState::refreshActiveReports()
+{
+	for (auto& panel : panels)
+	{
+		if (panel.report)
+		{
+			panel.report->fillLists();
+			panel.report->refresh();
+		}
+	}
+}
+
+
 void ReportsState::injectSpaceProgram(
 	const SpaceProgram& spaceProgram,
 	const StorableResources& resources,
@@ -514,6 +544,26 @@ NAS2D::State* ReportsState::update()
 	for (std::size_t i = 0; i < panels.size(); ++i)
 	{
 		drawPanel(renderer, panels[i], fontMain, i == ExitPanelIndex);
+	}
+
+	if (mNextTurnRect.size.x > 0)
+	{
+		const auto btnRect = mNextTurnRect.inset(6);
+		const NAS2D::Color bg = mNextTurnHovered ? NAS2D::Color{28, 72, 62} : NAS2D::Color{20, 44, 42};
+		const NAS2D::Color border = mNextTurnHovered ? NAS2D::Color{96, 240, 162} : NAS2D::Color{64, 196, 132};
+		const NAS2D::Color textCol = mNextTurnHovered ? NAS2D::Color::White : NAS2D::Color{176, 242, 206};
+		renderer.drawBoxFilled(btnRect, bg);
+		renderer.drawBox(btnRect, border);
+
+		const std::string label = mTurnCountPtr ? ("Next (" + std::to_string(*mTurnCountPtr) + ")") : "Next Turn";
+		const auto& turnFont = getFontBold();
+		const int iconSize = 18;
+		const int contentW = iconSize + 8 + turnFont.width(label);
+		const int startX = btnRect.position.x + (btnRect.size.x - contentW) / 2;
+		const int iconY = btnRect.position.y + (btnRect.size.y - iconSize) / 2;
+		const int textY = btnRect.position.y + (btnRect.size.y - turnFont.height()) / 2;
+		renderer.drawImage(getImage("ui/icons/turns.png"), NAS2D::Point<int>{startX, iconY}.to<float>(), 0.75f, textCol);
+		renderer.drawText(turnFont, label, NAS2D::Point<int>{startX + iconSize + 8, textY}, textCol);
 	}
 
 	return this;

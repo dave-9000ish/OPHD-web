@@ -333,3 +333,34 @@ TEST(ResearchTracker, SetActiveResearchRemovesFromQueue)
 	EXPECT_FALSE(tracker.isQueued(1020));
 	EXPECT_EQ(15, tracker.researchProgress(1000).progress);
 }
+
+
+TEST(ResearchTracker, BasicScienceProgressAndCycleRollover)
+{
+	ResearchTracker tracker;
+	EXPECT_EQ(0, tracker.basicScienceProgress(LabType::Standard));
+	EXPECT_EQ(0, tracker.basicScienceCycles(LabType::Standard));
+
+	EXPECT_FALSE(tracker.addBasicScienceProgress(LabType::Standard, 40));
+	EXPECT_EQ(40, tracker.basicScienceProgress(LabType::Standard));
+	EXPECT_EQ(0, tracker.basicScienceCycles(LabType::Standard));
+
+	EXPECT_TRUE(tracker.addBasicScienceProgress(LabType::Standard, 75));
+	EXPECT_EQ(15, tracker.basicScienceProgress(LabType::Standard));
+	EXPECT_EQ(1, tracker.basicScienceCycles(LabType::Standard));
+
+	// Hot labs remain completely independent
+	EXPECT_EQ(0, tracker.basicScienceProgress(LabType::Hot));
+	EXPECT_EQ(0, tracker.basicScienceCycles(LabType::Hot));
+}
+
+
+TEST(ResearchTracker, SetBasicScienceState)
+{
+	ResearchTracker tracker;
+	tracker.setBasicScienceState(LabType::Hot, 62, 4);
+	EXPECT_EQ(62, tracker.basicScienceProgress(LabType::Hot));
+	EXPECT_EQ(4, tracker.basicScienceCycles(LabType::Hot));
+	EXPECT_EQ(0, tracker.basicScienceProgress(LabType::Standard));
+	EXPECT_EQ(0, tracker.basicScienceCycles(LabType::Standard));
+}

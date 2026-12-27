@@ -331,12 +331,34 @@ namespace
 	}
 
 
+	bool hasRemainingTechsForLab(const TechnologyCatalog& catalog, const ResearchTracker& tracker, LabType type)
+	{
+		for (const auto& category : catalog.categories())
+		{
+			for (const auto& tech : category.technologies)
+			{
+				if (tech.labType == type && !tracker.isCompleted(tech.id))
+				{
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+
 	std::string formatActiveLabSummary(const std::string& label, int labCount, int pointsPerTurn, LabType type, const TechnologyCatalog& catalog, const ResearchTracker& tracker)
 	{
 		std::string line = label + " (" + std::to_string(labCount) + ", +" + std::to_string(pointsPerTurn) + "/t): ";
 		const auto activeId = tracker.activeResearch(type);
 		if (!activeId)
 		{
+			if (!hasRemainingTechsForLab(catalog, tracker, type))
+			{
+				return line + "Basic Science - Cycle #" + std::to_string(tracker.basicScienceCycles(type) + 1) +
+					" (" + std::to_string(tracker.basicScienceProgress(type)) + "/" +
+					std::to_string(ResearchTracker::BasicScienceCycleCost) + ")";
+			}
 			return line + "Idle";
 		}
 
@@ -1913,8 +1935,12 @@ void ResearchReport::drawActiveLabsStrip(NAS2D::Renderer& renderer) const
 	const auto stdLine = formatActiveLabSummary("Standard Labs", mLabsAvailable.standard, stdPts, LabType::Standard, *mTechCatalog, *mResearchTracker);
 	const auto hotLine = formatActiveLabSummary("Hot Labs", mLabsAvailable.hot, hotPts, LabType::Hot, *mTechCatalog, *mResearchTracker);
 
-	const auto stdColor = mResearchTracker->activeResearch(LabType::Standard) ? StatusActiveColor : reportTheme::TextSecondary;
-	const auto hotColor = mResearchTracker->activeResearch(LabType::Hot) ? StatusActiveColor : reportTheme::TextSecondary;
+	const auto stdColor = mResearchTracker->activeResearch(LabType::Standard)
+		? StatusActiveColor
+		: (!hasRemainingTechsForLab(*mTechCatalog, *mResearchTracker, LabType::Standard) ? NAS2D::Color{82, 224, 146} : reportTheme::TextSecondary);
+	const auto hotColor = mResearchTracker->activeResearch(LabType::Hot)
+		? StatusActiveColor
+		: (!hasRemainingTechsForLab(*mTechCatalog, *mResearchTracker, LabType::Hot) ? NAS2D::Color{82, 224, 146} : reportTheme::TextSecondary);
 
 	renderer.drawText(fontMedium, stdLine, mActiveLabsStripPosition, stdColor);
 	renderer.drawText(fontMedium, hotLine, mActiveLabsStripPosition + NAS2D::Vector<int>{0, fontMedium.height() + 2}, hotColor);

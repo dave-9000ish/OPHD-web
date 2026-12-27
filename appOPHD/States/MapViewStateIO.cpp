@@ -124,6 +124,23 @@ namespace
 			research->attribute("queued_hot", NAS2D::join(NAS2D::mapToVector(queuedHot, intToStr), ","));
 		}
 
+		if (const int prog = tracker.basicScienceProgress(LabType::Standard); prog > 0)
+		{
+			research->attribute("basic_std_progress", prog);
+		}
+		if (const int cyc = tracker.basicScienceCycles(LabType::Standard); cyc > 0)
+		{
+			research->attribute("basic_std_cycles", cyc);
+		}
+		if (const int prog = tracker.basicScienceProgress(LabType::Hot); prog > 0)
+		{
+			research->attribute("basic_hot_progress", prog);
+		}
+		if (const int cyc = tracker.basicScienceCycles(LabType::Hot); cyc > 0)
+		{
+			research->attribute("basic_hot_cycles", cyc);
+		}
+
 		for (const auto& [techId, values] : tracker.currentResearch())
 		{
 			research->linkEndChild(NAS2D::dictionaryToAttributes(
@@ -186,6 +203,18 @@ namespace
 		};
 		readQueued(element->attribute("queued_standard"), LabType::Standard);
 		readQueued(element->attribute("queued_hot"), LabType::Hot);
+
+		const auto resDict = NAS2D::attributesToDictionary(*element);
+		tracker.setBasicScienceState(
+			LabType::Standard,
+			resDict.get<int>("basic_std_progress", 0),
+			resDict.get<int>("basic_std_cycles", 0)
+		);
+		tracker.setBasicScienceState(
+			LabType::Hot,
+			resDict.get<int>("basic_hot_progress", 0),
+			resDict.get<int>("basic_hot_cycles", 0)
+		);
 
 		for (auto currentResearch = element->firstChildElement();
 			currentResearch != nullptr;

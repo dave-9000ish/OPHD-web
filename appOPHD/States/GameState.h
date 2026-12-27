@@ -75,6 +75,7 @@ protected:
 	void onSaveGame(const std::string&);
 
 	void onTakeMeThere(const Structure*);
+	void onReportsNextTurn();
 
 private:
 	StructureManager& mStructureManager;

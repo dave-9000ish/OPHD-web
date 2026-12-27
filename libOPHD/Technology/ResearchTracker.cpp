@@ -179,6 +179,47 @@ std::optional<int> ResearchTracker::popNextQueuedResearch(LabType labType)
 }
 
 
+int ResearchTracker::basicScienceProgress(LabType labType) const
+{
+	const auto it = mBasicScienceProgress.find(labType);
+	return (it == mBasicScienceProgress.end()) ? 0 : it->second;
+}
+
+
+int ResearchTracker::basicScienceCycles(LabType labType) const
+{
+	const auto it = mBasicScienceCycles.find(labType);
+	return (it == mBasicScienceCycles.end()) ? 0 : it->second;
+}
+
+
+void ResearchTracker::setBasicScienceState(LabType labType, int progress, int cycles)
+{
+	mBasicScienceProgress[labType] = std::max(0, progress);
+	mBasicScienceCycles[labType] = std::max(0, cycles);
+}
+
+
+bool ResearchTracker::addBasicScienceProgress(LabType labType, int points)
+{
+	if (points <= 0)
+	{
+		return false;
+	}
+
+	auto& progress = mBasicScienceProgress[labType];
+	progress += points;
+	if (progress < BasicScienceCycleCost)
+	{
+		return false;
+	}
+
+	progress -= BasicScienceCycleCost;
+	mBasicScienceCycles[labType] += 1;
+	return true;
+}
+
+
 void ResearchTracker::clearActiveResearch(const Technology& technology)
 {
 	if (activeResearch(technology.labType) == technology.id)

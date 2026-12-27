@@ -637,6 +637,21 @@ void MapViewState::updateOverlays()
 
 void MapViewState::updateResearchProgress()
 {
+	const auto hasRemainingTechs = [&](LabType labType) -> bool
+	{
+		for (const auto& category : mTechnologyReader.categories())
+		{
+			for (const auto& tech : category.technologies)
+			{
+				if (tech.labType == labType && !mResearchTracker.isCompleted(tech.id))
+				{
+					return true;
+				}
+			}
+		}
+		return false;
+	};
+
 	const auto& researchFacilities = mStructureManager.getStructures<ResearchFacility>();
 	bool labsIdle = false;
 	for (const auto labType : {LabType::Standard, LabType::Hot})
@@ -654,7 +669,72 @@ void MapViewState::updateResearchProgress()
 		const auto activeTechId = mResearchTracker.activeResearch(labType);
 		if (!activeTechId)
 		{
-			labsIdle = true;
+			if (hasRemainingTechs(labType))
+			{
+				labsIdle = true;
+				continue;
+			}
+
+			// All techs for this lab type are complete: run repeatable Basic Science
+			if (mResearchTracker.addBasicScienceProgress(labType, points))
+			{
+				const int cycle = mResearchTracker.basicScienceCycles(labType);
+				const std::string labLabel = (labType == LabType::Standard) ? "Standard Labs" : "Hot Labs";
+				playSoundEffect(SoundEffect::ResearchComplete);
+				if (cycle % 3 == 1)
+				{
+					addRefinedResources({25, 10, 0, 0});
+					mNotificationArea.push({
+						"Basic Science Breakthrough",
+						labLabel + " (Cycle #" + std::to_string(cycle) + "): Materials synthesis yielded +25 Common Metals and +10 Common Minerals.",
+						{{-1, -1}, 0},
+						NotificationArea::NotificationType::Information
+					});
+				}
+				else if (cycle % 3 == 2)
+				{
+					mColonyEvents.addModifier({"Basic Science Breakthrough", 2, 0.0f, 5});
+					if (mStructureManager.hasCommandCenter())
+					{
+						auto& cc = mStructureManager.firstCc();
+						cc.foodLevel(std::min(cc.foodStorageCapacity(), cc.foodLevel() + 25));
+					}
+					mNotificationArea.push({
+						"Basic Science Breakthrough",
+						labLabel + " (Cycle #" + std::to_string(cycle) + "): Civic discovery boosted morale (+2 for 5t) and +25 Food.",
+						{{-1, -1}, 0},
+						NotificationArea::NotificationType::Information
+					});
+				}
+				else
+				{
+					addRefinedResources({20, 0, 10, 0});
+					auto structures = mStructureManager.allStructures();
+					std::vector<Structure*> damaged;
+					for (auto* s : structures)
+					{
+						if (s && !s->destroyed() && !s->underConstruction() && s->integrity() < 100)
+						{
+							damaged.push_back(s);
+						}
+					}
+					std::sort(damaged.begin(), damaged.end(), [](const Structure* a, const Structure* b) {
+						return a->integrity() < b->integrity();
+					});
+					const std::size_t repairCount = std::min<std::size_t>(5, damaged.size());
+					for (std::size_t i = 0; i < repairCount; ++i)
+					{
+						damaged[i]->integrity(std::min(100, damaged[i]->integrity() + 15));
+					}
+					mNotificationArea.push({
+						"Basic Science Breakthrough",
+						labLabel + " (Cycle #" + std::to_string(cycle) + "): Precision fabrication yielded +20 Common Metals, +10 Rare Metals" +
+							(repairCount > 0 ? ", and repaired " + std::to_string(repairCount) + " structure(s)." : "."),
+						{{-1, -1}, 0},
+						NotificationArea::NotificationType::Information
+					});
+				}
+			}
 			continue;
 		}
 

@@ -3,6 +3,7 @@
 #include "Wrapper.h"
 
 #include <NAS2D/Signal/Delegate.h>
+#include <NAS2D/Math/Rectangle.h>
 
 #include <cstdint>
 
@@ -37,6 +38,7 @@ public:
 	using TakeMeThereDelegate = NAS2D::Delegate<void(const Structure*)>;
 	using ShowReportsDelegate = NAS2D::Delegate<void()>;
 	using HideReportsDelegate = NAS2D::Delegate<void()>;
+	using NextTurnDelegate = NAS2D::Delegate<void()>;
 	using LaunchSatelliteDelegate = NAS2D::Delegate<void(SatelliteType)>;
 	using LaunchPayloadDelegate = NAS2D::Delegate<void()>;
 
@@ -52,6 +54,8 @@ public:
 	void injectOreHaulRoutes(const OreHaulRoutes& oreHaulRoutes);
 	void injectColonyHistory(const ColonyHistory& history);
 	void injectTechnology(TechnologyCatalog&, ResearchTracker&);
+	void injectNextTurn(NextTurnDelegate handler, const int* turnCountPtr);
+	void refreshActiveReports();
 	void injectSpaceProgram(
 		const SpaceProgram& spaceProgram,
 		const StorableResources& resources,
@@ -85,4 +89,8 @@ private:
 	TakeMeThereDelegate mTakeMeThereHandler;
 	ShowReportsDelegate mShowReportsHandler;
 	HideReportsDelegate mHideReportsHandler;
+	NextTurnDelegate mNextTurnHandler;
+	const int* mTurnCountPtr{nullptr};
+	NAS2D::Rectangle<int> mNextTurnRect{};
+	bool mNextTurnHovered{false};
 };
