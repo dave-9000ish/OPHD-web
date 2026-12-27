@@ -636,10 +636,11 @@ void HelpDialog::drawStructureCard(NAS2D::Renderer& renderer, const NAS2D::Recta
 	if (!special.empty())
 	{
 		renderer.drawText(boldFont, special, NAS2D::Point<int>{infoX, y}, NAS2D::Color{82, 224, 146});
+		y += boldFont.height() + 4;
 	}
 
 	// Divider & overview + tips
-	const int divY = pedestal.endPoint().y + 18;
+	const int divY = std::max(pedestal.endPoint().y + 18, y + 8);
 	renderer.drawLine(NAS2D::Point<int>{card.position.x + 16, divY}, NAS2D::Point<int>{card.endPoint().x - 16, divY}, NAS2D::Color{42, 56, 76});
 
 	int textY = divY + 14;

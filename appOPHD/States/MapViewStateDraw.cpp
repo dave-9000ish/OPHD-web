@@ -386,6 +386,7 @@ void MapViewState::drawPlacementBanner(NAS2D::Renderer& renderer) const
 	std::string descLine;
 	std::string costLine;
 	std::string statsLine;
+	std::string upkeepLine;
 	std::string hintLine = isSelected
 		? "Click tile to place  |  RMB / Esc: Cancel"
 		: "Click icon to select for placement";
@@ -492,8 +493,7 @@ void MapViewState::drawPlacementBanner(NAS2D::Renderer& renderer) const
 					upkeep += std::to_string(type.operationalCost.resources[i]) + tags[i];
 				}
 			}
-			if (!statsLine.empty()) { statsLine += "   "; }
-			statsLine += "Upkeep: " + upkeep + "/t";
+			upkeepLine = "Upkeep: " + upkeep + "/t";
 		}
 		if (isSelected && structureId == StructureID::Road)
 		{
@@ -505,18 +505,33 @@ void MapViewState::drawPlacementBanner(NAS2D::Renderer& renderer) const
 		spriteAction = "operational";
 	}
 
-	constexpr int cardW = 456;
-	constexpr int cardH = 166;
+	const auto& bodyFont = Control::getDefaultFont();
+	const auto& boldFont = getFontBold();
+	const auto& titleFont = getFontMediumBold();
+
+	int maxLineW = 0;
+	maxLineW = std::max(maxLineW, boldFont.width(kicker));
+	maxLineW = std::max(maxLineW, titleFont.width(name));
+	if (!descLine.empty()) { maxLineW = std::max(maxLineW, bodyFont.width(descLine)); }
+	if (!costLine.empty()) { maxLineW = std::max(maxLineW, boldFont.width(costLine)); }
+	if (!statsLine.empty()) { maxLineW = std::max(maxLineW, bodyFont.width(statsLine)); }
+	if (!upkeepLine.empty()) { maxLineW = std::max(maxLineW, bodyFont.width(upkeepLine)); }
+	maxLineW = std::max(maxLineW, bodyFont.width(hintLine));
+
+	constexpr int minCardW = 456;
+	const int maxCardW = std::max(minCardW, renderer.size().x - 20);
+	const int cardW = std::clamp(std::max(minCardW, 152 + maxLineW + 16), minCardW, maxCardW);
+	constexpr int cardH = 180;
 	const int x = 10;
 	const int y = mBottomUiRect.position.y - cardH - 8;
-	const NAS2D::Rectangle<int> card{{x, y}, {std::min(cardW, renderer.size().x - 20), cardH}};
+	const NAS2D::Rectangle<int> card{{x, y}, {cardW, cardH}};
 
 	renderer.drawBoxFilled(card, NAS2D::Color{16, 22, 32, 240});
 	renderer.drawBox(card, NAS2D::Color{50, 66, 88});
 	renderer.drawBoxFilled(NAS2D::Rectangle<int>{card.position, {card.size.x, 3}}, accent);
 
 	// Left isometric sprite pedestal
-	const NAS2D::Rectangle<int> pedestal{{card.position.x + 8, card.position.y + 10}, {132, 146}};
+	const NAS2D::Rectangle<int> pedestal{{card.position.x + 8, card.position.y + 10}, {132, 160}};
 	renderer.drawBoxFilled(pedestal, NAS2D::Color{11, 16, 24});
 	renderer.drawBox(pedestal, NAS2D::Color{40, 54, 74});
 	renderer.drawLine(
@@ -575,9 +590,6 @@ void MapViewState::drawPlacementBanner(NAS2D::Renderer& renderer) const
 	}
 
 	// Right specs column
-	const auto& bodyFont = Control::getDefaultFont();
-	const auto& boldFont = getFontBold();
-	const auto& titleFont = getFontMediumBold();
 	const int textX = card.position.x + 152;
 	int textY = card.position.y + 9;
 
@@ -603,7 +615,17 @@ void MapViewState::drawPlacementBanner(NAS2D::Renderer& renderer) const
 	if (!statsLine.empty())
 	{
 		renderer.drawText(bodyFont, statsLine, NAS2D::Point<int>{textX, textY}, NAS2D::Color{185, 205, 224});
+		textY += bodyFont.height() + 4;
+	}
+
+	if (!upkeepLine.empty())
+	{
+		renderer.drawText(bodyFont, upkeepLine, NAS2D::Point<int>{textX, textY}, NAS2D::Color{242, 188, 78});
 		textY += bodyFont.height() + 6;
+	}
+	else if (!statsLine.empty())
+	{
+		textY += 2;
 	}
 
 	const int hintY = std::max(textY, card.endPoint().y - bodyFont.height() - 10);
