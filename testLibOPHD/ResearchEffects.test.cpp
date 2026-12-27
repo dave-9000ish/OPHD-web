@@ -395,7 +395,7 @@ TEST(TechTreeOverhaul, FullCatalogIntegrityAndVictoryClosure)
 	}
 
 	EXPECT_EQ(categoryCount, 6u);
-	EXPECT_EQ(byId.size(), 59u);
+	EXPECT_EQ(byId.size(), 61u);
 
 	// Topological sort to prove DAG has no missing prereqs and no cycles
 	std::map<int, int> indegree;
@@ -472,4 +472,34 @@ TEST(TechTreeOverhaul, FullCatalogIntegrityAndVictoryClosure)
 	for (const int id : victoryClosure) { vCats.insert(catById.at(id)); }
 	EXPECT_GE(victoryClosure.size(), 35u);
 	EXPECT_EQ(vCats.size(), 6u);
+}
+
+
+TEST(ResearchEffects, WasteReclamationAndDeepCoreMiningUnlockAndDescribe)
+{
+	auto reclaim = makeTech(3055, "Closed-Loop Waste Reclamation");
+	reclaim.modifiers.push_back({Technology::Modifier::Modifies::RecyclingEfficiency, 0.05f});
+	reclaim.unlocks.push_back({Technology::Unlock::Unlocks::Structure, "RecyclingReclamation"});
+
+	auto deepCore = makeTech(4020, "Deep Core Mining");
+	deepCore.unlocks.push_back({Technology::Unlock::Unlocks::Structure, "DeepCoreMining"});
+
+	const auto effects = computeResearchEffects({reclaim, deepCore});
+	EXPECT_TRUE(effects.recyclingReclamationUnlocked);
+	EXPECT_TRUE(effects.deepCoreMiningUnlocked);
+	EXPECT_FLOAT_EQ(effects.recyclingBonus, 0.05f);
+
+	EXPECT_NE(ResearchEffects::describeTechnologyEffects(reclaim).find("Waste Reclamation"), std::string::npos);
+	EXPECT_NE(ResearchEffects::describeTechnologyEffects(deepCore).find("Deep Core Mining"), std::string::npos);
+
+	const auto summaries = effects.activeBonusSummaries();
+	bool foundReclaim = false;
+	bool foundDeepCore = false;
+	for (const auto& line : summaries)
+	{
+		if (line.find("Waste Reclamation") != std::string::npos) { foundReclaim = true; }
+		if (line.find("Deep Core Mining") != std::string::npos) { foundDeepCore = true; }
+	}
+	EXPECT_TRUE(foundReclaim);
+	EXPECT_TRUE(foundDeepCore);
 }

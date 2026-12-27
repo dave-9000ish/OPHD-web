@@ -238,6 +238,7 @@ void MapViewState::onMinerTaskComplete(Robot& robot)
 	auto& miner = dynamic_cast<Robominer&>(robot);
 
 	auto& mineFacility = miner.buildMine(*mTileMap, robotTile.xyz());
+	mineFacility.deepCoreUnlocked(mResearchEffects.deepCoreMiningUnlocked);
 	mineFacility.extensionCompleteHandler({this, &MapViewState::onMineFacilityExtend});
 }
 
@@ -296,10 +297,23 @@ void MapViewState::onMineFacilityExtend(MineFacility* mineFacility)
 {
 	if (mMineOperationsWindow.mineFacility() == mineFacility) { mMineOperationsWindow.mineFacility(mineFacility); }
 
-	auto& mineDepthTile = mTileMap->getTile({mineFacility->xyz().xy, mineFacility->oreDeposit().digDepth()});
-	mineDepthTile.bulldoze();
-	mineDepthTile.excavate();
-	mStructureManager.create(StructureID::MineShaft, mineDepthTile);
+	const int newDepth = mineFacility->oreDeposit().digDepth();
+	if (newDepth <= mTileMap->maxDepth())
+	{
+		auto& mineDepthTile = mTileMap->getTile({mineFacility->xyz().xy, newDepth});
+		mineDepthTile.bulldoze();
+		mineDepthTile.excavate();
+		mStructureManager.create(StructureID::MineShaft, mineDepthTile);
+	}
+	else
+	{
+		mNotificationArea.push({
+			"Deep Core Seam Tapped",
+			"Mine Facility breached the planetary Deep Core and now extracts an inexhaustible ore seam.",
+			mineFacility->xyz(),
+			NotificationArea::NotificationType::Success
+		});
+	}
 }
 
 

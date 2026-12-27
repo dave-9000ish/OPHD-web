@@ -94,8 +94,8 @@ namespace
 	const NAS2D::Color EdgeDimDone{38, 105, 76};
 	const NAS2D::Color EdgeVeryDim{28, 38, 52};
 
-	// Canonical 59 tech IDs mapped to atlas slots 0..58 (MUST match tools/build_tech_icons.py)
-	constexpr std::array<int, 59> CanonicalTechIds = {
+	// Canonical 61 tech IDs mapped to atlas slots 0..60 (MUST match tools/build_tech_icons.py)
+	constexpr std::array<int, 61> CanonicalTechIds = {
 		// Physics (0..7)
 		1000, 1010, 1020, 1030, 1100, 1110, 1120, 1130,
 		// Astronomy (8..15)
@@ -111,6 +111,8 @@ namespace
 		5000, 5001, 5002, 5003, 5004, 5005, 5010, 5020,
 		5030, 5040, 5050, 5055, 5060, 5069, 5070, 5080,
 		5081, 5082, 5083, 5084,
+		// Expansion slots (59..60): Waste Reclamation, Deep Core Mining
+		3055, 4020,
 	};
 
 

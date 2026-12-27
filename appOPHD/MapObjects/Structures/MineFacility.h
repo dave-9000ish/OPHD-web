@@ -19,6 +19,12 @@ public:
 	MineFacility(Tile& tile);
 
 	void maxDepth(int depth);
+	int maxDepth() const { return mMaxDepth; }
+
+	void deepCoreUnlocked(bool unlocked);
+	bool deepCoreUnlocked() const { return mDeepCoreUnlocked; }
+	bool isDeepCore() const;
+	bool nextExtendIsDeepCore() const;
 
 	bool extending() const;
 	bool canExtend() const;
@@ -56,6 +62,7 @@ private:
 
 private:
 	int mMaxDepth = 0; /**< Maximum digging depth. */
+	bool mDeepCoreUnlocked = false;
 	int mDigTurnsRemaining = 0; /**< Turns remaining before extension is complete. */
 	int mAssignedTrucks = 1; /**< All mine facilities are built with at least one truck. */
 	int mMaxTruckCount = 10;

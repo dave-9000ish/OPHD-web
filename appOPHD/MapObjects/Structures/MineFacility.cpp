@@ -15,7 +15,9 @@
 namespace
 {
 	constexpr int BaseMineProductionRate{10};
+	constexpr int DeepCoreProductionRate{6};
 	constexpr int BaseMineExtensionTime{10};
+	constexpr int DeepCoreExtensionTime{15};
 }
 
 
@@ -33,6 +35,24 @@ MineFacility::MineFacility(Tile& tile) :
 void MineFacility::maxDepth(int depth)
 {
 	mMaxDepth = depth;
+}
+
+
+void MineFacility::deepCoreUnlocked(bool unlocked)
+{
+	mDeepCoreUnlocked = unlocked;
+}
+
+
+bool MineFacility::isDeepCore() const
+{
+	return mOreDeposit->digDepth() > mMaxDepth;
+}
+
+
+bool MineFacility::nextExtendIsDeepCore() const
+{
+	return mDeepCoreUnlocked && (mOreDeposit->digDepth() == mMaxDepth);
 }
 
 
@@ -87,7 +107,7 @@ void MineFacility::think()
 		}
 	}
 
-	if (mOreDeposit->isExhausted())
+	if (mOreDeposit->isExhausted() && !isDeepCore())
 	{
 		idle(IdleReason::MineExhausted);
 		return;
@@ -99,20 +119,36 @@ void MineFacility::think()
 		return;
 	}
 
-	storage() += mOreDeposit->extract(maxTransferAmounts());
+	const auto transferCap = maxTransferAmounts();
+	auto extracted = mOreDeposit->extract(transferCap);
+	if (isDeepCore())
+	{
+		const auto remainingSpace = maxCapacity() - storage() - extracted;
+		const auto coreCap = remainingSpace.cap(DeepCoreProductionRate);
+		for (std::size_t i = 0; i < 4; ++i)
+		{
+			if (extracted.resources[i] < DeepCoreProductionRate)
+			{
+				const int draw = std::min(DeepCoreProductionRate - extracted.resources[i], coreCap.resources[i]);
+				extracted.resources[i] += std::max(0, draw);
+			}
+		}
+	}
+	storage() += extracted;
 }
 
 
 bool MineFacility::canExtend() const
 {
-	return (mOreDeposit->digDepth() < mMaxDepth) && (mDigTurnsRemaining == 0);
+	const int effectiveMax = mDeepCoreUnlocked ? (mMaxDepth + 1) : mMaxDepth;
+	return (mOreDeposit->digDepth() < effectiveMax) && (mDigTurnsRemaining == 0);
 }
 
 
 void MineFacility::extend()
 {
 	if (!canExtend()) { return; }
-	mDigTurnsRemaining = BaseMineExtensionTime;
+	mDigTurnsRemaining = nextExtendIsDeepCore() ? DeepCoreExtensionTime : BaseMineExtensionTime;
 }
 
 

@@ -74,6 +74,7 @@ void MineOperationsWindow::mineFacility(MineFacility* facility)
 	if (!mFacility) { return; }
 
 	btnIdle.toggle(mFacility->forceIdle());
+	btnExtendShaft.text(mFacility->nextExtendIsDeepCore() ? "Drill Deep Core" : "Dig New Level");
 	btnExtendShaft.enabled(mFacility->canExtend());
 
 	updateTruckAvailability();
@@ -139,8 +140,9 @@ void MineOperationsWindow::drawClientArea(NAS2D::Renderer& renderer) const
 	drawLabelAndValue(origin + NAS2D::Vector{148, 30}, "Mine Yield: ", mineYield);
 
 	std::string statusString =
-		mFacility->extending() ? "Digging New Level" :
-		mFacility->oreDeposit().isExhausted() ? "Exhausted" :
+		mFacility->extending() ? (mFacility->nextExtendIsDeepCore() ? "Drilling Deep Core" : "Digging New Level") :
+		(mFacility->isDeepCore() && !mFacility->isIdle()) ? "Deep Core Active" :
+		(mFacility->oreDeposit().isExhausted() && !mFacility->isDeepCore()) ? "Exhausted" :
 		mFacility->stateDescription();
 
 	if (!mFacility->extending() && !mFacility->oreDeposit().isExhausted() && mFacility->isIdle())
@@ -179,7 +181,9 @@ void MineOperationsWindow::drawClientArea(NAS2D::Renderer& renderer) const
 		renderer.drawText(mFont, "No smelter route or smelter full", origin + NAS2D::Vector{148, 66}, NAS2D::Color{255, 200, 0});
 	}
 
-	const auto mineDepth = std::to_string(mFacility->oreDeposit().digDepth());
+	const auto mineDepth = mFacility->isDeepCore()
+		? (std::to_string(mFacility->oreDeposit().digDepth()) + " (Deep Core)")
+		: std::to_string(mFacility->oreDeposit().digDepth());
 	drawLabelAndValue(origin + NAS2D::Vector{320, 30}, "Depth: ", mineDepth);
 
 	// TRUCK ASSIGNMENT
@@ -223,10 +227,11 @@ void MineOperationsWindow::drawClientArea(NAS2D::Renderer& renderer) const
 	auto columnOrigin = tableOrigin + NAS2D::Vector{0, 1};
 	for (const auto& [iconRect, resourceCount] : resources)
 	{
-		const auto resourceCountString = std::to_string(resourceCount);
+		const bool showInfinite = mFacility->isDeepCore() && (resourceCount == 0);
+		const auto resourceCountString = showInfinite ? std::string{"INF"} : std::to_string(resourceCount);
 		renderer.drawSubImage(mIcons, columnOrigin + (cellSize - iconRect.size) / 2, iconRect);
 		const auto textPosition = columnOrigin + NAS2D::Vector{0, cellSize.y} + (cellSize - mFont.size(resourceCountString)) / 2;
-		renderer.drawText(mFont, resourceCountString, textPosition, NAS2D::Color::White);
+		renderer.drawText(mFont, resourceCountString, textPosition, showInfinite ? NAS2D::Color{64, 204, 236} : NAS2D::Color::White);
 		columnOrigin.x += cellSize.x;
 	}
 }

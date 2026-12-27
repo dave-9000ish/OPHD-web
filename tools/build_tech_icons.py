@@ -100,6 +100,9 @@ CANONICAL_TECHS: list[tuple[int, str, str]] = [
     (5082, "Computer Science & Engineering", "Cyber Teleop."),
     (5083, "Computer Science & Engineering", "Robot Image Proc."),
     (5084, "Computer Science & Engineering", "Auto Surveyor"),
+    # Expansion slots (59..60)
+    (3055, "Material Science", "Waste Reclamation"),
+    (4020, "Planetary Science", "Deep Core Mining"),
 ]
 
 

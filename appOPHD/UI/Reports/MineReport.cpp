@@ -306,6 +306,7 @@ void MineReport::onMineFacilitySelectionChange()
 	btnIdle.enabled(mineFacility.isOperable());
 
 	btnDigNewLevel.toggle(mineFacility.extending());
+	btnDigNewLevel.text(mineFacility.nextExtendIsDeepCore() ? "Drill Deep Core" : "Dig New Level");
 	btnDigNewLevel.enabled(mineFacility.canExtend() && (mineFacility.isOperable()));
 }
 
@@ -398,7 +399,12 @@ void MineReport::drawStatusPane(NAS2D::Renderer& renderer, const NAS2D::Point<in
 			? reportTheme::StatusWarn
 			: reportTheme::StatusGood;
 	const auto statusPosition = origin + NAS2D::Vector{0, fontMediumBold.height() + constants::MarginTight};
-	renderer.drawText(fontMediumBold, mineFacility.stateDescription(), statusPosition, stateColor);
+	const std::string statusText = mineFacility.isDeepCore() && !mineFacility.isIdle() && !mineFacility.extending()
+		? "Deep Core Active"
+		: mineFacility.extending() && mineFacility.nextExtendIsDeepCore()
+			? "Drilling Deep Core"
+			: mineFacility.stateDescription();
+	renderer.drawText(fontMediumBold, statusText, statusPosition, stateColor);
 
 	if (mineFacility.destroyed() || mineFacility.underConstruction())
 	{

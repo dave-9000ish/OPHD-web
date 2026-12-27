@@ -480,23 +480,41 @@ void MapViewState::updateBiowasteRecycling()
 	int bioWasteProcessingCapacity = mStructureManager.totalBioWasteProcessingCapacity();
 	if (bioWasteProcessingCapacity <= 0) { return; }
 
+	int totalWasteProcessed = 0;
+
 	// Process overflow first, prioritizing structures with minimal overflow
 	auto residences = mStructureManager.getStructures<Residence>();
 	std::ranges::stable_sort(residences, std::ranges::less{}, [](const Residence* residence) { return residence->wasteOverflow(); });
 	for (auto* residence : residences)
 	{
+		if (bioWasteProcessingCapacity <= 0) { break; }
 		const auto amountToProcess = std::min(bioWasteProcessingCapacity, residence->wasteOverflow());
 		const auto processedWaste = residence->removeWaste(amountToProcess);
 		bioWasteProcessingCapacity -= processedWaste;
-		if (bioWasteProcessingCapacity <= 0) { return; }
+		totalWasteProcessed += processedWaste;
 	}
 
 	// Process base amounts
-	for (auto* residence : mStructureManager.getStructures<Residence>())
+	if (bioWasteProcessingCapacity > 0)
 	{
-		const auto processedWaste = residence->removeWaste(bioWasteProcessingCapacity);
-		bioWasteProcessingCapacity -= processedWaste;
-		if (bioWasteProcessingCapacity <= 0) { return; }
+		for (auto* residence : mStructureManager.getStructures<Residence>())
+		{
+			if (bioWasteProcessingCapacity <= 0) { break; }
+			const auto processedWaste = residence->removeWaste(bioWasteProcessingCapacity);
+			bioWasteProcessingCapacity -= processedWaste;
+			totalWasteProcessed += processedWaste;
+		}
+	}
+
+	if (mResearchEffects.recyclingReclamationUnlocked && totalWasteProcessed > 0)
+	{
+		const int operationalRecyclers = mStructureManager.operationalCount(StructureID::Recycling);
+		const int activeFacilities = std::min(operationalRecyclers, std::max(1, (totalWasteProcessed + 4) / 5));
+		if (activeFacilities > 0)
+		{
+			addRefinedResources({activeFacilities, activeFacilities, 0, 0});
+			updatePlayerResources();
+		}
 	}
 }
 
@@ -841,6 +859,14 @@ void MapViewState::updateResearch()
 	if (mDetailMap)
 	{
 		mDetailMap->leggedRobots(mResearchTracker.isCompleted(5060));
+	}
+
+	for (auto* mine : mStructureManager.getStructures<MineFacility>())
+	{
+		if (mine)
+		{
+			mine->deepCoreUnlocked(mResearchEffects.deepCoreMiningUnlocked);
+		}
 	}
 
 	// remove obsolete structures from available structure list

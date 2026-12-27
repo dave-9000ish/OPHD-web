@@ -131,6 +131,14 @@ namespace
 			effects.commRangeBonus += 2;
 			effects.robotLifespanBonus += 25;
 		}
+		else if (unlock.value == "RecyclingReclamation")
+		{
+			effects.recyclingReclamationUnlocked = true;
+		}
+		else if (unlock.value == "DeepCoreMining")
+		{
+			effects.deepCoreMiningUnlocked = true;
+		}
 	}
 
 
@@ -216,6 +224,8 @@ namespace
 		if (unlock.value == "placeholder_factory_production_upgrade") { return "Upgrade: Factory Production Speed +25%"; }
 		if (unlock.value == "placeholder_faster_robots" || unlock.value == "placeholder_robots_work_faster") { return "Upgrade: Robot Lifespan +40 turns"; }
 		if (unlock.value == "RID_EXPLORER_BOT") { return "Recon Telemetry: +2 Comm Range, +25 Robot Lifespan"; }
+		if (unlock.value == "RecyclingReclamation") { return "Unlocks Waste Reclamation: +1 CM & +1 CN/t per active Recycling Facility"; }
+		if (unlock.value == "DeepCoreMining") { return "Unlocks Deep Core Mining: Mines can drill 1 level past max depth for unlimited core ore"; }
 		if (unlock.value == "solar_storm") { return "Event Defense: Solar Storm prediction & shielding"; }
 		if (unlock.value == "meteors") { return "Event Defense: Meteor Shower tracking & mitigation"; }
 		if (unlock.value == "plague") { return "Event Defense: Outbreak warning & quarantine"; }
@@ -304,6 +314,8 @@ std::vector<std::string> ResearchEffects::activeBonusSummaries() const
 	if (researchSpeedBonus > 0.0f) { lines.push_back(formatPercentLine("Lab Research Speed", researchSpeedBonus, false)); }
 	if (factorySpeedBonus > 0.0f) { lines.push_back(formatPercentLine("Factory Production Speed", factorySpeedBonus, false)); }
 	if (robotLifespanBonus > 0) { lines.push_back("Robot Lifespan: +" + std::to_string(robotLifespanBonus) + " turns"); }
+	if (recyclingReclamationUnlocked) { lines.emplace_back("Waste Reclamation: +1 CM & +1 CN/t per active Recycling Facility"); }
+	if (deepCoreMiningUnlocked) { lines.emplace_back("Deep Core Mining: Mines drill past max depth (unlimited ore seam)"); }
 	return lines;
 }
 

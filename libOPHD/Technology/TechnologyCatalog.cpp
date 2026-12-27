@@ -380,6 +380,42 @@ namespace
 			{Mod{ModType::RecyclingEfficiency, 0.05f}},
 			{Unl{UnlType::Structure, "Recycling"}});
 
+		if (auto* materialScience = findCategory(categories, "Material Science"))
+		{
+			if (!findTech(categories, 3055))
+			{
+				materialScience->technologies.push_back(Technology{
+					"Closed-Loop Waste Reclamation",
+					"Closed-loop plasma separation and slag refining allow Recycling Facilities to recover usable metals and minerals directly from colony biowaste streams. Each active Recycling Facility processing residential biowaste reclaims +1 Common Metals and +1 Common Minerals per turn.",
+					3055,
+					LabType::Standard,
+					110,
+					2,
+					{3050, 4010},
+					{Mod{ModType::RecyclingEfficiency, 0.05f}},
+					{Unl{UnlType::Structure, "RecyclingReclamation"}}
+				});
+			}
+		}
+
+		if (auto* planetaryScience = findCategory(categories, "Planetary Science"))
+		{
+			if (!findTech(categories, 4020))
+			{
+				planetaryScience->technologies.push_back(Technology{
+					"Deep Core Mining",
+					"Superconducting thermal-bore shafts let Mine Facilities drill past planetary max depth into an inexhaustible core ore seam (still hauled and smelted).",
+					4020,
+					LabType::Hot,
+					210,
+					2,
+					{4010, 3220, 3020, 1110, 5084},
+					{},
+					{Unl{UnlType::Structure, "DeepCoreMining"}}
+				});
+			}
+		}
+
 		// Computer Science & Engineering
 		patchTech(categories, 5000, LabType::Standard, 55, {},
 			{Mod{ModType::StructureCost, 0.02f}},
