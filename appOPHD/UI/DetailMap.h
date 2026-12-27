@@ -35,6 +35,8 @@ public:
 	void oreHaulRoutes(const OreHaulRoutes* routes) { mOreHaulRoutes = routes; }
 	void ambientEffects(bool enabled) { mAmbientEffects = enabled; }
 	bool ambientEffects() const { return mAmbientEffects; }
+	void showIntegrityBars(bool show) { mShowIntegrityBars = show; }
+	bool showIntegrityBars() const { return mShowIntegrityBars; }
 	void surfaceDustTint(NAS2D::Color tint) { mSurfaceDustTint = tint; }
 
 	void update() override;
@@ -58,5 +60,6 @@ private:
 	NAS2D::Point<int> mMouseTilePosition;
 	float mZoom = 1.0f;
 	bool mAmbientEffects = true;
+	bool mShowIntegrityBars = false;
 	NAS2D::Color mSurfaceDustTint{215, 165, 128};
 };

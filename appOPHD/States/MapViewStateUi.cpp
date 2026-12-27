@@ -126,6 +126,9 @@ void MapViewState::initUi()
 	mBtnTogglePoliceOverlay.size(MainButtonSize);
 	mBtnTogglePoliceOverlay.type(Button::Type::Toggle);
 
+	mBtnToggleIntegrityOverlay.size(MainButtonSize);
+	mBtnToggleIntegrityOverlay.type(Button::Type::Toggle);
+
 	// Initial Structures
 	mMapObjectPicker.addStructure(StructureID::SeedLander);
 
@@ -142,6 +145,7 @@ void MapViewState::initUi()
 	mToolTip.add(mBtnToggleConnectedness, constants::ToolTipBtnConnectedness);
 	mToolTip.add(mBtnToggleCommRangeOverlay, constants::ToolTipBtnCommRange);
 	mToolTip.add(mBtnTogglePoliceOverlay, constants::ToolTipBtnPolice);
+	mToolTip.add(mBtnToggleIntegrityOverlay, "Toggle Structure Integrity Bars [I]");
 	mToolTip.add(mTooltipCurrentTurns, constants::ToolTipCurrentTurns);
 	mToolTip.add(mTooltipColonyShipOrbit, "Turns remaining before the colony ship de-orbits with any remaining landers.");
 	mToolTip.add(mTooltipSystemButton, constants::ToolTipSystemMenu);
@@ -178,6 +182,7 @@ void MapViewState::setupUiPositions(NAS2D::Vector<int> size)
 	// Position UI Buttons
 	const auto buttonColumnOrigin = mMiniMap->position() + NAS2D::Vector{-MainButtonSize - constants::MarginTight, 0};
 	mBtnTurns.position(NAS2D::Point{buttonColumnOrigin.x - MainButtonSize, buttonColumnOrigin.y});
+	mBtnToggleIntegrityOverlay.position({buttonColumnOrigin.x - MainButtonSize, buttonColumnOrigin.y + MainButtonSize});
 	mBtnToggleHeightmap.position({buttonColumnOrigin.x, buttonColumnOrigin.y});
 	mBtnToggleRouteOverlay.position({buttonColumnOrigin.x, buttonColumnOrigin.y + MainButtonSize});
 	mBtnToggleConnectedness.position({buttonColumnOrigin.x, buttonColumnOrigin.y + MainButtonSize * 2});
@@ -235,6 +240,7 @@ void MapViewState::hideUi()
 	mBtnToggleConnectedness.hide();
 	mBtnToggleCommRangeOverlay.hide();
 	mBtnTogglePoliceOverlay.hide();
+	mBtnToggleIntegrityOverlay.hide();
 
 	mMapObjectPicker.hide();
 
@@ -254,6 +260,7 @@ void MapViewState::unhideUi()
 	mBtnToggleConnectedness.show();
 	mBtnToggleCommRangeOverlay.show();
 	mBtnTogglePoliceOverlay.visible(true);
+	mBtnToggleIntegrityOverlay.visible(true);
 
 	mMapObjectPicker.show();
 
@@ -365,6 +372,7 @@ void MapViewState::updateModalActionButtons()
 		mBtnToggleConnectedness.enabled(false);
 		mBtnToggleCommRangeOverlay.enabled(false);
 		mBtnTogglePoliceOverlay.enabled(false);
+		mBtnToggleIntegrityOverlay.enabled(false);
 		mStructures.enabled(false);
 		mRobots.enabled(false);
 		mConnections.enabled(false);
@@ -377,6 +385,7 @@ void MapViewState::updateModalActionButtons()
 		mBtnToggleConnectedness.enabled(true);
 		mBtnToggleCommRangeOverlay.enabled(true);
 		mBtnTogglePoliceOverlay.enabled(true);
+		mBtnToggleIntegrityOverlay.enabled(true);
 		mStructures.enabled(true);
 		mRobots.enabled(true);
 		mConnections.enabled(true);
@@ -417,6 +426,7 @@ void MapViewState::drawUI()
 	mBtnToggleConnectedness.update();
 	mBtnToggleCommRangeOverlay.update();
 	mBtnTogglePoliceOverlay.update();
+	mBtnToggleIntegrityOverlay.update();
 
 	// Menus
 	mMapObjectPicker.update();
@@ -513,6 +523,15 @@ void MapViewState::onTogglePoliceOverlay()
 		mBtnToggleCommRangeOverlay.toggle(false);
 
 		setOverlay(mPoliceOverlays[static_cast<std::size_t>(mMapView->currentDepth())], Tile::Overlay::Police);
+	}
+}
+
+
+void MapViewState::onToggleIntegrityOverlay()
+{
+	if (mDetailMap)
+	{
+		mDetailMap->showIntegrityBars(mBtnToggleIntegrityOverlay.isPressed());
 	}
 }
 

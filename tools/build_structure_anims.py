@@ -48,12 +48,22 @@ def build_comm_tower_anim() -> list[Image.Image]:
                         nb = min(255, int(b + 55 * boost))
                         px[x, y] = (nr, ng, nb, a)
 
-        # 2. Orbiting subtle specular sweep across the twin satellite dishes (left x~54, right x~72, y~85)
-        for dish_cx, dish_cy in ((55, 86), (72, 86)):
-            ang = phase * 2.0 * math.pi
-            hx = int(round(dish_cx + math.cos(ang) * 3.0))
-            hy = int(round(dish_cy + math.sin(ang) * 2.0))
-            d.ellipse([hx - 1, hy - 1, hx + 1, hy + 1], fill=(215, 240, 255, 110))
+        # 2. Pixel-masked specular scan strictly on the actual silver dish pixels
+        for x0, x1, y0, y1 in ((51, 61, 73, 86), (66, 76, 76, 90)):
+            sweep_x = x0 + phase * (x1 - x0)
+            for y in range(y0, y1 + 1):
+                for x in range(x0, x1 + 1):
+                    r, g, b, a = px[x, y]
+                    if a > 180 and r > 110 and abs(r - g) < 20 and abs(g - b) < 20:
+                        dist = abs(x - sweep_x)
+                        if dist < 3.0:
+                            boost = (1.0 - dist / 3.0) * 42.0
+                            px[x, y] = (
+                                min(255, int(r + boost * 0.85)),
+                                min(255, int(g + boost * 0.95)),
+                                min(255, int(b + boost)),
+                                a,
+                            )
 
         # 3. Soft pulsing top red-orange beacon (around x=63, y=46)
         beacon = 0.5 + 0.5 * math.sin(phase * 2.0 * math.pi)

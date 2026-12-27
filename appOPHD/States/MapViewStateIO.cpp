@@ -321,6 +321,7 @@ void MapViewState::load(SavedGameFile& savedGameFile)
 	mBtnToggleConnectedness.toggle(false);
 	mBtnToggleCommRangeOverlay.toggle(false);
 	mBtnTogglePoliceOverlay.toggle(false);
+	mBtnToggleIntegrityOverlay.toggle(false);
 	mMorale.closeJournal();
 
 	mRobotPool.removeDeployedRobots();

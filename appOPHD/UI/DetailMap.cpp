@@ -132,7 +132,7 @@ namespace {
 	}
 
 
-	void drawStructureEffects(NAS2D::Renderer& renderer, const Structure& structure, NAS2D::Point<int> tileTopLeft, NAS2D::Point<int> tilePos, double tSec)
+	void drawStructureEffects(NAS2D::Renderer& renderer, const Structure& structure, NAS2D::Point<int> tileTopLeft, NAS2D::Point<int> tilePos, double tSec, bool showIntegrityBars)
 	{
 		if (structure.destroyed())
 		{
@@ -156,22 +156,25 @@ namespace {
 			return;
 		}
 
-		// Damaged structure indicator: clean mini integrity bar + subtle soft smoke (no crack lines)
+		// Damaged structure indicator: optional mini integrity bar (OFF by default) + subtle soft smoke
 		const int integrity = structure.integrity();
 		if (integrity < 85)
 		{
 			const bool critical = (integrity < 50);
-			const int barW = 28;
-			const int barH = 4;
-			const int barX = cx - barW / 2;
-			const int barY = tileTopLeft.y + 4;
-			const int fillW = std::max(1, barW * std::clamp(integrity, 0, 100) / 100);
-			const double pulse = 0.5 + 0.5 * std::sin(tSec * 4.5 + phase * 6.28);
-			const NAS2D::Color fillColor = critical
-				? NAS2D::Color{245, static_cast<uint8_t>(78.0 + pulse * 48.0), 72, 235}
-				: NAS2D::Color{242, 188, 78, 225};
-			renderer.drawBoxFilled(NAS2D::Rectangle<int>{{barX - 1, barY - 1}, {barW + 2, barH + 2}}, NAS2D::Color{10, 15, 24, 210});
-			renderer.drawBoxFilled(NAS2D::Rectangle<int>{{barX, barY}, {fillW, barH}}, fillColor);
+			if (showIntegrityBars)
+			{
+				const int barW = 28;
+				const int barH = 4;
+				const int barX = cx - barW / 2;
+				const int barY = tileTopLeft.y + 4;
+				const int fillW = std::max(1, barW * std::clamp(integrity, 0, 100) / 100);
+				const double pulse = 0.5 + 0.5 * std::sin(tSec * 4.5 + phase * 6.28);
+				const NAS2D::Color fillColor = critical
+					? NAS2D::Color{245, static_cast<uint8_t>(78.0 + pulse * 48.0), 72, 235}
+					: NAS2D::Color{242, 188, 78, 225};
+				renderer.drawBoxFilled(NAS2D::Rectangle<int>{{barX - 1, barY - 1}, {barW + 2, barH + 2}}, NAS2D::Color{10, 15, 24, 210});
+				renderer.drawBoxFilled(NAS2D::Rectangle<int>{{barX, barY}, {fillW, barH}}, fillColor);
+			}
 
 			if (integrity < 70)
 			{
@@ -423,7 +426,7 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 				tile.mapObject()->draw(position);
 				if (const auto* structure = dynamic_cast<const Structure*>(tile.mapObject()))
 				{
-					drawStructureEffects(renderer, *structure, position, tilePosition, tSec);
+					drawStructureEffects(renderer, *structure, position, tilePosition, tSec, mShowIntegrityBars);
 				}
 			}
 		}

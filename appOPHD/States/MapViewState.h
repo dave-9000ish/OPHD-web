@@ -268,6 +268,7 @@ private:
 	void onToggleCommRangeOverlay();
 	void onToggleRouteOverlay();
 	void onTogglePoliceOverlay();
+	void onToggleIntegrityOverlay();
 
 	void onNotificationClicked(const NotificationArea::Notification&);
 	void onShowResearchReport();
@@ -366,6 +367,7 @@ private:
 	Button mBtnToggleConnectedness;
 	Button mBtnToggleCommRangeOverlay;
 	Button mBtnTogglePoliceOverlay;
+	Button mBtnToggleIntegrityOverlay;
 
 	// Bare Control's use for ToolTips
 	Control mTooltipSystemButton;

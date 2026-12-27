@@ -183,6 +183,7 @@ MapViewState::MapViewState(GameState& gameState, SavedGameFile& saveGameFile, Ev
 	mBtnToggleConnectedness{Control::getImage("ui/icons/connection.png"), {this, &MapViewState::onToggleConnectedness}},
 	mBtnToggleCommRangeOverlay{Control::getImage("ui/icons/comm_overlay.png"), {this, &MapViewState::onToggleCommRangeOverlay}},
 	mBtnTogglePoliceOverlay{Control::getImage("ui/icons/police.png"), {this, &MapViewState::onTogglePoliceOverlay}},
+	mBtnToggleIntegrityOverlay{Control::getImage("ui/icons/integrity.png"), {this, &MapViewState::onToggleIntegrityOverlay}},
 	mCheatMenu{{this, &MapViewState::onCheatCodeEntry}},
 	mDiggerDirection{{this, &MapViewState::onDiggerSelectionDialog}},
 	mFileIoDialog{gameState.fileIoDialog()},
@@ -233,6 +234,7 @@ MapViewState::MapViewState(GameState& gameState, const PlanetAttributes& planetA
 	mBtnToggleConnectedness{Control::getImage("ui/icons/connection.png"), {this, &MapViewState::onToggleConnectedness}},
 	mBtnToggleCommRangeOverlay{Control::getImage("ui/icons/comm_overlay.png"), {this, &MapViewState::onToggleCommRangeOverlay}},
 	mBtnTogglePoliceOverlay{Control::getImage("ui/icons/police.png"), {this, &MapViewState::onTogglePoliceOverlay}},
+	mBtnToggleIntegrityOverlay{Control::getImage("ui/icons/integrity.png"), {this, &MapViewState::onToggleIntegrityOverlay}},
 	mCheatMenu{{this, &MapViewState::onCheatCodeEntry}},
 	mDiggerDirection{{this, &MapViewState::onDiggerSelectionDialog}},
 	mFileIoDialog{gameState.fileIoDialog()},
@@ -359,6 +361,7 @@ void MapViewState::configureDetailMap()
 	mDetailMap->oreHaulRoutes(mOreHaulRoutes.get());
 	const auto& config = NAS2D::Utility<NAS2D::Configuration>::get();
 	mDetailMap->ambientEffects(config["options"].get<bool>("ambient-effects", true));
+	mDetailMap->showIntegrityBars(mBtnToggleIntegrityOverlay.isPressed());
 
 	NAS2D::Color dustTint{215, 165, 128};
 	if (mPlanetAttributes.tilesetPath.find("merc") != std::string::npos)
@@ -616,6 +619,11 @@ void MapViewState::onKeyDown(NAS2D::KeyCode key, NAS2D::KeyModifier mod, bool /*
 
 		case NAS2D::KeyCode::O:
 			onToggleObjectivesDialog();
+			break;
+
+		case NAS2D::KeyCode::I:
+			mBtnToggleIntegrityOverlay.toggle(!mBtnToggleIntegrityOverlay.isPressed());
+			onToggleIntegrityOverlay();
 			break;
 
 		case NAS2D::KeyCode::Tab:
