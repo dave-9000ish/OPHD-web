@@ -16,7 +16,18 @@ public:
 	using ExtensionCompleteDelegate = NAS2D::Delegate<void(MineFacility*)>;
 
 public:
+	enum class MinePhase
+	{
+		Operating,
+		Extending,
+		DeepCoreDrilling,
+		DeepCoreActive,
+		Exhausted
+	};
+
 	MineFacility(Tile& tile);
+
+	MinePhase phase() const;
 
 	void maxDepth(int depth);
 	int maxDepth() const { return mMaxDepth; }

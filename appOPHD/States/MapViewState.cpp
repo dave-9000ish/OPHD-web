@@ -1970,7 +1970,7 @@ void MapViewState::updateRobots()
 			{
 				onRobotSelfDestruct(robot);
 			}
-			else if (robot.type() != RobotTypeIndex::Miner)
+			else if (!robot.idle())
 			{
 				onRobotBreakDown(robot);
 				robot.abortTask();
@@ -1987,20 +1987,23 @@ void MapViewState::updateRobots()
 		}
 		else if (robot.idle())
 		{
-			if (tile.mapObject() == &robot)
-			{
-				tile.removeMapObject();
-
-				onRobotTaskComplete(robot);
-			}
-
 			if (robot.taskCanceled())
 			{
+				if (tile.mapObject() == &robot)
+				{
+					tile.removeMapObject();
+				}
 				robot.abortTask();
 				populateRobotMenu();
 				robot.reset();
 
 				onRobotTaskCancel(robot);
+			}
+			else if (tile.mapObject() == &robot)
+			{
+				tile.removeMapObject();
+
+				onRobotTaskComplete(robot);
 			}
 		}
 	}

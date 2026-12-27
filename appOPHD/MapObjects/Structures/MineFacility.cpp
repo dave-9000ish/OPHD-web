@@ -56,6 +56,26 @@ bool MineFacility::nextExtendIsDeepCore() const
 }
 
 
+MineFacility::MinePhase MineFacility::phase() const
+{
+	if (mDigTurnsRemaining > 0)
+	{
+		return (mDeepCoreUnlocked && mOreDeposit->digDepth() == mMaxDepth)
+			? MinePhase::DeepCoreDrilling
+			: MinePhase::Extending;
+	}
+	if (isDeepCore())
+	{
+		return MinePhase::DeepCoreActive;
+	}
+	if (mOreDeposit->isExhausted())
+	{
+		return MinePhase::Exhausted;
+	}
+	return MinePhase::Operating;
+}
+
+
 bool MineFacility::isAtMaxStorageCapacity() const
 {
 	return storage() >= maxCapacity();
@@ -141,7 +161,7 @@ void MineFacility::think()
 bool MineFacility::canExtend() const
 {
 	const int effectiveMax = mDeepCoreUnlocked ? (mMaxDepth + 1) : mMaxDepth;
-	return (mOreDeposit->digDepth() < effectiveMax) && (mDigTurnsRemaining == 0);
+	return isOperable() && (mOreDeposit->digDepth() < effectiveMax) && (mDigTurnsRemaining == 0);
 }
 
 

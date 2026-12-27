@@ -160,17 +160,20 @@ void Robot::processTurn(TileMap& tileMap, StructureManager& structureManager)
 		return;
 	}
 
-	mTurnsToCompleteTask--;
-
-	if (mTurnsToCompleteTask == 0)
+	if (mTurnsToCompleteTask > 0)
 	{
-		onTaskComplete(tileMap, structureManager);
-		if (mTaskCompleteHandler) { mTaskCompleteHandler(*this); }
+		mTurnsToCompleteTask--;
+
+		if (mTurnsToCompleteTask == 0)
+		{
+			onTaskComplete(tileMap, structureManager);
+			if (mTaskCompleteHandler) { mTaskCompleteHandler(*this); }
+		}
 	}
 
 	mFuelCellAge++;
 
-	if (mFuelCellAge == 200)
+	if (mFuelCellAge >= 200)
 	{
 		die();
 	}

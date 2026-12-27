@@ -261,7 +261,7 @@ void MineReport::onShowExhausted()
 	lstMineFacilities.clear();
 	for (auto* mineFacility : mStructureManager.getStructures<MineFacility>())
 	{
-		if (mineFacility->oreDeposit().availableResources().isEmpty() && !mineFacility->isDeepCore())
+		if (mineFacility->phase() == MineFacility::MinePhase::Exhausted)
 		{
 			lstMineFacilities.addItem(mineFacility);
 			lstMineFacilities.last()->text = getStructureDescription(*mineFacility);

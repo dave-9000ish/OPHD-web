@@ -127,6 +127,11 @@ bool Structure::operational() const
 */
 void Structure::enable()
 {
+	if (destroyed() || underConstruction())
+	{
+		return;
+	}
+
 	if (forceIdle())
 	{
 		idle(IdleReason::PlayerSet);
@@ -356,7 +361,13 @@ void Structure::onConstructionComplete()
 void Structure::rebuild()
 {
 	mSprite.play(StructureStateConstruction);
+	mSprite.resume();
+	mSprite.color(NAS2D::Color::White);
 	mStructureState = StructureState::UnderConstruction;
+	mDisabledReason = DisabledReason::None;
+	mIdleReason = IdleReason::None;
+	mForcedIdle = false;
+	mIntegrity = 100;
 
 	age(1);
 }
@@ -401,6 +412,12 @@ void Structure::updateIntegrityDecay(float decayReduction, float breakdownReduct
 	}
 
 	const auto level = integrityLevel();
+	if (level <= IntegrityLevel::Destroyed && !destroyed())
+	{
+		destroy();
+		return;
+	}
+
 	if (level < IntegrityLevel::Worn && !disabled())
 	{
 		disable(DisabledReason::StructuralIntegrity);
@@ -412,10 +429,6 @@ void Structure::updateIntegrityDecay(float decayReduction, float breakdownReduct
 		{
 			destroy();
 		}
-	}
-	else if (level <= IntegrityLevel::Destroyed && !destroyed())
-	{
-		destroy();
 	}
 }
 
@@ -429,6 +442,9 @@ void Structure::destroy()
 {
 	mSprite.play(StructureStateDestroyed);
 	mStructureState = StructureState::Destroyed;
+	mDisabledReason = DisabledReason::None;
+	mIdleReason = IdleReason::None;
+	mForcedIdle = false;
 	mIntegrity = 0;
 }
 
