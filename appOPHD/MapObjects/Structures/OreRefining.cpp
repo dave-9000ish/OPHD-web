@@ -2,6 +2,7 @@
 
 #include <libOPHD/EnumIdleReason.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 
@@ -39,7 +40,9 @@ StorableResources OreRefining::storageCapacities() const
 
 void OreRefining::think()
 {
-	if (isIdle() && storage() < storageCapacities())
+	if (forceIdle()) { return; }
+
+	if (isIdle() && !(storage() >= storageCapacities()))
 	{
 		enable();
 	}
@@ -53,43 +56,41 @@ void OreRefining::think()
 
 void OreRefining::updateProduction()
 {
-	StorableResources converted{0};
 	auto& ore = production();
+	auto& stored = storage();
+	const int refinedCap = refinedOreStorageCapacity();
 
 	for (size_t i = 0; i < ore.resources.size(); ++i)
 	{
+		if (stored.resources[i] >= refinedCap)
+		{
+			continue;
+		}
+
 		if (ore.resources[i] >= SmeltingMinimumResourcesCount)
 		{
 			const int baseOutput = (i == 0) ? 11 : (SmeltingMinimumResourcesCount / OreConversionDivisor[i]);
 			const int boostedOutput = (mOutputBonus > 0.0f)
 				? std::max(baseOutput, static_cast<int>(std::lround(static_cast<float>(baseOutput) * (1.0f + mOutputBonus))))
 				: baseOutput;
-			converted.resources[i] = boostedOutput;
-			ore.resources[i] = ore.resources[i] - SmeltingMinimumResourcesCount;
+
+			const int freeSpace = refinedCap - stored.resources[i];
+			if (boostedOutput <= freeSpace)
+			{
+				stored.resources[i] += boostedOutput;
+				ore.resources[i] -= SmeltingMinimumResourcesCount;
+			}
+			else
+			{
+				const int rawConsumed = std::min(ore.resources[i], freeSpace * OreConversionDivisor[i]);
+				stored.resources[i] = refinedCap;
+				ore.resources[i] -= rawConsumed;
+			}
 		}
 	}
 
-	auto& stored = storage();
-	auto total = stored + converted;
-	auto capped = total.cap(refinedOreStorageCapacity());
-	auto overflow = total - capped;
-
-	stored = capped;
-
-	if (!overflow.isEmpty())
+	if (stored >= storageCapacities())
 	{
-		StorableResources deconvertedResources{
-			overflow.resources[0] * OreConversionDivisor[0],
-			overflow.resources[1] * OreConversionDivisor[1],
-			overflow.resources[2] * OreConversionDivisor[2],
-			overflow.resources[3] * OreConversionDivisor[3]
-		};
-
-		ore += deconvertedResources;
-
-		if (ore >= storageCapacities())
-		{
-			idle(IdleReason::InternalStorageFull);
-		}
+		idle(IdleReason::InternalStorageFull);
 	}
 }

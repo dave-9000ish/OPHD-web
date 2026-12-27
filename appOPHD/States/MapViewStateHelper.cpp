@@ -265,7 +265,7 @@ StorableResources addRefinedResources(StorableResources resourcesToAdd)
 	 * game before storage tanks are built. This ensure that the CC is in the storage
 	 * structure list and that it's always the first structure in the list.
 	 */
-	const auto structureIsOreStore = [](const Structure& structure) { return structure.isOreStore(); };
+	const auto structureIsOreStore = [](const Structure& structure) { return structure.isOreStore() && !structure.isSmelter(); };
 	const auto& storageStructures = NAS2D::Utility<StructureManager>::get().getStructures(structureIsOreStore);
 	for (auto* structure : storageStructures)
 	{
