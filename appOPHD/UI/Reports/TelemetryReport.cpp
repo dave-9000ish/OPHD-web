@@ -21,12 +21,13 @@ namespace
 {
 	constexpr NAS2D::Vector<int> RangeButtonSize{68, 24};
 	constexpr int OuterPad = 14;
-	constexpr int GridGap = 14;
+	constexpr int GridGap = 12;
+	constexpr int KpiGap = 10;
 
 	const NAS2D::Color ColorMorale{64, 204, 236};
 	const NAS2D::Color ColorCrimeMean{242, 188, 78};
 	const NAS2D::Color ColorCrimePeak{238, 92, 92};
-	const NAS2D::Color ColorPop{235, 244, 255};
+	const NAS2D::Color ColorPop{142, 206, 255};
 	const NAS2D::Color ColorBirth{82, 224, 146};
 	const NAS2D::Color ColorDeath{238, 92, 92};
 	const NAS2D::Color ColorFood{82, 224, 146};
@@ -35,6 +36,46 @@ namespace
 	const NAS2D::Color ColorCN{112, 168, 255};
 	const NAS2D::Color ColorRM{176, 134, 255};
 	const NAS2D::Color ColorRN{64, 204, 236};
+
+
+	int niceCeil(int rawValue)
+	{
+		if (rawValue <= 0) { return 10; }
+		const double padded = static_cast<double>(rawValue) * 1.12;
+		const double exp10 = std::pow(10.0, std::floor(std::log10(padded)));
+		const double frac = padded / exp10;
+		double nice = 10.0;
+		if (frac <= 1.0) { nice = 1.0; }
+		else if (frac <= 2.0) { nice = 2.0; }
+		else if (frac <= 2.5) { nice = 2.5; }
+		else if (frac <= 5.0) { nice = 5.0; }
+		else { nice = 10.0; }
+		return std::max(1, static_cast<int>(std::ceil(nice * exp10)));
+	}
+
+
+	int niceFloor(int rawValue)
+	{
+		if (rawValue <= 0) { return 0; }
+		const int step = std::max(1, niceCeil(rawValue) / 5);
+		return std::max(0, (rawValue / step) * step);
+	}
+
+
+	std::string formatSigned(int v)
+	{
+		return (v > 0 ? "+" : "") + std::to_string(v);
+	}
+
+
+	std::string moraleLabel(int m)
+	{
+		if (m >= 800) { return "Excellent"; }
+		if (m >= 600) { return "Good"; }
+		if (m >= 400) { return "Fair"; }
+		if (m >= 200) { return "Poor"; }
+		return "Critical";
+	}
 }
 
 
@@ -109,20 +150,25 @@ void TelemetryReport::onRangeAll() { setRange(TimeRange::All); }
 
 void TelemetryReport::updateLayout()
 {
-	const int topY = area().position.y + 12;
+	const int topY = area().position.y + 10;
 	const int btnRight = area().endPoint().x - OuterPad;
-	btnRangeAll.position({btnRight - btnRangeAll.size().x, topY + 2});
-	btnRange150.position({btnRangeAll.position().x - btnRange150.size().x - 6, topY + 2});
-	btnRange50.position({btnRange150.position().x - btnRange50.size().x - 6, topY + 2});
+	btnRangeAll.position({btnRight - btnRangeAll.size().x, topY + 3});
+	btnRange150.position({btnRangeAll.position().x - btnRange150.size().x - 6, topY + 3});
+	btnRange50.position({btnRange150.position().x - btnRange50.size().x - 6, topY + 3});
 
 	const int kpiY = topY + fontBigBold.height() + 8;
-	const int kpiH = 42;
-	mKpiRect = {{area().position.x + OuterPad, kpiY}, {area().size.x - OuterPad * 2, kpiH}};
+	const int kpiH = 68;
+	const int totalW = area().size.x - OuterPad * 2;
+	const int cardW = (totalW - KpiGap * 4) / 5;
+	for (int i = 0; i < 5; ++i)
+	{
+		const int w = (i == 4) ? (totalW - (cardW + KpiGap) * 4) : cardW;
+		mKpiCards[i] = {{area().position.x + OuterPad + i * (cardW + KpiGap), kpiY}, {w, kpiH}};
+	}
 
 	const int gridTop = kpiY + kpiH + GridGap;
-	const int gridW = area().size.x - OuterPad * 2;
-	const int gridH = std::max(160, area().endPoint().y - gridTop - OuterPad);
-	const int cellW = (gridW - GridGap) / 2;
+	const int gridH = std::max(180, area().endPoint().y - gridTop - OuterPad);
+	const int cellW = (totalW - GridGap) / 2;
 	const int cellH = (gridH - GridGap) / 2;
 
 	const int x0 = area().position.x + OuterPad;
@@ -145,161 +191,250 @@ void TelemetryReport::update()
 }
 
 
-void TelemetryReport::drawKpiStrip(NAS2D::Renderer& renderer) const
+void TelemetryReport::drawKpiCards(NAS2D::Renderer& renderer, const std::vector<ColonySnapshot>& slice) const
 {
-	reportTheme::drawPanelBox(renderer, mKpiRect);
-	renderer.drawBoxFilled(NAS2D::Rectangle<int>{mKpiRect.position, {3, mKpiRect.size.y}}, reportTheme::AccentCyan);
-
-	const int segW = mKpiRect.size.x / 5;
-	const auto drawKpi = [&](int idx, const std::string& label, const std::string& value, NAS2D::Color valColor)
+	const auto& smallFont = Control::getDefaultFont();
+	const auto drawCard = [&](int idx, NAS2D::Color accent, const std::string& label, const std::string& value, NAS2D::Color valColor, const std::string& sub, NAS2D::Color subColor)
 	{
-		const int x = mKpiRect.position.x + 14 + idx * segW;
-		if (idx > 0)
-		{
-			renderer.drawLine(
-				NAS2D::Point<int>{x - 8, mKpiRect.position.y + 8},
-				NAS2D::Point<int>{x - 8, mKpiRect.endPoint().y - 8},
-				reportTheme::DividerColor);
-		}
-		renderer.drawText(fontMedium, label, NAS2D::Point<int>{x, mKpiRect.position.y + 5}, reportTheme::TextMuted);
-		renderer.drawText(fontMediumBold, value, NAS2D::Point<int>{x, mKpiRect.position.y + 21}, valColor);
+		const auto& r = mKpiCards[idx];
+		renderer.drawBoxFilled(r, NAS2D::Color{17, 24, 36, 245});
+		renderer.drawBox(r, NAS2D::Color{42, 56, 76});
+		renderer.drawBoxFilled(NAS2D::Rectangle<int>{r.position, {r.size.x, 2}}, accent);
+
+		renderer.drawText(smallFont, label, NAS2D::Point<int>{r.position.x + 12, r.position.y + 7}, reportTheme::TextMuted);
+		renderer.drawText(fontMediumBold, value, NAS2D::Point<int>{r.position.x + 12, r.position.y + 24}, valColor);
+		renderer.drawText(smallFont, sub, NAS2D::Point<int>{r.position.x + 12, r.position.y + 48}, subColor);
 	};
 
-	if (!mColonyHistory || mColonyHistory->empty())
+	if (slice.empty())
 	{
-		drawKpi(0, "Population", "--", reportTheme::TextSecondary);
-		drawKpi(1, "Morale", "--", reportTheme::TextSecondary);
-		drawKpi(2, "Mean Crime", "--", reportTheme::TextSecondary);
-		drawKpi(3, "Food Stored", "--", reportTheme::TextSecondary);
-		drawKpi(4, "Power Spare", "--", reportTheme::TextSecondary);
+		drawCard(0, ColorPop, "POPULATION", "--", reportTheme::TextSecondary, "No history yet", reportTheme::TextMuted);
+		drawCard(1, ColorMorale, "MORALE", "--", reportTheme::TextSecondary, "Advance turns", reportTheme::TextMuted);
+		drawCard(2, ColorCrimeMean, "CRIME", "--", reportTheme::TextSecondary, "--", reportTheme::TextMuted);
+		drawCard(3, ColorFood, "FOOD STORED", "--", reportTheme::TextSecondary, "--", reportTheme::TextMuted);
+		drawCard(4, ColorPower, "POWER SPARE", "--", reportTheme::TextSecondary, "--", reportTheme::TextMuted);
 		return;
 	}
 
-	const auto& s = mColonyHistory->snapshots().back();
-	const auto crimeCol = s.meanCrime >= 35 ? ColorCrimePeak : (s.meanCrime >= 18 ? ColorCrimeMean : ColorFood);
-	const auto powerCol = s.powerAvailable < 0 ? ColorCrimePeak : (s.powerAvailable <= 5 ? ColorCrimeMean : ColorFood);
-	const auto moraleCol = s.morale < 350 ? ColorCrimePeak : (s.morale < 500 ? ColorCrimeMean : ColorMorale);
+	const auto& first = slice.front();
+	const auto& last = slice.back();
 
-	drawKpi(0, "Population (Turn " + std::to_string(s.turn) + ")", std::to_string(s.population), ColorPop);
-	drawKpi(1, "Morale", std::to_string(s.morale) + " / 1000", moraleCol);
-	drawKpi(2, "Mean / Peak Crime", std::to_string(s.meanCrime) + "% / " + std::to_string(s.maxCrime) + "%", crimeCol);
-	drawKpi(3, "Food Stored", std::to_string(s.food) + " / " + std::to_string(s.foodCapacity), ColorFood);
-	drawKpi(4, "Power Spare", std::to_string(s.powerAvailable) + " / " + std::to_string(s.powerProduction), powerCol);
+	// Population card
+	const int popDelta = last.population - first.population;
+	const std::string popSub = "Turn " + std::to_string(last.turn) + "  |  " + formatSigned(popDelta) + " window";
+	const NAS2D::Color popSubCol = popDelta > 0 ? ColorFood : (popDelta < 0 ? ColorCrimePeak : reportTheme::TextMuted);
+	drawCard(0, ColorPop, "POPULATION", std::to_string(last.population), reportTheme::TextPrimary, popSub, popSubCol);
+
+	// Morale card
+	const auto moraleCol = last.morale < 350 ? ColorCrimePeak : (last.morale < 550 ? ColorCrimeMean : ColorMorale);
+	const int moraleDelta = last.morale - first.morale;
+	drawCard(
+		1,
+		moraleCol,
+		"MORALE",
+		std::to_string(last.morale) + " / 1000",
+		moraleCol,
+		moraleLabel(last.morale) + "  |  " + formatSigned(moraleDelta),
+		moraleDelta >= 0 ? reportTheme::TextSecondary : ColorCrimeMean);
+
+	// Crime card
+	const auto crimeCol = last.meanCrime >= 35 ? ColorCrimePeak : (last.meanCrime >= 18 ? ColorCrimeMean : ColorFood);
+	const int crimeDelta = last.meanCrime - first.meanCrime;
+	const std::string crimeStatus = (last.meanCrime >= 40) ? "High" : (crimeDelta > 2 ? "Rising" : (crimeDelta < -2 ? "Falling" : "Stable"));
+	drawCard(
+		2,
+		crimeCol,
+		"CRIME (AVG / PEAK)",
+		std::to_string(last.meanCrime) + "% / " + std::to_string(last.maxCrime) + "%",
+		crimeCol,
+		crimeStatus + "  |  " + formatSigned(crimeDelta) + "%",
+		crimeDelta > 0 ? ColorCrimePeak : reportTheme::TextSecondary);
+
+	// Food card
+	const int foodDelta = last.food - first.food;
+	const int turnsSpan = std::max(1, last.turn - first.turn);
+	const int foodPerTurn = (slice.size() > 1) ? static_cast<int>(std::lround(static_cast<double>(foodDelta) / static_cast<double>(turnsSpan))) : 0;
+	const int runway = (mColonyHistory) ? mColonyHistory->estimatedFoodTurnsLeft() : -1;
+	const std::string foodSub = (runway > 0)
+		? (formatSigned(foodPerTurn) + "/t  |  ~" + std::to_string(runway) + "t left")
+		: (formatSigned(foodPerTurn) + "/t avg");
+	const auto foodCol = (runway > 0 && runway <= 15) ? ColorCrimePeak : (foodPerTurn < 0 ? ColorCrimeMean : ColorFood);
+	drawCard(
+		3,
+		foodCol,
+		"FOOD STORED",
+		std::to_string(last.food) + " / " + std::to_string(last.foodCapacity),
+		ColorFood,
+		foodSub,
+		foodPerTurn < 0 ? ColorCrimeMean : reportTheme::TextSecondary);
+
+	// Power card
+	const int marginPct = (last.powerProduction > 0) ? (last.powerAvailable * 100 / last.powerProduction) : 0;
+	const auto powerCol = last.powerAvailable < 0 ? ColorCrimePeak : (marginPct < 10 ? ColorCrimeMean : ColorFood);
+	drawCard(
+		4,
+		powerCol,
+		"POWER SPARE",
+		std::to_string(last.powerAvailable) + " / " + std::to_string(last.powerProduction),
+		powerCol,
+		std::to_string(marginPct) + "% grid margin",
+		marginPct < 10 ? ColorCrimeMean : reportTheme::TextSecondary);
 }
 
 
 void TelemetryReport::drawChart(
 	NAS2D::Renderer& renderer,
 	const NAS2D::Rectangle<int>& cardRect,
-	const std::string& title,
 	const std::vector<ColonySnapshot>& slice,
-	const std::vector<Series>& series,
-	int fixedMin,
-	int fixedMax,
-	int guideLineValue,
-	NAS2D::Color guideLineColor,
-	const std::vector<int>* barPos,
-	const std::vector<int>* barNeg) const
+	const ChartConfig& cfg) const
 {
-	reportTheme::drawPanelBox(renderer, cardRect);
-	renderer.drawBoxFilled(NAS2D::Rectangle<int>{cardRect.position, {cardRect.size.x, 2}}, reportTheme::AccentCyan);
+	renderer.drawBoxFilled(cardRect, NAS2D::Color{15, 22, 33, 245});
+	renderer.drawBox(cardRect, NAS2D::Color{40, 54, 74});
+	renderer.drawBoxFilled(NAS2D::Rectangle<int>{cardRect.position, {cardRect.size.x, 2}}, cfg.accent);
 
 	const auto& smallFont = Control::getDefaultFont();
-	const int headerY = cardRect.position.y + 8;
-	renderer.drawText(fontMediumBold, title, NAS2D::Point<int>{cardRect.position.x + 12, headerY}, reportTheme::TextPrimary);
+	const int headerY = cardRect.position.y + 9;
+	renderer.drawText(fontMediumBold, cfg.title, NAS2D::Point<int>{cardRect.position.x + 12, headerY}, reportTheme::TextPrimary);
 
-	// Legend right-aligned in card header
-	int lx = cardRect.endPoint().x - 12;
-	for (auto it = series.rbegin(); it != series.rend(); ++it)
+	// Small window-delta badge next to title for primary series
+	if (!slice.empty() && !cfg.series.empty() && cfg.series.front().values.size() == slice.size() && slice.size() > 1)
 	{
-		const int tw = smallFont.width(it->name);
+		const auto& prim = cfg.series.front();
+		const int delta = prim.values.back() - prim.values.front();
+		const std::string badgeText = formatSigned(delta) + prim.unitSuffix;
+		const int bx = cardRect.position.x + 12 + fontMediumBold.width(cfg.title) + 10;
+		const int bw = smallFont.width(badgeText) + 10;
+		const NAS2D::Color bCol = (delta > 0) ? ColorFood : ((delta < 0) ? ColorCrimePeak : reportTheme::TextMuted);
+		const NAS2D::Rectangle<int> bRect{{bx, headerY + 1}, {bw, smallFont.height() + 2}};
+		if (bRect.endPoint().x < cardRect.endPoint().x - 160)
+		{
+			renderer.drawBoxFilled(
+				bRect,
+				NAS2D::Color{
+					static_cast<uint8_t>(bCol.red / 5),
+					static_cast<uint8_t>(bCol.green / 5),
+					static_cast<uint8_t>(bCol.blue / 5),
+					220});
+			renderer.drawBox(bRect, NAS2D::Color{bCol.red, bCol.green, bCol.blue, 140});
+			renderer.drawText(smallFont, badgeText, NAS2D::Point<int>{bx + 5, headerY + 2}, bCol);
+		}
+	}
+
+	// Legend right-aligned in header
+	int lx = cardRect.endPoint().x - 12;
+	if (cfg.barPos && cfg.barNeg)
+	{
+		const std::string dl = "Deaths";
+		lx -= smallFont.width(dl);
+		renderer.drawText(smallFont, dl, NAS2D::Point<int>{lx, headerY + 2}, reportTheme::TextSecondary);
+		lx -= 10;
+		renderer.drawBoxFilled(NAS2D::Rectangle<int>{{lx, headerY + 5}, {6, 8}}, ColorDeath);
+		lx -= 10;
+
+		const std::string bl = "Births";
+		lx -= smallFont.width(bl);
+		renderer.drawText(smallFont, bl, NAS2D::Point<int>{lx, headerY + 2}, reportTheme::TextSecondary);
+		lx -= 10;
+		renderer.drawBoxFilled(NAS2D::Rectangle<int>{{lx, headerY + 5}, {6, 8}}, ColorBirth);
+		lx -= 10;
+	}
+
+	for (auto it = cfg.series.rbegin(); it != cfg.series.rend(); ++it)
+	{
+		std::string lbl = it->name;
+		if (cfg.showLiveValuesInLegend && !it->values.empty())
+		{
+			lbl += " " + std::to_string(it->values.back()) + it->unitSuffix;
+		}
+		const int tw = smallFont.width(lbl);
 		lx -= tw;
-		renderer.drawText(smallFont, it->name, NAS2D::Point<int>{lx, headerY + 2}, reportTheme::TextSecondary);
-		lx -= 11;
+		renderer.drawText(smallFont, lbl, NAS2D::Point<int>{lx, headerY + 2}, cfg.showLiveValuesInLegend ? it->color : reportTheme::TextSecondary);
+		lx -= 10;
 		renderer.drawBoxFilled(NAS2D::Rectangle<int>{{lx, headerY + 6}, {7, 7}}, it->color);
 		lx -= 10;
 	}
 
-	const int plotLeft = cardRect.position.x + 44;
-	const int plotRight = cardRect.endPoint().x - 14;
+	const int plotLeft = cardRect.position.x + 48;
+	const int plotRight = cardRect.endPoint().x - (cfg.dualAxis ? 42 : 14);
 	const int plotTop = cardRect.position.y + 40;
-	const int plotBottom = cardRect.endPoint().y - 24;
-	const int plotW = std::max(20, plotRight - plotLeft);
-	const int plotH = std::max(20, plotBottom - plotTop);
+	const int plotBottom = cardRect.endPoint().y - 26;
+	const int plotW = std::max(24, plotRight - plotLeft);
+	const int plotH = std::max(24, plotBottom - plotTop);
 	const NAS2D::Rectangle<int> plotRect{{plotLeft, plotTop}, {plotW, plotH}};
 
-	renderer.drawBoxFilled(plotRect, NAS2D::Color{11, 17, 27, 240});
-	renderer.drawBox(plotRect, NAS2D::Color{36, 50, 70});
+	renderer.drawBoxFilled(plotRect, NAS2D::Color{10, 15, 24, 245});
+	renderer.drawBox(plotRect, NAS2D::Color{34, 48, 68});
 
 	if (slice.empty())
 	{
 		const std::string hint = "Advance turns to build colony history";
-		renderer.drawText(smallFont, hint, NAS2D::Point<int>{plotLeft + (plotW - smallFont.width(hint)) / 2, plotTop + plotH / 2 - smallFont.height() / 2}, reportTheme::TextMuted);
+		renderer.drawText(
+			smallFont,
+			hint,
+			NAS2D::Point<int>{plotLeft + (plotW - smallFont.width(hint)) / 2, plotTop + plotH / 2 - smallFont.height() / 2},
+			reportTheme::TextMuted);
 		return;
 	}
 
-	int minVal = fixedMin;
-	int maxVal = fixedMax;
-	if (fixedMin < 0 || fixedMax < 0)
+	// Compute left axis range with nice rounding & 12% top headroom
+	int minL = cfg.fixedMin;
+	int maxL = cfg.fixedMax;
+	if (cfg.fixedMin < 0 || cfg.fixedMax < 0)
 	{
 		int dataMin = 0;
 		int dataMax = 10;
 		bool first = true;
-		for (const auto& s : series)
+		for (const auto& s : cfg.series)
 		{
+			if (s.rightAxis) { continue; }
 			for (const int v : s.values)
 			{
-				if (first)
-				{
-					dataMin = v;
-					dataMax = v;
-					first = false;
-				}
-				else
-				{
-					dataMin = std::min(dataMin, v);
-					dataMax = std::max(dataMax, v);
-				}
+				if (first) { dataMin = v; dataMax = v; first = false; }
+				else { dataMin = std::min(dataMin, v); dataMax = std::max(dataMax, v); }
 			}
 		}
-		if (fixedMin < 0) { minVal = std::min(0, dataMin); }
-		if (fixedMax < 0) { maxVal = std::max(dataMax, minVal + 10); }
-	}
-	if (maxVal <= minVal)
-	{
-		maxVal = minVal + 1;
-	}
-
-	// Horizontal gridlines & Y labels (0%, 50%, 100%)
-	for (int step = 0; step <= 2; ++step)
-	{
-		const int gy = plotBottom - (plotH * step) / 2;
-		if (step == 1)
+		if (cfg.fixedMin < 0)
 		{
-			renderer.drawLine(NAS2D::Point<int>{plotLeft + 1, gy}, NAS2D::Point<int>{plotRight - 1, gy}, NAS2D::Color{24, 34, 48});
+			minL = cfg.autoZoomMin ? niceFloor(std::max(0, dataMin - std::max(2, (dataMax - dataMin) / 4))) : std::min(0, dataMin);
 		}
-		const int val = minVal + (maxVal - minVal) * step / 2;
-		const std::string lbl = std::to_string(val);
-		renderer.drawText(smallFont, lbl, NAS2D::Point<int>{plotLeft - smallFont.width(lbl) - 6, gy - smallFont.height() / 2}, reportTheme::TextMuted);
-	}
-
-	// X-axis turn labels
-	const std::string firstTurnLbl = "T" + std::to_string(slice.front().turn);
-	const std::string lastTurnLbl = "T" + std::to_string(slice.back().turn);
-	renderer.drawText(smallFont, firstTurnLbl, NAS2D::Point<int>{plotLeft, plotBottom + 5}, reportTheme::TextMuted);
-	renderer.drawText(smallFont, lastTurnLbl, NAS2D::Point<int>{plotRight - smallFont.width(lastTurnLbl), plotBottom + 5}, reportTheme::TextMuted);
-
-	// Optional threshold guide line
-	if (guideLineValue >= minVal && guideLineValue <= maxVal)
-	{
-		const float frac = static_cast<float>(guideLineValue - minVal) / static_cast<float>(maxVal - minVal);
-		const int gy = plotBottom - static_cast<int>(frac * static_cast<float>(plotH));
-		for (int gx = plotLeft + 2; gx < plotRight - 2; gx += 10)
+		if (cfg.fixedMax < 0)
 		{
-			renderer.drawLine(
-				NAS2D::Point<int>{gx, gy},
-				NAS2D::Point<int>{std::min(plotRight - 2, gx + 5), gy},
-				NAS2D::Color{guideLineColor.red, guideLineColor.green, guideLineColor.blue, 140});
+			maxL = niceCeil(std::max(dataMax, minL + 8));
+		}
+	}
+	if (maxL <= minL) { maxL = minL + 10; }
+
+	const int minR = cfg.rightMin;
+	const int maxR = std::max(minR + 1, cfg.rightMax);
+
+	// 4 horizontal gridlines (0%, 25%, 50%, 75%, 100%)
+	for (int step = 0; step <= 4; ++step)
+	{
+		const int gy = plotBottom - (plotH * step) / 4;
+		if (step > 0 && step < 4)
+		{
+			renderer.drawLine(NAS2D::Point<int>{plotLeft + 1, gy}, NAS2D::Point<int>{plotRight - 1, gy}, NAS2D::Color{22, 32, 46});
+		}
+		if (step % 2 == 0)
+		{
+			const int valL = minL + (maxL - minL) * step / 4;
+			const std::string lblL = std::to_string(valL);
+			renderer.drawText(
+				smallFont,
+				lblL,
+				NAS2D::Point<int>{plotLeft - smallFont.width(lblL) - 6, gy - smallFont.height() / 2},
+				cfg.dualAxis ? ColorMorale : reportTheme::TextMuted);
+
+			if (cfg.dualAxis)
+			{
+				const int valR = minR + (maxR - minR) * step / 4;
+				const std::string lblR = std::to_string(std::min(100, valR)) + "%";
+				renderer.drawText(
+					smallFont,
+					lblR,
+					NAS2D::Point<int>{plotRight + 6, gy - smallFont.height() / 2},
+					ColorCrimeMean);
+			}
 		}
 	}
 
@@ -308,56 +443,130 @@ void TelemetryReport::drawChart(
 	{
 		return (n > 1) ? (plotLeft + static_cast<int>(static_cast<std::size_t>(plotW) * i / (n - 1))) : (plotLeft + plotW / 2);
 	};
-	auto yFor = [&](int val) -> int
+	auto yFor = [&](int val, bool rightAxis) -> int
 	{
-		const int clamped = std::clamp(val, minVal, maxVal);
-		const float frac = static_cast<float>(clamped - minVal) / static_cast<float>(maxVal - minVal);
+		const int mn = rightAxis ? minR : minL;
+		const int mx = rightAxis ? maxR : maxL;
+		const int clamped = std::clamp(val, mn, mx);
+		const float frac = static_cast<float>(clamped - mn) / static_cast<float>(mx - mn);
 		return plotBottom - static_cast<int>(frac * static_cast<float>(plotH));
 	};
 
-	// Optional subtle birth/death bars at bottom of plot
-	if (barPos && barNeg && barPos->size() == n && barNeg->size() == n)
+	// Intermediate X-axis turn ticks & subtle vertical gridlines
+	const int tickCount = (n <= 4) ? static_cast<int>(n) : 5;
+	for (int t = 0; t < tickCount; ++t)
 	{
-		int maxBar = 1;
-		for (std::size_t i = 0; i < n; ++i)
+		const std::size_t idx = (tickCount > 1 && n > 1) ? (static_cast<std::size_t>(t) * (n - 1) / static_cast<std::size_t>(tickCount - 1)) : 0;
+		const int tx = xFor(idx);
+		if (t > 0 && t < tickCount - 1)
 		{
-			maxBar = std::max(maxBar, std::max((*barPos)[i], (*barNeg)[i]));
+			renderer.drawLine(NAS2D::Point<int>{tx, plotTop + 1}, NAS2D::Point<int>{tx, plotBottom - 1}, NAS2D::Color{18, 27, 40});
 		}
-		const int maxBarH = std::max(10, plotH / 4);
-		for (std::size_t i = 0; i < n; ++i)
+		const std::string tl = "T" + std::to_string(slice[idx].turn);
+		int lxPos = tx - smallFont.width(tl) / 2;
+		if (t == 0) { lxPos = plotLeft; }
+		else if (t == tickCount - 1) { lxPos = plotRight - smallFont.width(tl); }
+		renderer.drawText(smallFont, tl, NAS2D::Point<int>{lxPos, plotBottom + 5}, reportTheme::TextMuted);
+	}
+
+	// Optional dashed threshold line
+	if (cfg.guideValue >= (cfg.guideOnRightAxis ? minR : minL) && cfg.guideValue <= (cfg.guideOnRightAxis ? maxR : maxL))
+	{
+		const int gy = yFor(cfg.guideValue, cfg.guideOnRightAxis);
+		for (int gx = plotLeft + 2; gx < plotRight - 2; gx += 10)
 		{
-			const int bx = xFor(i);
-			if ((*barPos)[i] > 0)
+			renderer.drawLine(
+				NAS2D::Point<int>{gx, gy},
+				NAS2D::Point<int>{std::min(plotRight - 2, gx + 5), gy},
+				NAS2D::Color{cfg.guideColor.red, cfg.guideColor.green, cfg.guideColor.blue, 145});
+		}
+		if (!cfg.guideLabel.empty())
+		{
+			renderer.drawText(
+				smallFont,
+				cfg.guideLabel,
+				NAS2D::Point<int>{plotLeft + 6, gy - smallFont.height() - 1},
+				NAS2D::Color{cfg.guideColor.red, cfg.guideColor.green, cfg.guideColor.blue, 200});
+		}
+	}
+
+	// Optional soft translucent gradient area fills under primary curve(s)
+	if (n > 1)
+	{
+		for (const auto& s : cfg.series)
+		{
+			if (!s.areaFill || s.values.size() != n) { continue; }
+			const int stepPx = 3;
+			for (int px = plotLeft + 1; px < plotRight - 1; px += stepPx)
 			{
-				const int bh = std::max(2, (*barPos)[i] * maxBarH / maxBar);
-				renderer.drawBoxFilled(NAS2D::Rectangle<int>{{bx - 2, plotBottom - bh}, {2, bh}}, NAS2D::Color{82, 224, 146, 150});
-			}
-			if ((*barNeg)[i] > 0)
-			{
-				const int bh = std::max(2, (*barNeg)[i] * maxBarH / maxBar);
-				renderer.drawBoxFilled(NAS2D::Rectangle<int>{{bx, plotBottom - bh}, {2, bh}}, NAS2D::Color{238, 92, 92, 165});
+				const float tPos = static_cast<float>(px - plotLeft) * static_cast<float>(n - 1) / static_cast<float>(plotW);
+				const std::size_t i0 = std::min(n - 2, static_cast<std::size_t>(tPos));
+				const float frac = tPos - static_cast<float>(i0);
+				const float vInterp = static_cast<float>(s.values[i0]) * (1.0f - frac) + static_cast<float>(s.values[i0 + 1]) * frac;
+				const int py = yFor(static_cast<int>(std::lround(vInterp)), s.rightAxis);
+				const int h = std::max(0, plotBottom - py);
+				if (h <= 2) { continue; }
+				const int band1 = std::max(1, h / 4);
+				const int band2 = std::max(1, h / 4);
+				const int band3 = std::max(1, h / 4);
+				const int band4 = std::max(0, h - band1 - band2 - band3);
+				renderer.drawBoxFilled(NAS2D::Rectangle<int>{{px, py}, {stepPx, band1}}, NAS2D::Color{s.color.red, s.color.green, s.color.blue, 44});
+				renderer.drawBoxFilled(NAS2D::Rectangle<int>{{px, py + band1}, {stepPx, band2}}, NAS2D::Color{s.color.red, s.color.green, s.color.blue, 26});
+				renderer.drawBoxFilled(NAS2D::Rectangle<int>{{px, py + band1 + band2}, {stepPx, band3}}, NAS2D::Color{s.color.red, s.color.green, s.color.blue, 14});
+				if (band4 > 0)
+				{
+					renderer.drawBoxFilled(NAS2D::Rectangle<int>{{px, py + band1 + band2 + band3}, {stepPx, band4}}, NAS2D::Color{s.color.red, s.color.green, s.color.blue, 6});
+				}
 			}
 		}
 	}
 
-	// Draw data series polylines
-	for (const auto& s : series)
+	// Optional crisp Births / Deaths mini-bars along bottom band
+	if (cfg.barPos && cfg.barNeg && cfg.barPos->size() == n && cfg.barNeg->size() == n)
+	{
+		int maxBar = 1;
+		for (std::size_t i = 0; i < n; ++i)
+		{
+			maxBar = std::max(maxBar, std::max((*cfg.barPos)[i], (*cfg.barNeg)[i]));
+		}
+		const int maxBarH = std::max(14, plotH * 28 / 100);
+		for (std::size_t i = 0; i < n; ++i)
+		{
+			const int bx = std::clamp(xFor(i), plotLeft + 5, plotRight - 6);
+			if ((*cfg.barPos)[i] > 0)
+			{
+				const int bh = std::max(3, (*cfg.barPos)[i] * maxBarH / maxBar);
+				renderer.drawBoxFilled(NAS2D::Rectangle<int>{{bx - 4, plotBottom - bh}, {4, bh}}, NAS2D::Color{ColorBirth.red, ColorBirth.green, ColorBirth.blue, 165});
+			}
+			if ((*cfg.barNeg)[i] > 0)
+			{
+				const int bh = std::max(3, (*cfg.barNeg)[i] * maxBarH / maxBar);
+				renderer.drawBoxFilled(NAS2D::Rectangle<int>{{bx + 1, plotBottom - bh}, {4, bh}}, NAS2D::Color{ColorDeath.red, ColorDeath.green, ColorDeath.blue, 175});
+			}
+		}
+	}
+
+	// Crisp double-stroke polylines + live end dot
+	for (const auto& s : cfg.series)
 	{
 		if (s.values.size() != n) { continue; }
 		if (n == 1)
 		{
-			const NAS2D::Point<int> p{xFor(0), yFor(s.values[0])};
+			const NAS2D::Point<int> p{xFor(0), yFor(s.values[0], s.rightAxis)};
 			renderer.drawBoxFilled(NAS2D::Rectangle<int>{{p.x - 3, p.y - 3}, {6, 6}}, s.color);
 			continue;
 		}
-		NAS2D::Point<int> prev{xFor(0), yFor(s.values[0])};
+		NAS2D::Point<int> prev{xFor(0), yFor(s.values[0], s.rightAxis)};
 		for (std::size_t i = 1; i < n; ++i)
 		{
-			const NAS2D::Point<int> curr{xFor(i), yFor(s.values[i])};
+			const NAS2D::Point<int> curr{xFor(i), yFor(s.values[i], s.rightAxis)};
+			renderer.drawLine(NAS2D::Point<int>{prev.x, prev.y + 1}, NAS2D::Point<int>{curr.x, curr.y + 1}, NAS2D::Color{s.color.red, s.color.green, s.color.blue, 95});
 			renderer.drawLine(prev, curr, s.color);
-			renderer.drawLine(NAS2D::Point<int>{prev.x, prev.y + 1}, NAS2D::Point<int>{curr.x, curr.y + 1}, NAS2D::Color{s.color.red, s.color.green, s.color.blue, 140});
 			prev = curr;
 		}
+		// Terminal live point dot
+		renderer.drawBoxFilled(NAS2D::Rectangle<int>{{prev.x - 3, prev.y - 3}, {7, 7}}, NAS2D::Color{s.color.red, s.color.green, s.color.blue, 90});
+		renderer.drawBoxFilled(NAS2D::Rectangle<int>{{prev.x - 2, prev.y - 2}, {5, 5}}, s.color);
 	}
 
 	// Interactive hover crosshair & tooltip
@@ -367,42 +576,51 @@ void TelemetryReport::drawChart(
 			? static_cast<std::size_t>(std::clamp(static_cast<int>(std::lround(static_cast<double>(mMousePos.x - plotLeft) * static_cast<double>(n - 1) / static_cast<double>(plotW))), 0, static_cast<int>(n - 1)))
 			: 0;
 		const int cx = xFor(idx);
-		renderer.drawLine(NAS2D::Point<int>{cx, plotTop + 1}, NAS2D::Point<int>{cx, plotBottom - 1}, NAS2D::Color{64, 204, 236, 170});
+		renderer.drawLine(NAS2D::Point<int>{cx, plotTop + 1}, NAS2D::Point<int>{cx, plotBottom - 1}, NAS2D::Color{64, 204, 236, 175});
 
-		for (const auto& s : series)
+		for (const auto& s : cfg.series)
 		{
 			if (s.values.size() != n) { continue; }
-			const int cy = yFor(s.values[idx]);
-			renderer.drawBoxFilled(NAS2D::Rectangle<int>{{cx - 3, cy - 3}, {6, 6}}, s.color);
-			renderer.drawBox(NAS2D::Rectangle<int>{{cx - 3, cy - 3}, {6, 6}}, NAS2D::Color::White);
+			const int cy = yFor(s.values[idx], s.rightAxis);
+			renderer.drawBoxFilled(NAS2D::Rectangle<int>{{cx - 3, cy - 3}, {7, 7}}, s.color);
+			renderer.drawBox(NAS2D::Rectangle<int>{{cx - 3, cy - 3}, {7, 7}}, NAS2D::Color::White);
 		}
 
-		// Tooltip card
-		int tipW = smallFont.width("Turn " + std::to_string(slice[idx].turn)) + 16;
-		for (const auto& s : series)
+		std::vector<std::pair<std::string, NAS2D::Color>> tipRows;
+		for (const auto& s : cfg.series)
 		{
-			const std::string row = s.name + ": " + std::to_string(s.values[idx]);
-			tipW = std::max(tipW, smallFont.width(row) + 22);
+			tipRows.push_back({s.name + ": " + std::to_string(s.values[idx]) + s.unitSuffix, s.color});
 		}
-		const int tipH = static_cast<int>(series.size() + 1) * (smallFont.height() + 2) + 10;
-		int tx = cx + 10;
+		if (cfg.barPos && cfg.barNeg && cfg.barPos->size() == n && cfg.barNeg->size() == n)
+		{
+			tipRows.push_back({"Births: +" + std::to_string((*cfg.barPos)[idx]), ColorBirth});
+			tipRows.push_back({"Deaths: -" + std::to_string((*cfg.barNeg)[idx]), ColorDeath});
+		}
+
+		int tipW = smallFont.width("Turn " + std::to_string(slice[idx].turn)) + 20;
+		for (const auto& [txt, _] : tipRows)
+		{
+			tipW = std::max(tipW, smallFont.width(txt) + 26);
+		}
+		const int tipH = static_cast<int>(tipRows.size() + 1) * (smallFont.height() + 3) + 10;
+		int tx = cx + 12;
 		if (tx + tipW > plotRight)
 		{
-			tx = cx - tipW - 10;
+			tx = cx - tipW - 12;
 		}
 		const int ty = plotTop + 8;
 		const NAS2D::Rectangle<int> tipRect{{tx, ty}, {tipW, tipH}};
-		renderer.drawBoxFilled(tipRect, NAS2D::Color{12, 18, 28, 240});
+		renderer.drawBoxFilled(tipRect, NAS2D::Color{11, 16, 26, 245});
 		renderer.drawBox(tipRect, reportTheme::AccentCyan);
 
 		int ry = ty + 5;
-		renderer.drawText(smallFont, "Turn " + std::to_string(slice[idx].turn), NAS2D::Point<int>{tx + 8, ry}, reportTheme::TextPrimary);
-		ry += smallFont.height() + 2;
-		for (const auto& s : series)
+		renderer.drawText(smallFont, "Turn " + std::to_string(slice[idx].turn), NAS2D::Point<int>{tx + 9, ry}, reportTheme::TextPrimary);
+		ry += smallFont.height() + 3;
+		for (const auto& [txt, col] : tipRows)
 		{
-			renderer.drawBoxFilled(NAS2D::Rectangle<int>{{tx + 8, ry + 4}, {6, 6}}, s.color);
-			renderer.drawText(smallFont, s.name + ": " + std::to_string(s.values[idx]), NAS2D::Point<int>{tx + 18, ry}, s.color);
-			ry += smallFont.height() + 2;
+			renderer.drawBoxFilled(NAS2D::Rectangle<int>{{tx + 9, ry + 4}, {6, 6}}, col);
+			renderer.drawText(smallFont, txt, NAS2D::Point<int>{tx + 20, ry}, col);
+			ry += smallFont.height() + 3;
 		}
 	}
 }
@@ -410,9 +628,6 @@ void TelemetryReport::drawChart(
 
 void TelemetryReport::draw(NAS2D::Renderer& renderer) const
 {
-	renderer.drawText(fontBigBold, "Colony Telemetry", NAS2D::Point<int>{area().position.x + OuterPad, area().position.y + 10}, reportTheme::TextPrimary);
-	drawKpiStrip(renderer);
-
 	std::vector<ColonySnapshot> slice;
 	if (mColonyHistory && !mColonyHistory->empty())
 	{
@@ -423,9 +638,12 @@ void TelemetryReport::draw(NAS2D::Renderer& renderer) const
 		slice.assign(all.end() - static_cast<std::ptrdiff_t>(count), all.end());
 	}
 
+	renderer.drawText(fontBigBold, "Colony Telemetry", NAS2D::Point<int>{area().position.x + OuterPad, area().position.y + 10}, reportTheme::TextPrimary);
+	drawKpiCards(renderer, slice);
+
 	std::vector<int> moraleVals;
-	std::vector<int> crimeMeanScaled;
-	std::vector<int> crimePeakScaled;
+	std::vector<int> crimeMeanVals;
+	std::vector<int> crimePeakVals;
 	std::vector<int> popVals;
 	std::vector<int> birthVals;
 	std::vector<int> deathVals;
@@ -437,8 +655,8 @@ void TelemetryReport::draw(NAS2D::Renderer& renderer) const
 	std::vector<int> rnVals;
 
 	moraleVals.reserve(slice.size());
-	crimeMeanScaled.reserve(slice.size());
-	crimePeakScaled.reserve(slice.size());
+	crimeMeanVals.reserve(slice.size());
+	crimePeakVals.reserve(slice.size());
 	popVals.reserve(slice.size());
 	birthVals.reserve(slice.size());
 	deathVals.reserve(slice.size());
@@ -452,8 +670,8 @@ void TelemetryReport::draw(NAS2D::Renderer& renderer) const
 	for (const auto& s : slice)
 	{
 		moraleVals.push_back(s.morale);
-		crimeMeanScaled.push_back(s.meanCrime * 10);
-		crimePeakScaled.push_back(s.maxCrime * 10);
+		crimeMeanVals.push_back(s.meanCrime);
+		crimePeakVals.push_back(s.maxCrime);
 		popVals.push_back(s.population);
 		birthVals.push_back(s.births);
 		deathVals.push_back(s.deaths);
@@ -468,54 +686,68 @@ void TelemetryReport::draw(NAS2D::Renderer& renderer) const
 	drawChart(
 		renderer,
 		mChartRects[0],
-		"Morale & Crime (Crime x10)",
 		slice,
-		{
-			{"Morale", ColorMorale, std::move(moraleVals)},
-			{"Avg Crime", ColorCrimeMean, std::move(crimeMeanScaled)},
-			{"Peak Crime", ColorCrimePeak, std::move(crimePeakScaled)},
-		},
-		0,
-		1000,
-		400,
-		ColorCrimePeak);
+		ChartConfig{
+			.title = "Morale & Crime",
+			.accent = ColorMorale,
+			.series = {
+				{"Morale", ColorMorale, std::move(moraleVals), false, true, ""},
+				{"Avg Crime", ColorCrimeMean, std::move(crimeMeanVals), true, false, "%"},
+				{"Peak Crime", ColorCrimePeak, std::move(crimePeakVals), true, false, "%"},
+			},
+			.fixedMin = 0,
+			.fixedMax = 1000,
+			.dualAxis = true,
+			.rightMin = 0,
+			.rightMax = 100,
+			.guideValue = 40,
+			.guideOnRightAxis = true,
+			.guideColor = ColorCrimePeak,
+			.guideLabel = "40% crime threshold",
+		});
 
 	drawChart(
 		renderer,
 		mChartRects[1],
-		"Population & Births / Deaths",
 		slice,
-		{
-			{"Population", ColorPop, std::move(popVals)},
-		},
-		0,
-		-1,
-		-1,
-		ColorCrimePeak,
-		&birthVals,
-		&deathVals);
+		ChartConfig{
+			.title = "Population & Demographics",
+			.accent = ColorPop,
+			.series = {
+				{"Population", ColorPop, std::move(popVals), false, true, ""},
+			},
+			.barPos = &birthVals,
+			.barNeg = &deathVals,
+			.autoZoomMin = true,
+		});
 
 	drawChart(
 		renderer,
 		mChartRects[2],
-		"Food & Power Reserve",
 		slice,
-		{
-			{"Food", ColorFood, std::move(foodVals)},
-			{"Power Spare", ColorPower, std::move(powerVals)},
+		ChartConfig{
+			.title = "Food & Power Reserve",
+			.accent = ColorFood,
+			.series = {
+				{"Food", ColorFood, std::move(foodVals), false, true, ""},
+				{"Power Spare", ColorPower, std::move(powerVals), false, false, ""},
+			},
 		});
 
 	drawChart(
 		renderer,
 		mChartRects[3],
-		"Refined Metals",
 		slice,
-		{
-			{"CM", ColorCM, std::move(cmVals)},
-			{"CN", ColorCN, std::move(cnVals)},
-			{"RM", ColorRM, std::move(rmVals)},
-			{"RN", ColorRN, std::move(rnVals)},
-		},
-		0,
-		-1);
+		ChartConfig{
+			.title = "Refined Metals",
+			.accent = ColorCM,
+			.series = {
+				{"CM", ColorCM, std::move(cmVals), false, true, ""},
+				{"CN", ColorCN, std::move(cnVals), false, false, ""},
+				{"RM", ColorRM, std::move(rmVals), false, false, ""},
+				{"RN", ColorRN, std::move(rnVals), false, false, ""},
+			},
+			.fixedMin = 0,
+			.showLiveValuesInLegend = true,
+		});
 }

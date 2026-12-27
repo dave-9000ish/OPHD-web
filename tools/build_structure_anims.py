@@ -137,6 +137,108 @@ def build_mine_facility_anim() -> list[Image.Image]:
     return frames
 
 
+def build_smelter_anim() -> list[Image.Image]:
+    base = Image.open(DATA_STRUCT / "smelter.png").convert("RGBA")
+    frames: list[Image.Image] = []
+    num_frames = 6
+    w, h = base.size  # 128x128
+
+    for fi in range(num_frames):
+        phase = fi / num_frames
+        frame = base.copy()
+        overlay = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        d = ImageDraw.Draw(overlay)
+        px = frame.load()
+
+        # 1. Pixel-accurate breathing glow on ALL molten furnace mouth & side-vent pixels
+        for y in range(56, 114):
+            for x in range(28, 102):
+                r, g, b, a = px[x, y]
+                if a <= 120:
+                    continue
+                # Warm red/orange furnace & side vents (staggered slightly across X for lifelike flicker)
+                if r > 130 and r > b + 55:
+                    local_phase = (phase + (x * 0.037)) % 1.0
+                    flicker = 0.5 + 0.5 * math.sin(local_phase * 2.0 * math.pi)
+                    gain = 0.80 + 0.36 * flicker
+                    px[x, y] = (
+                        min(255, int(r * gain + 18 * flicker)),
+                        min(255, int(g * (0.76 + 0.48 * flicker) + 22 * flicker)),
+                        min(255, int(b + 8 * flicker)),
+                        a,
+                    )
+                # Subtle breathing pulse on lower blue-cyan vent lights
+                elif b > 140 and b > r + 50:
+                    bpulse = 0.5 + 0.5 * math.sin((phase + 0.25) * 2.0 * math.pi)
+                    bgain = 0.82 + 0.32 * bpulse
+                    px[x, y] = (
+                        min(255, int(r * bgain + 16 * bpulse)),
+                        min(255, int(g * bgain + 22 * bpulse)),
+                        min(255, int(b * bgain)),
+                        a,
+                    )
+
+        # 2. Delicate rounded translucent steam wisps rising from the twin smokestack tips
+        for stack_x, stack_y, s_off in ((79, 58, 0.0), (87, 54, 0.5)):
+            for p in range(2):
+                u = (phase + s_off + p * 0.5) % 1.0
+                wx = stack_x + math.sin(u * 4.2 + p) * 2.5 + u * 2.0
+                wy = stack_y - 2.0 - u * 16.0
+                alpha_outer = int((1.0 - u) * 34)
+                alpha_inner = int((1.0 - u) * 52)
+                rx = 2 + int(u * 3)
+                ry = 1 + int(u * 2)
+                d.ellipse([wx - rx, wy - ry, wx + rx, wy + ry], fill=(210, 200, 190, alpha_outer))
+                d.ellipse([wx - 1, wy - 1, wx + 1, wy + 1], fill=(235, 224, 212, alpha_inner))
+
+        frame.alpha_composite(overlay)
+        frames.append(frame)
+
+    return frames
+
+
+def build_seed_smelter_anim() -> list[Image.Image]:
+    base = Image.open(OUT_STRUCT / "seed_smelter.png").convert("RGBA")
+    frames: list[Image.Image] = []
+    num_frames = 6
+    w, h = base.size  # 128x128
+
+    for fi in range(num_frames):
+        phase = fi / num_frames
+        frame = base.copy()
+        px = frame.load()
+
+        # Pixel-accurate furnace glow & blue indicator pulse (zero rectangular overlays)
+        for y in range(54, 114):
+            for x in range(44, 102):
+                r, g, b, a = px[x, y]
+                if a <= 120:
+                    continue
+                if r > 130 and r > b + 55:
+                    local_phase = (phase + (x * 0.043)) % 1.0
+                    flicker = 0.5 + 0.5 * math.sin(local_phase * 2.0 * math.pi)
+                    gain = 0.80 + 0.36 * flicker
+                    px[x, y] = (
+                        min(255, int(r * gain + 18 * flicker)),
+                        min(255, int(g * (0.76 + 0.48 * flicker) + 22 * flicker)),
+                        min(255, int(b + 8 * flicker)),
+                        a,
+                    )
+                elif b > 140 and b > r + 50:
+                    bpulse = 0.5 + 0.5 * math.sin((phase + 0.33) * 2.0 * math.pi)
+                    bgain = 0.82 + 0.34 * bpulse
+                    px[x, y] = (
+                        min(255, int(r * bgain + 14 * bpulse)),
+                        min(255, int(g * bgain + 22 * bpulse)),
+                        min(255, int(b * bgain)),
+                        a,
+                    )
+
+        frames.append(frame)
+
+    return frames
+
+
 def save_strip(frames: list[Image.Image], out_png: Path) -> None:
     strip = Image.new("RGBA", (len(frames) * 128, 128), (0, 0, 0, 0))
     for i, f in enumerate(frames):
@@ -175,16 +277,27 @@ def write_sprite_xml(out_xml: Path, sheet_name: str, num_frames: int, delay_ms: 
     print(f"Saved {out_xml}")
 
 
-def save_preview(comm_frames: list[Image.Image], mine_frames: list[Image.Image], out_path: Path) -> None:
-    cols = max(len(comm_frames), len(mine_frames))
-    sheet = Image.new("RGBA", (cols * 136 + 16, 320), (14, 20, 30, 255))
+def save_preview(
+    comm_frames: list[Image.Image],
+    mine_frames: list[Image.Image],
+    smelter_frames: list[Image.Image],
+    seed_smelter_frames: list[Image.Image],
+    out_path: Path,
+) -> None:
+    cols = max(len(comm_frames), len(mine_frames), len(smelter_frames), len(seed_smelter_frames))
+    sheet = Image.new("RGBA", (cols * 136 + 16, 620), (14, 20, 30, 255))
     d = ImageDraw.Draw(sheet)
-    d.text((10, 6), "Comm Tower (8 frames @ 140ms)", fill=(100, 210, 255, 255))
-    for i, f in enumerate(comm_frames):
-        sheet.alpha_composite(f, (8 + i * 136, 24))
-    d.text((10, 162), "Mine Facility (6 frames @ 160ms)", fill=(100, 235, 165, 255))
-    for i, f in enumerate(mine_frames):
-        sheet.alpha_composite(f, (8 + i * 136, 180))
+    rows = [
+        ("Comm Tower (8 frames @ 140ms)", (100, 210, 255, 255), comm_frames),
+        ("Mine Facility (6 frames @ 160ms)", (100, 235, 165, 255), mine_frames),
+        ("Smelter (6 frames @ 160ms)", (255, 168, 86, 255), smelter_frames),
+        ("SEED Smelter (6 frames @ 170ms)", (255, 198, 108, 255), seed_smelter_frames),
+    ]
+    for ri, (label, col, frames) in enumerate(rows):
+        y = 6 + ri * 152
+        d.text((10, y), label, fill=col)
+        for i, f in enumerate(frames):
+            sheet.alpha_composite(f, (8 + i * 136, y + 18))
     out_path.parent.mkdir(parents=True, exist_ok=True)
     sheet.convert("RGB").save(out_path, "PNG", optimize=True)
     print(f"Saved preview: {out_path}")
@@ -205,8 +318,16 @@ def main() -> None:
     save_strip(mine_frames, OUT_STRUCT / "mine_facility_anim.png")
     write_sprite_xml(OUT_STRUCT / "mine_facility.sprite", "mine_facility_anim.png", len(mine_frames), 160, 0)
 
+    smelter_frames = build_smelter_anim()
+    save_strip(smelter_frames, OUT_STRUCT / "smelter_anim.png")
+    write_sprite_xml(OUT_STRUCT / "smelter.sprite", "smelter_anim.png", len(smelter_frames), 160, 256)
+
+    seed_smelter_frames = build_seed_smelter_anim()
+    save_strip(seed_smelter_frames, OUT_STRUCT / "seed_smelter_anim.png")
+    write_sprite_xml(OUT_STRUCT / "seed_smelter.sprite", "seed_smelter_anim.png", len(seed_smelter_frames), 170, 256)
+
     if args.preview is not None:
-        save_preview(comm_frames, mine_frames, args.preview)
+        save_preview(comm_frames, mine_frames, smelter_frames, seed_smelter_frames, args.preview)
 
 
 if __name__ == "__main__":

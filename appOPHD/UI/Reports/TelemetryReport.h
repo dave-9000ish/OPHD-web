@@ -51,6 +51,29 @@ private:
 		std::string name{};
 		NAS2D::Color color{};
 		std::vector<int> values{};
+		bool rightAxis{false};
+		bool areaFill{false};
+		std::string unitSuffix{};
+	};
+
+	struct ChartConfig
+	{
+		std::string title{};
+		NAS2D::Color accent{};
+		std::vector<Series> series{};
+		int fixedMin{-1};
+		int fixedMax{-1};
+		bool dualAxis{false};
+		int rightMin{0};
+		int rightMax{100};
+		int guideValue{-1};
+		bool guideOnRightAxis{false};
+		NAS2D::Color guideColor{238, 92, 92};
+		std::string guideLabel{};
+		const std::vector<int>* barPos{nullptr};
+		const std::vector<int>* barNeg{nullptr};
+		bool showLiveValuesInLegend{false};
+		bool autoZoomMin{false};
 	};
 
 	void onResize() override;
@@ -64,19 +87,12 @@ private:
 
 	void updateLayout();
 	void draw(NAS2D::Renderer& renderer) const override;
-	void drawKpiStrip(NAS2D::Renderer& renderer) const;
+	void drawKpiCards(NAS2D::Renderer& renderer, const std::vector<ColonySnapshot>& slice) const;
 	void drawChart(
 		NAS2D::Renderer& renderer,
 		const NAS2D::Rectangle<int>& cardRect,
-		const std::string& title,
 		const std::vector<ColonySnapshot>& slice,
-		const std::vector<Series>& series,
-		int fixedMin = -1,
-		int fixedMax = -1,
-		int guideLineValue = -1,
-		NAS2D::Color guideLineColor = NAS2D::Color{238, 92, 92},
-		const std::vector<int>* barPos = nullptr,
-		const std::vector<int>* barNeg = nullptr) const;
+		const ChartConfig& cfg) const;
 
 private:
 	const NAS2D::Font& fontMedium;
@@ -91,6 +107,6 @@ private:
 	const ColonyHistory* mColonyHistory{nullptr};
 	NAS2D::Point<int> mMousePos{-1, -1};
 
-	NAS2D::Rectangle<int> mKpiRect{};
+	NAS2D::Rectangle<int> mKpiCards[5]{};
 	NAS2D::Rectangle<int> mChartRects[4]{};
 };

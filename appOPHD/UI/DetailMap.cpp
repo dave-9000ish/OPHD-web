@@ -81,15 +81,14 @@ namespace {
 	}
 
 
-	void drawPulsingDot(NAS2D::Renderer& renderer, NAS2D::Point<int> center, NAS2D::Color color, uint8_t coreAlpha, int radius = 2)
+	void drawSoftGlow(NAS2D::Renderer& renderer, NAS2D::Point<int> center, NAS2D::Color color, uint8_t coreAlpha)
 	{
-		const uint8_t haloAlpha = static_cast<uint8_t>(coreAlpha / 3);
-		renderer.drawBoxFilled(
-			NAS2D::Rectangle<int>{{center.x - radius - 2, center.y - radius - 2}, {radius * 2 + 4, radius * 2 + 4}},
-			NAS2D::Color{color.red, color.green, color.blue, haloAlpha});
-		renderer.drawBoxFilled(
-			NAS2D::Rectangle<int>{{center.x - radius, center.y - radius}, {radius * 2, radius * 2}},
-			NAS2D::Color{color.red, color.green, color.blue, coreAlpha});
+		const uint8_t haloAlpha = static_cast<uint8_t>(coreAlpha / 4);
+		// Delicate cross-shaped halo (zero chunky squares)
+		renderer.drawBoxFilled(NAS2D::Rectangle<int>{{center.x - 2, center.y}, {5, 1}}, NAS2D::Color{color.red, color.green, color.blue, haloAlpha});
+		renderer.drawBoxFilled(NAS2D::Rectangle<int>{{center.x, center.y - 2}, {1, 5}}, NAS2D::Color{color.red, color.green, color.blue, haloAlpha});
+		renderer.drawBoxFilled(NAS2D::Rectangle<int>{{center.x - 1, center.y - 1}, {3, 3}}, NAS2D::Color{color.red, color.green, color.blue, haloAlpha});
+		renderer.drawBoxFilled(NAS2D::Rectangle<int>{{center.x, center.y}, {2, 2}}, NAS2D::Color{color.red, color.green, color.blue, coreAlpha});
 	}
 
 
@@ -152,52 +151,57 @@ namespace {
 			{
 				const int wx = cx + static_cast<int>(std::sin(phase * 19.0) * 18.0);
 				const int wy = cy - 6 + static_cast<int>(std::cos(phase * 13.0) * 8.0);
-				drawPulsingDot(renderer, {wx, wy}, NAS2D::Color{170, 236, 255}, 240, 2);
+				drawSoftGlow(renderer, {wx, wy}, NAS2D::Color{170, 236, 255}, 235);
 			}
 			return;
 		}
 
-		// Damaged structure visual indicator (visible even while maintenance auto-repairs)
+		// Damaged structure indicator: clean mini integrity bar + subtle soft smoke (no crack lines)
 		const int integrity = structure.integrity();
 		if (integrity < 85)
 		{
 			const bool critical = (integrity < 50);
-			// Subtle dark scorch / crack marks on structure silhouette
-			renderer.drawLine(NAS2D::Point<int>{cx - 10, cy - 12}, NAS2D::Point<int>{cx - 3, cy - 3}, NAS2D::Color{24, 20, 18, critical ? uint8_t{200} : uint8_t{145}});
-			renderer.drawLine(NAS2D::Point<int>{cx - 3, cy - 3}, NAS2D::Point<int>{cx + 2, cy - 1}, NAS2D::Color{24, 20, 18, critical ? uint8_t{190} : uint8_t{130}});
-			if (critical)
+			const int barW = 28;
+			const int barH = 4;
+			const int barX = cx - barW / 2;
+			const int barY = tileTopLeft.y + 4;
+			const int fillW = std::max(1, barW * std::clamp(integrity, 0, 100) / 100);
+			const double pulse = 0.5 + 0.5 * std::sin(tSec * 4.5 + phase * 6.28);
+			const NAS2D::Color fillColor = critical
+				? NAS2D::Color{245, static_cast<uint8_t>(78.0 + pulse * 48.0), 72, 235}
+				: NAS2D::Color{242, 188, 78, 225};
+			renderer.drawBoxFilled(NAS2D::Rectangle<int>{{barX - 1, barY - 1}, {barW + 2, barH + 2}}, NAS2D::Color{10, 15, 24, 210});
+			renderer.drawBoxFilled(NAS2D::Rectangle<int>{{barX, barY}, {fillW, barH}}, fillColor);
+
+			if (integrity < 70)
 			{
-				renderer.drawLine(NAS2D::Point<int>{cx + 8, cy - 16}, NAS2D::Point<int>{cx + 14, cy - 6}, NAS2D::Color{24, 20, 18, 195});
+				const int puffs = critical ? 3 : 2;
+				const double speed = critical ? 0.50 : 0.30;
+				for (int p = 0; p < puffs; ++p)
+				{
+					const double u = std::fmod(tSec * speed + phase + static_cast<double>(p) / static_cast<double>(puffs), 1.0);
+					const int sx = cx - 4 + static_cast<int>(std::sin(u * 4.8 + static_cast<double>(p)) * 6.0) + p * 3;
+					const int sy = cy - 10 - static_cast<int>(u * (critical ? 30.0 : 22.0));
+					const uint8_t outerA = static_cast<uint8_t>((1.0 - u) * (critical ? 58.0 : 38.0));
+					const uint8_t innerA = static_cast<uint8_t>((1.0 - u) * (critical ? 85.0 : 54.0));
+					// Soft rounded cross puff (never a hard block)
+					renderer.drawBoxFilled(NAS2D::Rectangle<int>{{sx - 2, sy - 1}, {5, 3}}, NAS2D::Color{106, 110, 118, outerA});
+					renderer.drawBoxFilled(NAS2D::Rectangle<int>{{sx - 1, sy - 2}, {3, 5}}, NAS2D::Color{106, 110, 118, outerA});
+					renderer.drawBoxFilled(NAS2D::Rectangle<int>{{sx - 1, sy - 1}, {3, 3}}, NAS2D::Color{132, 136, 144, innerA});
+				}
 			}
 
-			// Rising low-alpha smoke wisps
-			const int puffs = critical ? 4 : 2;
-			const double speed = critical ? 0.55 : 0.32;
-			for (int p = 0; p < puffs; ++p)
-			{
-				const double u = std::fmod(tSec * speed + phase + static_cast<double>(p) / static_cast<double>(puffs), 1.0);
-				const int sx = cx - 4 + static_cast<int>(std::sin(u * 5.2 + static_cast<double>(p)) * 7.0) + p * 3;
-				const int sy = cy - 10 - static_cast<int>(u * (critical ? 36.0 : 24.0));
-				const uint8_t alpha = static_cast<uint8_t>((1.0 - u) * (critical ? 130.0 : 85.0));
-				const int sz = (u > 0.45) ? 6 : 4;
-				renderer.drawBoxFilled(NAS2D::Rectangle<int>{{sx, sy}, {sz, sz}}, NAS2D::Color{92, 96, 102, alpha});
-			}
-
-			// Critical damage (<50%): intermittent sparks + amber/red pulsing pip
 			if (critical)
 			{
 				const double sparkCycle = std::fmod(tSec * 2.4 + phase * 7.0, 1.0);
-				if (sparkCycle < 0.09)
+				if (sparkCycle < 0.08)
 				{
-					drawPulsingDot(renderer, {cx + 6, cy - 10}, NAS2D::Color{255, 194, 72}, 235, 1);
+					drawSoftGlow(renderer, {cx + 5, cy - 10}, NAS2D::Color{255, 200, 88}, 225);
 				}
-				const double pulse = 0.5 + 0.5 * std::sin(tSec * 5.0 + phase * 6.28);
-				const uint8_t pipAlpha = static_cast<uint8_t>(110.0 + pulse * 140.0);
-				drawPulsingDot(renderer, {cx + 22, cy - 22}, NAS2D::Color{245, 92, 72}, pipAlpha, 2);
 			}
 		}
 
-		// Tier 1 operational overlays
+		// Tier 1 operational overlays (CommTower, MineFacility, Smelter, SeedSmelter are animated via Tier 3 .sprite)
 		if (!structure.operational())
 		{
 			return;
@@ -209,53 +213,15 @@ namespace {
 		switch (id)
 		{
 		case StructureID::CommandCenter:
-			drawPulsingDot(renderer, {cx, cy - 36}, NAS2D::Color{64, 214, 245}, static_cast<uint8_t>(90.0 + breathe * 155.0), 2);
+			drawSoftGlow(renderer, {cx, cy - 36}, NAS2D::Color{64, 214, 245}, static_cast<uint8_t>(80.0 + breathe * 145.0));
 			break;
-		case StructureID::CommTower:
-		{
-			const double strobe = std::fmod(tSec * 0.9 + phase * 3.0, 1.0);
-			const uint8_t alpha = (strobe < 0.25) ? static_cast<uint8_t>(225.0 - strobe * 500.0) : uint8_t{45};
-			drawPulsingDot(renderer, {cx - 1, cy - 42}, NAS2D::Color{255, 96, 68}, alpha, 2);
-			break;
-		}
 		case StructureID::MassDriver:
-			drawPulsingDot(renderer, {cx, cy - 48}, NAS2D::Color{76, 224, 255}, static_cast<uint8_t>(100.0 + breathe * 150.0), 2);
+			drawSoftGlow(renderer, {cx, cy - 48}, NAS2D::Color{76, 224, 255}, static_cast<uint8_t>(90.0 + breathe * 145.0));
 			break;
-		case StructureID::Smelter:
-		case StructureID::SeedSmelter:
-		{
-			// Warm furnace glow
-			drawPulsingDot(renderer, {cx + 2, cy - 6}, NAS2D::Color{255, 134, 48}, static_cast<uint8_t>(65.0 + breathe * 95.0), 3);
-			// Faint rising steam/ember puffs
-			for (int p = 0; p < 2; ++p)
-			{
-				const double u = std::fmod(tSec * 0.35 + phase + static_cast<double>(p) * 0.5, 1.0);
-				const int sx = cx - 2 + static_cast<int>(std::sin(u * 4.5 + p) * 5.0);
-				const int sy = cy - 22 - static_cast<int>(u * 20.0);
-				const uint8_t alpha = static_cast<uint8_t>((1.0 - u) * 65.0);
-				renderer.drawBoxFilled(NAS2D::Rectangle<int>{{sx, sy}, {3, 3}}, NAS2D::Color{215, 195, 178, alpha});
-			}
-			break;
-		}
 		case StructureID::FusionReactor:
 		case StructureID::HotLaboratory:
-			drawPulsingDot(renderer, {cx, cy - 12}, NAS2D::Color{96, 214, 255}, static_cast<uint8_t>(80.0 + breathe * 130.0), 3);
+			drawSoftGlow(renderer, {cx, cy - 12}, NAS2D::Color{96, 214, 255}, static_cast<uint8_t>(65.0 + breathe * 115.0));
 			break;
-		case StructureID::SolarPanel1:
-		case StructureID::SolarPlant:
-		{
-			const double sweep = std::fmod(tSec * 0.22 + phase * 4.0, 1.0);
-			if (sweep < 0.20)
-			{
-				const float frac = static_cast<float>(sweep / 0.20);
-				const int gx = tileTopLeft.x + 36 + static_cast<int>(frac * 52.0f);
-				renderer.drawLine(
-					NAS2D::Point<int>{gx, tileTopLeft.y + 18},
-					NAS2D::Point<int>{gx - 14, tileTopLeft.y + 40},
-					NAS2D::Color{185, 232, 255, 85});
-			}
-			break;
-		}
 		default:
 			break;
 		}
