@@ -9,6 +9,12 @@ class RandomNumberGenerator
 {
 public:
 	RandomNumberGenerator() : generator(randomDevice()) {}
+	explicit RandomNumberGenerator(std::mt19937::result_type seedValue) : generator(seedValue) {}
+
+	void seed(std::mt19937::result_type seedValue)
+	{
+		generator.seed(seedValue);
+	}
 
 	template <typename T>
 	requires std::is_arithmetic_v<T>
