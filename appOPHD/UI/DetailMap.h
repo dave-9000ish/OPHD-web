@@ -8,6 +8,9 @@
 #include <NAS2D/Renderer/Color.h>
 #include <NAS2D/Resource/Image.h>
 
+#include <string>
+#include <vector>
+
 
 struct MapCoordinate;
 class Tile;
@@ -46,6 +49,14 @@ public:
 	void highlightTile(const MapCoordinate& coord, uint64_t durationMs = 4500);
 	void clearHighlight();
 
+	struct DragPreviewTile
+	{
+		MapCoordinate coord{};
+		bool valid{true};
+	};
+	void setDragPreview(std::vector<DragPreviewTile> tiles, std::string badgeText);
+	void clearDragPreview();
+
 	void update() override;
 	void draw(NAS2D::Renderer& renderer) const override;
 
@@ -76,4 +87,6 @@ private:
 	mutable NAS2D::Timer mHighlightTimer;
 	uint64_t mHighlightDurationMs{0};
 	mutable bool mHighlightActive{false};
+	std::vector<DragPreviewTile> mDragPreviewTiles{};
+	std::string mDragPreviewBadge{};
 };

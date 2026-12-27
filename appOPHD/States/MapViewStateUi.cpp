@@ -284,6 +284,7 @@ void MapViewState::unhideUi()
  */
 void MapViewState::resetUi()
 {
+	clearBuildDrag();
 	mMapObjectPicker.clearBuildMode();
 	mMapObjectPicker.clearSelections();
 

@@ -390,6 +390,7 @@ void MapViewState::onActivate()
 
 void MapViewState::onDeactivate()
 {
+	clearBuildDrag();
 	mMapDragActive = false;
 	mMapDragMoved = false;
 	mGameOverDialog.enabled(false);
@@ -741,6 +742,26 @@ void MapViewState::onMouseDown(NAS2D::MouseButton button, NAS2D::Point<int> posi
 		}
 	}
 
+	if ((button == NAS2D::MouseButton::Left) &&
+		isDragBuildMode() &&
+		mDetailMap->area().contains(position) &&
+		!mBottomUiRect.contains(position) &&
+		!mNotificationArea.area().contains(position) &&
+		mDetailMap->isMouseOverTile())
+	{
+		const auto tilePos = mDetailMap->mouseTilePosition();
+		if (mTileMap->isValidPosition(tilePos))
+		{
+			mBuildDragActive = true;
+			mBuildDragAxisLocked = false;
+			mBuildDragHorizontalFirst = true;
+			mBuildDragStartTile = tilePos;
+			mBuildDragTiles = {tilePos};
+			rebuildDragPreview();
+			return;
+		}
+	}
+
 	if ((button == NAS2D::MouseButton::Left || button == NAS2D::MouseButton::Right || button == NAS2D::MouseButton::Middle) &&
 		mDetailMap->area().contains(position) &&
 		!mBottomUiRect.contains(position) &&
@@ -762,6 +783,66 @@ void MapViewState::onMouseMove(NAS2D::Point<int> position, NAS2D::Vector<int> /*
 	{
 		mMapDragActive = false;
 		mMapDragMoved = false;
+		clearBuildDrag();
+		return;
+	}
+
+	if (mBuildDragActive)
+	{
+		mDetailMap->updateMousePosition(position);
+		if (!mDetailMap->isMouseOverTile()) { return; }
+		const auto curTile = mDetailMap->mouseTilePosition();
+		if (!mTileMap->isValidPosition(curTile) || curTile.z != mBuildDragStartTile.z) { return; }
+
+		if (mMapObjectPicker.isInsertingRobot() && mMapObjectPicker.selectedRobotIndex() == RobotTypeIndex::Dozer)
+		{
+			if (mBuildDragTiles.size() < 25 &&
+				std::find_if(mBuildDragTiles.begin(), mBuildDragTiles.end(), [&](const MapCoordinate& c) {
+					return c.xy == curTile.xy && c.z == curTile.z;
+				}) == mBuildDragTiles.end())
+			{
+				mBuildDragTiles.push_back(curTile);
+			}
+		}
+		else
+		{
+			const int dx = curTile.xy.x - mBuildDragStartTile.xy.x;
+			const int dy = curTile.xy.y - mBuildDragStartTile.xy.y;
+			if (!mBuildDragAxisLocked && (dx != 0 || dy != 0))
+			{
+				mBuildDragHorizontalFirst = (std::abs(dx) >= std::abs(dy));
+				mBuildDragAxisLocked = true;
+			}
+			else if (dx == 0 && dy == 0)
+			{
+				mBuildDragAxisLocked = false;
+			}
+
+			mBuildDragTiles.clear();
+			mBuildDragTiles.push_back(mBuildDragStartTile);
+			int cx = mBuildDragStartTile.xy.x;
+			int cy = mBuildDragStartTile.xy.y;
+			const int stepX = (dx > 0) ? 1 : -1;
+			const int stepY = (dy > 0) ? 1 : -1;
+			const auto stepAxisX = [&]() {
+				while (cx != curTile.xy.x && mBuildDragTiles.size() < 40)
+				{
+					cx += stepX;
+					mBuildDragTiles.push_back({{cx, cy}, mBuildDragStartTile.z});
+				}
+			};
+			const auto stepAxisY = [&]() {
+				while (cy != curTile.xy.y && mBuildDragTiles.size() < 40)
+				{
+					cy += stepY;
+					mBuildDragTiles.push_back({{cx, cy}, mBuildDragStartTile.z});
+				}
+			};
+			if (mBuildDragHorizontalFirst) { stepAxisX(); stepAxisY(); }
+			else { stepAxisY(); stepAxisX(); }
+		}
+
+		rebuildDragPreview();
 		return;
 	}
 
@@ -794,6 +875,29 @@ void MapViewState::onMouseMove(NAS2D::Point<int> position, NAS2D::Vector<int> /*
 
 void MapViewState::onMouseUp(NAS2D::MouseButton button, NAS2D::Point<int> position)
 {
+	if (mBuildDragActive && button == NAS2D::MouseButton::Left)
+	{
+		const std::size_t tileCount = mBuildDragTiles.size();
+		if (tileCount <= 1)
+		{
+			clearBuildDrag();
+			if (active() && !modalUiElementDisplayed())
+			{
+				mDetailMap->updateMousePosition(position);
+				if (mDetailMap->isMouseOverTile())
+				{
+					onClickMap();
+				}
+			}
+		}
+		else
+		{
+			executeDragBuild();
+			clearBuildDrag();
+		}
+		return;
+	}
+
 	if (!mMapDragActive || button != mMapDragButton) { return; }
 
 	const bool wasDragged = mMapDragMoved;
@@ -886,7 +990,235 @@ void MapViewState::onMouseDoubleClick(NAS2D::MouseButton button, NAS2D::Point<in
 
 void MapViewState::onMapObjectSelectionChanged()
 {
+	clearBuildDrag();
 	setCursor(mMapObjectPicker.isInserting() ? PointerType::PlaceTile : PointerType::Normal);
+}
+
+
+bool MapViewState::isDragBuildMode() const
+{
+	return mMapObjectPicker.isInsertingTube() ||
+		(mMapObjectPicker.isInsertingStructure() && mMapObjectPicker.selectedStructureId() == StructureID::Road) ||
+		(mMapObjectPicker.isInsertingRobot() && mMapObjectPicker.selectedRobotIndex() == RobotTypeIndex::Dozer);
+}
+
+
+void MapViewState::clearBuildDrag()
+{
+	mBuildDragActive = false;
+	mBuildDragAxisLocked = false;
+	mBuildDragTiles.clear();
+	if (mDetailMap)
+	{
+		mDetailMap->clearDragPreview();
+	}
+}
+
+
+void MapViewState::rebuildDragPreview()
+{
+	if (!mDetailMap || mBuildDragTiles.empty())
+	{
+		return;
+	}
+
+	std::vector<DetailMap::DragPreviewTile> preview;
+	preview.reserve(mBuildDragTiles.size());
+	int validCount = 0;
+	std::string badge;
+
+	if (mMapObjectPicker.isInsertingTube())
+	{
+		// Evaluate connectivity starting from whichever end connects to the colony
+		std::vector<MapCoordinate> ordered = mBuildDragTiles;
+		bool reversed = false;
+		if (ordered.size() > 1 &&
+			!validTubeConnection(*mTileMap, ordered.front()) &&
+			validTubeConnection(*mTileMap, ordered.back()))
+		{
+			std::reverse(ordered.begin(), ordered.end());
+			reversed = true;
+		}
+		bool prevValidTube = false;
+		std::vector<bool> okFlags(ordered.size(), false);
+		for (std::size_t i = 0; i < ordered.size(); ++i)
+		{
+			auto& tile = mTileMap->getTile(ordered[i]);
+			const bool clear = !tile.mapObject() && !tile.oreDeposit() && tile.excavated();
+			const bool connected = validTubeConnection(*mTileMap, ordered[i]) || prevValidTube;
+			okFlags[i] = clear && connected;
+			prevValidTube = okFlags[i];
+			if (okFlags[i]) { ++validCount; }
+		}
+		for (std::size_t i = 0; i < ordered.size(); ++i)
+		{
+			const std::size_t origIdx = reversed ? (ordered.size() - 1 - i) : i;
+			preview.push_back({ordered[i], okFlags[i]});
+			(void)origIdx;
+		}
+		badge = (validCount == static_cast<int>(ordered.size()))
+			? (std::to_string(validCount) + (validCount == 1 ? " Tube" : " Tubes"))
+			: (std::to_string(validCount) + " / " + std::to_string(ordered.size()) + " valid Tubes");
+	}
+	else if (mMapObjectPicker.isInsertingStructure() && mMapObjectPicker.selectedStructureId() == StructureID::Road)
+	{
+		const auto roadCost = mResearchEffects.applyStructureCost(StructureCatalog::costToBuild(StructureID::Road));
+		StorableResources runningCost{};
+		for (const auto& coord : mBuildDragTiles)
+		{
+			auto& tile = mTileMap->getTile(coord);
+			const bool clear = tile.excavated() && tile.isBulldozed() && !tile.mapObject() && !mTileMap->hasOreDeposit(coord) && mStructureManager.isInCcRange(coord.xy);
+			const bool canAfford = (runningCost + roadCost) <= mResourcesCount;
+			const bool ok = clear && canAfford;
+			if (ok)
+			{
+				runningCost += roadCost;
+				++validCount;
+			}
+			preview.push_back({coord, ok});
+		}
+		badge = std::to_string(validCount) + (validCount == 1 ? " Road" : " Roads");
+		if (validCount > 0)
+		{
+			badge += " (CM:" + std::to_string(runningCost.resources[0]) + " CN:" + std::to_string(runningCost.resources[1]) + ")";
+		}
+	}
+	else if (mMapObjectPicker.isInsertingRobot() && mMapObjectPicker.selectedRobotIndex() == RobotTypeIndex::Dozer)
+	{
+		const int availDozers = static_cast<int>(mRobotPool.getAvailableCount(RobotTypeIndex::Dozer));
+		const std::size_t maxCtrl = mRobotPool.robotControlMax();
+		const std::size_t curCtrl = mRobotPool.currentControlCount();
+		const int freeSlots = (maxCtrl > curCtrl) ? static_cast<int>(maxCtrl - curCtrl) : 0;
+		const int cap = std::min(availDozers, freeSlots);
+		for (const auto& coord : mBuildDragTiles)
+		{
+			auto& tile = mTileMap->getTile(coord);
+			// Safety guardrail: drag-dozing only clears rough terrain or destroyed ruins (never live structures)
+			const bool isRuin = tile.hasStructure() && tile.structure()->destroyed();
+			const bool terrainNeedsClearing = (!tile.isBulldozed() && !tile.mapObject()) || isRuin;
+			const bool ok = tile.excavated() &&
+				mStructureManager.isInCommRange(coord.xy) &&
+				!tile.oreDeposit() &&
+				terrainNeedsClearing &&
+				(validCount < cap);
+			if (ok) { ++validCount; }
+			preview.push_back({coord, ok});
+		}
+		badge = std::to_string(validCount) + " / " + std::to_string(cap) + " Dozers";
+	}
+
+	mDetailMap->setDragPreview(std::move(preview), std::move(badge));
+}
+
+
+void MapViewState::executeDragBuild()
+{
+	if (!active() || modalUiElementDisplayed() || mBuildDragTiles.empty())
+	{
+		return;
+	}
+
+	if (mMapObjectPicker.isInsertingTube())
+	{
+		std::vector<MapCoordinate> ordered = mBuildDragTiles;
+		if (ordered.size() > 1 &&
+			!validTubeConnection(*mTileMap, ordered.front()) &&
+			validTubeConnection(*mTileMap, ordered.back()))
+		{
+			std::reverse(ordered.begin(), ordered.end());
+		}
+
+		int placed = 0;
+		for (const auto& coord : ordered)
+		{
+			auto& tile = mTileMap->getTile(coord);
+			if (!tile.mapObject() && !tile.oreDeposit() && tile.excavated() && validTubeConnection(*mTileMap, coord))
+			{
+				insertTube(tile);
+				++placed;
+			}
+		}
+		if (placed > 0)
+		{
+			playSoundEffect(SoundEffect::PlaceTube);
+			updateConnectedness();
+		}
+		else
+		{
+			playSoundEffect(SoundEffect::InvalidAction);
+			doAlertMessage(constants::AlertInvalidStructureAction, constants::AlertTubeInvalidLocation);
+		}
+	}
+	else if (mMapObjectPicker.isInsertingStructure() && mMapObjectPicker.selectedStructureId() == StructureID::Road)
+	{
+		const auto roadCost = mResearchEffects.applyStructureCost(StructureCatalog::costToBuild(StructureID::Road));
+		int placed = 0;
+		for (const auto& coord : mBuildDragTiles)
+		{
+			auto& tile = mTileMap->getTile(coord);
+			if (tile.excavated() && tile.isBulldozed() && !tile.mapObject() && !mTileMap->hasOreDeposit(coord) &&
+				mStructureManager.isInCcRange(coord.xy) && roadCost <= mResourcesCount)
+			{
+				mStructureManager.create(StructureID::Road, tile);
+				auto mutableCost = roadCost;
+				removeRefinedResources(mutableCost);
+				++placed;
+			}
+		}
+		if (placed > 0)
+		{
+			playSoundEffect(SoundEffect::PlaceStructure);
+			updatePlayerResources();
+			updateStructuresAvailability();
+			updateRoads();
+		}
+		else
+		{
+			playSoundEffect(SoundEffect::InvalidAction);
+		}
+	}
+	else if (mMapObjectPicker.isInsertingRobot() && mMapObjectPicker.selectedRobotIndex() == RobotTypeIndex::Dozer)
+	{
+		int deployed = 0;
+		for (const auto& coord : mBuildDragTiles)
+		{
+			if (!mRobotPool.robotAvailable(RobotTypeIndex::Dozer) || !mRobotPool.isControlCapacityAvailable())
+			{
+				break;
+			}
+			auto& tile = mTileMap->getTile(coord);
+			const bool isRuin = tile.hasStructure() && tile.structure()->destroyed();
+			const bool terrainNeedsClearing = (!tile.isBulldozed() && !tile.mapObject()) || isRuin;
+			if (!tile.excavated() || !mStructureManager.isInCommRange(coord.xy) || tile.oreDeposit() || !terrainNeedsClearing)
+			{
+				continue;
+			}
+			if (isRuin)
+			{
+				mStructureInspector.hideStructure(*tile.structure());
+				mStructureManager.removeStructure(*tile.structure());
+			}
+			mRobotPool.deployDozer(tile);
+			++deployed;
+		}
+		if (deployed > 0)
+		{
+			playSoundEffect(SoundEffect::DeployRobot);
+			populateRobotMenu();
+			if (!mRobotPool.robotAvailable(RobotTypeIndex::Dozer))
+			{
+				mMapObjectPicker.clearBuildMode();
+			}
+			else
+			{
+				mRobots.setSelectionByMeta(static_cast<int>(RobotTypeIndex::Dozer));
+			}
+		}
+		else
+		{
+			playSoundEffect(SoundEffect::InvalidAction);
+		}
+	}
 }
 
 

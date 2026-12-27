@@ -400,6 +400,10 @@ void MapViewState::drawPlacementBanner(NAS2D::Renderer& renderer) const
 		name = "Tube";
 		descLine = "Connects structures to Command Center";
 		statsLine = "Required for power, air & resource flow";
+		if (isSelected)
+		{
+			hintLine = "Click or Drag to place  |  RMB / Esc: Cancel";
+		}
 		spritePath = (mMapView->currentDepth() > 0) ? "structures/tubes_ug.sprite" : "structures/tubes.sprite";
 		spriteAction = "operational";
 	}
@@ -433,7 +437,9 @@ void MapViewState::drawPlacementBanner(NAS2D::Renderer& renderer) const
 		}
 		if (isSelected)
 		{
-			hintLine = "Click tile to deploy  |  RMB / Esc: Cancel";
+			hintLine = (robotType == RobotTypeIndex::Dozer)
+				? "Click or Drag to clear tiles  |  RMB / Esc: Cancel"
+				: "Click tile to deploy  |  RMB / Esc: Cancel";
 		}
 	}
 	else if (kind == PreviewKind::Structure)
@@ -473,6 +479,25 @@ void MapViewState::drawPlacementBanner(NAS2D::Renderer& renderer) const
 		{
 			if (!statsLine.empty()) { statsLine += "   "; }
 			statsLine += "Build: " + std::to_string(type.turnsToBuild) + "t";
+		}
+		if (!type.operationalCost.isEmpty())
+		{
+			std::string upkeep;
+			const char* tags[4] = {"CM", "CN", "RM", "RN"};
+			for (std::size_t i = 0; i < 4; ++i)
+			{
+				if (type.operationalCost.resources[i] > 0)
+				{
+					if (!upkeep.empty()) { upkeep += " "; }
+					upkeep += std::to_string(type.operationalCost.resources[i]) + tags[i];
+				}
+			}
+			if (!statsLine.empty()) { statsLine += "   "; }
+			statsLine += "Upkeep: " + upkeep + "/t";
+		}
+		if (isSelected && structureId == StructureID::Road)
+		{
+			hintLine = "Click or Drag to place  |  RMB / Esc: Cancel";
 		}
 		spritePath = (mMapView->currentDepth() > 0 && !type.spritePathUnderground.empty())
 			? type.spritePathUnderground

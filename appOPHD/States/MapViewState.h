@@ -293,6 +293,10 @@ private:
 	void onLaunchOrbitalColonyPayload();
 
 	void onMapObjectSelectionChanged();
+	bool isDragBuildMode() const;
+	void rebuildDragPreview();
+	void executeDragBuild();
+	void clearBuildDrag();
 	void onDiggerSelectionDialog(Direction direction, Tile& tile);
 
 	void onTakeMeThere(const MapCoordinate& position);
@@ -393,6 +397,12 @@ private:
 	NAS2D::MouseButton mMapDragButton = NAS2D::MouseButton::Left;
 	NAS2D::Point<int> mMapDragStart{};
 	NAS2D::Point<float> mMapDragAnchor{};
+
+	bool mBuildDragActive = false;
+	bool mBuildDragAxisLocked = false;
+	bool mBuildDragHorizontalFirst = true;
+	MapCoordinate mBuildDragStartTile{{-1, -1}, 0};
+	std::vector<MapCoordinate> mBuildDragTiles{};
 
 	ToolTip mToolTip;
 

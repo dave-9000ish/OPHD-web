@@ -3,9 +3,13 @@
 #include "ReportTheme.h"
 
 #include "../../CacheFont.h"
+#include "../../StructureManager.h"
+#include "../../MapObjects/Structure.h"
 
 #include <libOPHD/ColonyHistory.h>
+#include <libOPHD/Map/MapCoordinate.h>
 
+#include <NAS2D/EnumMouseButton.h>
 #include <NAS2D/EventHandler.h>
 #include <NAS2D/Renderer/Renderer.h>
 #include <NAS2D/Resource/Font.h>
@@ -79,30 +83,44 @@ namespace
 }
 
 
-TelemetryReport::TelemetryReport() :
+TelemetryReport::TelemetryReport(const StructureManager& structureManager, TakeMeThereDelegate takeMeThereHandler) :
 	fontMedium{getFontMedium()},
 	fontMediumBold{getFontMediumBold()},
 	fontBigBold{getFontHugeBold()},
+	mStructureManager{structureManager},
+	mTakeMeThereHandler{takeMeThereHandler},
+	btnViewTrends{"Trends", {64, 24}, {this, &TelemetryReport::onViewTrends}},
+	btnViewAging{"Aging", {64, 24}, {this, &TelemetryReport::onViewAging}},
 	btnRange50{"Last 50t", RangeButtonSize, {this, &TelemetryReport::onRange50}},
 	btnRange150{"Last 150t", RangeButtonSize, {this, &TelemetryReport::onRange150}},
 	btnRangeAll{"All", {52, 24}, {this, &TelemetryReport::onRangeAll}}
 {
+	btnViewTrends.type(Button::Type::Toggle);
+	btnViewAging.type(Button::Type::Toggle);
+	btnViewTrends.toggle(true);
+
 	btnRange50.type(Button::Type::Toggle);
 	btnRange150.type(Button::Type::Toggle);
 	btnRangeAll.type(Button::Type::Toggle);
 	btnRange50.toggle(true);
 
+	add(btnViewTrends, {});
+	add(btnViewAging, {});
 	add(btnRange50, {});
 	add(btnRange150, {});
 	add(btnRangeAll, {});
 
-	NAS2D::Utility<NAS2D::EventHandler>::get().mouseMotion().connect({this, &TelemetryReport::onMouseMove});
+	auto& eventHandler = NAS2D::Utility<NAS2D::EventHandler>::get();
+	eventHandler.mouseMotion().connect({this, &TelemetryReport::onMouseMove});
+	eventHandler.mouseButtonDown().connect({this, &TelemetryReport::onMouseDown});
 }
 
 
 TelemetryReport::~TelemetryReport()
 {
-	NAS2D::Utility<NAS2D::EventHandler>::get().mouseMotion().disconnect({this, &TelemetryReport::onMouseMove});
+	auto& eventHandler = NAS2D::Utility<NAS2D::EventHandler>::get();
+	eventHandler.mouseMotion().disconnect({this, &TelemetryReport::onMouseMove});
+	eventHandler.mouseButtonDown().disconnect({this, &TelemetryReport::onMouseDown});
 }
 
 
@@ -134,6 +152,49 @@ void TelemetryReport::onMouseMove(NAS2D::Point<int> position, NAS2D::Vector<int>
 }
 
 
+void TelemetryReport::onMouseDown(NAS2D::MouseButton button, NAS2D::Point<int> position)
+{
+	if (!visible() || button != NAS2D::MouseButton::Left)
+	{
+		return;
+	}
+
+	if (mKpiCards[5].contains(position))
+	{
+		setViewMode(ViewMode::Aging);
+		return;
+	}
+
+	if (mViewMode == ViewMode::Aging && mTakeMeThereHandler)
+	{
+		for (const auto& row : mAgingRows)
+		{
+			if (row.structure && row.rect.contains(position))
+			{
+				mTakeMeThereHandler(row.structure);
+				return;
+			}
+		}
+	}
+}
+
+
+void TelemetryReport::setViewMode(ViewMode mode)
+{
+	mViewMode = mode;
+	btnViewTrends.toggle(mode == ViewMode::Trends);
+	btnViewAging.toggle(mode == ViewMode::Aging);
+	const bool showRanges = visible() && (mode == ViewMode::Trends);
+	btnRange50.visible(showRanges);
+	btnRange150.visible(showRanges);
+	btnRangeAll.visible(showRanges);
+}
+
+
+void TelemetryReport::onViewTrends() { setViewMode(ViewMode::Trends); }
+void TelemetryReport::onViewAging() { setViewMode(ViewMode::Aging); }
+
+
 void TelemetryReport::setRange(TimeRange range)
 {
 	mRange = range;
@@ -156,13 +217,23 @@ void TelemetryReport::updateLayout()
 	btnRange150.position({btnRangeAll.position().x - btnRange150.size().x - 6, topY + 3});
 	btnRange50.position({btnRange150.position().x - btnRange50.size().x - 6, topY + 3});
 
+	const int modeLeft = area().position.x + OuterPad + fontBigBold.width("Colony Telemetry") + 18;
+	btnViewTrends.position({modeLeft, topY + 3});
+	btnViewAging.position({modeLeft + btnViewTrends.size().x + 6, topY + 3});
+
+	const bool showRanges = visible() && (mViewMode == ViewMode::Trends);
+	btnRange50.visible(showRanges);
+	btnRange150.visible(showRanges);
+	btnRangeAll.visible(showRanges);
+
 	const int kpiY = topY + fontBigBold.height() + 8;
 	const int kpiH = 68;
 	const int totalW = area().size.x - OuterPad * 2;
-	const int cardW = (totalW - KpiGap * 4) / 5;
-	for (int i = 0; i < 5; ++i)
+	constexpr int kpiCount = 6;
+	const int cardW = (totalW - KpiGap * (kpiCount - 1)) / kpiCount;
+	for (int i = 0; i < kpiCount; ++i)
 	{
-		const int w = (i == 4) ? (totalW - (cardW + KpiGap) * 4) : cardW;
+		const int w = (i == kpiCount - 1) ? (totalW - (cardW + KpiGap) * (kpiCount - 1)) : cardW;
 		mKpiCards[i] = {{area().position.x + OuterPad + i * (cardW + KpiGap), kpiY}, {w, kpiH}};
 	}
 
@@ -213,8 +284,9 @@ void TelemetryReport::drawKpiCards(NAS2D::Renderer& renderer, const std::vector<
 		drawCard(2, ColorCrimeMean, "CRIME", "--", reportTheme::TextSecondary, "--", reportTheme::TextMuted);
 		drawCard(3, ColorFood, "FOOD STORED", "--", reportTheme::TextSecondary, "--", reportTheme::TextMuted);
 		drawCard(4, ColorPower, "POWER SPARE", "--", reportTheme::TextSecondary, "--", reportTheme::TextMuted);
-		return;
 	}
+	else
+	{
 
 	const auto& first = slice.front();
 	const auto& last = slice.back();
@@ -279,6 +351,204 @@ void TelemetryReport::drawKpiCards(NAS2D::Renderer& renderer, const std::vector<
 		powerCol,
 		std::to_string(marginPct) + "% grid margin",
 		marginPct < 10 ? ColorCrimeMean : reportTheme::TextSecondary);
+	}
+
+	// Aging KPI card (always live, clickable to open Aging view)
+	int agingUrgent = 0;
+	int agingCritical = 0;
+	for (const auto* s : mStructureManager.allStructures())
+	{
+		if (!s || s->destroyed() || !s->ages()) { continue; }
+		const int rem = s->maxAge() - s->age();
+		if (rem < 75) { ++agingUrgent; }
+		if (rem < 25) { ++agingCritical; }
+	}
+	const auto ageCol = (agingCritical > 0) ? ColorCrimePeak : (agingUrgent > 0 ? ColorCrimeMean : ColorFood);
+	const std::string ageSub = (agingCritical > 0)
+		? (std::to_string(agingCritical) + " crit (<25t) | Click")
+		: (agingUrgent > 0 ? "Replace soon | Click" : "View forecast");
+	drawCard(
+		5,
+		ageCol,
+		"AGING (<75t)",
+		std::to_string(agingUrgent),
+		ageCol,
+		ageSub,
+		agingCritical > 0 ? ColorCrimePeak : reportTheme::TextSecondary);
+}
+
+
+void TelemetryReport::drawAgingView(NAS2D::Renderer& renderer) const
+{
+	mAgingRows.clear();
+	const auto& smallFont = Control::getDefaultFont();
+
+	std::vector<const Structure*> aging;
+	int buckets[5]{0, 0, 0, 0, 0}; // <25, 25-75, 75-150, 150-300, 300+
+	int forecast[8]{0, 0, 0, 0, 0, 0, 0, 0}; // 8 windows of 25 turns (0..200t)
+
+	for (const auto* s : mStructureManager.allStructures())
+	{
+		if (!s || s->destroyed() || !s->ages()) { continue; }
+		const int rem = std::max(0, s->maxAge() - s->age());
+		aging.push_back(s);
+		if (rem < 25) { ++buckets[0]; }
+		else if (rem < 75) { ++buckets[1]; }
+		else if (rem < 150) { ++buckets[2]; }
+		else if (rem < 300) { ++buckets[3]; }
+		else { ++buckets[4]; }
+
+		if (rem < 200)
+		{
+			forecast[std::min(7, rem / 25)] += 1;
+		}
+	}
+
+	std::sort(aging.begin(), aging.end(), [](const Structure* a, const Structure* b) {
+		return (a->maxAge() - a->age()) < (b->maxAge() - b->age());
+	});
+
+	const int gridTop = mKpiCards[0].endPoint().y + GridGap;
+	const int gridH = std::max(240, area().endPoint().y - gridTop - OuterPad);
+	const int totalW = area().size.x - OuterPad * 2;
+	const int leftW = (totalW - GridGap) * 52 / 100;
+	const int rightW = totalW - GridGap - leftW;
+	const int leftX = area().position.x + OuterPad;
+	const int rightX = leftX + leftW + GridGap;
+
+	const int distH = (gridH - GridGap) / 2;
+	const int foreH = gridH - GridGap - distH;
+
+	const NAS2D::Rectangle<int> distRect{{leftX, gridTop}, {leftW, distH}};
+	const NAS2D::Rectangle<int> foreRect{{leftX, gridTop + distH + GridGap}, {leftW, foreH}};
+	const NAS2D::Rectangle<int> listRect{{rightX, gridTop}, {rightW, gridH}};
+
+	const auto drawPanelBg = [&](const NAS2D::Rectangle<int>& r, NAS2D::Color accent, const std::string& title) {
+		renderer.drawBoxFilled(r, NAS2D::Color{15, 22, 33, 245});
+		renderer.drawBox(r, NAS2D::Color{40, 54, 74});
+		renderer.drawBoxFilled(NAS2D::Rectangle<int>{r.position, {r.size.x, 2}}, accent);
+		renderer.drawText(fontMediumBold, title, NAS2D::Point<int>{r.position.x + 12, r.position.y + 9}, reportTheme::TextPrimary);
+	};
+
+	// Left-top: Remaining Lifespan Distribution (horizontal bars)
+	drawPanelBg(distRect, ColorCrimeMean, "Remaining Lifespan Distribution");
+	const int totalAging = std::max(1, static_cast<int>(aging.size()));
+	const int maxBucket = std::max(1, *std::max_element(std::begin(buckets), std::end(buckets)));
+	const char* bucketLabels[5] = {"Critical (<25t)", "Urgent (25-75t)", "Watch (75-150t)", "Mid-Life (150-300t)", "Young (300t+)"};
+	const NAS2D::Color bucketCols[5] = {ColorCrimePeak, ColorCrimeMean, NAS2D::Color{230, 210, 96}, ColorMorale, ColorFood};
+	const int barAreaTop = distRect.position.y + 38;
+	const int barRowH = std::max(22, (distRect.size.y - 48) / 5);
+	const int labelW = 132;
+	const int valW = 68;
+	const int barMaxW = std::max(40, distRect.size.x - labelW - valW - 36);
+
+	for (int i = 0; i < 5; ++i)
+	{
+		const int ry = barAreaTop + i * barRowH;
+		renderer.drawText(smallFont, bucketLabels[i], NAS2D::Point<int>{distRect.position.x + 12, ry + 3}, reportTheme::TextSecondary);
+		const int bx = distRect.position.x + 12 + labelW;
+		const int bh = std::max(12, barRowH - 8);
+		renderer.drawBoxFilled(NAS2D::Rectangle<int>{{bx, ry + 2}, {barMaxW, bh}}, NAS2D::Color{24, 34, 48});
+		if (buckets[i] > 0)
+		{
+			const int bw = std::max(4, barMaxW * buckets[i] / maxBucket);
+			renderer.drawBoxFilled(NAS2D::Rectangle<int>{{bx, ry + 2}, {bw, bh}}, bucketCols[i]);
+		}
+		const int pct = buckets[i] * 100 / totalAging;
+		const std::string vt = std::to_string(buckets[i]) + " (" + std::to_string(pct) + "%)";
+		renderer.drawText(smallFont, vt, NAS2D::Point<int>{bx + barMaxW + 8, ry + 3}, buckets[i] > 0 ? bucketCols[i] : reportTheme::TextMuted);
+	}
+
+	// Left-bottom: 200-Turn Collapse Forecast (vertical histogram)
+	drawPanelBg(foreRect, ColorCrimePeak, "200-Turn Collapse Forecast (25-Turn Windows)");
+	const int maxFore = std::max(1, *std::max_element(std::begin(forecast), std::end(forecast)));
+	const int plotTop = foreRect.position.y + 56;
+	const int plotBottom = foreRect.endPoint().y - 28;
+	const int plotH = std::max(40, plotBottom - plotTop);
+	const int plotLeft = foreRect.position.x + 20;
+	const int plotW = std::max(120, foreRect.size.x - 40);
+	const int colW = plotW / 8;
+	const char* foreLabels[8] = {"0-25", "25-50", "50-75", "75-100", "100-125", "125-150", "150-175", "175-200"};
+
+	renderer.drawLine(NAS2D::Point<int>{plotLeft, plotBottom}, NAS2D::Point<int>{plotLeft + plotW, plotBottom}, NAS2D::Color{56, 72, 96});
+	for (int i = 0; i < 8; ++i)
+	{
+		const int count = forecast[i];
+		const int cx = plotLeft + i * colW + 6;
+		const int cw = std::max(10, colW - 12);
+		const int ch = (count > 0) ? std::max(4, plotH * count / maxFore) : 0;
+		const NAS2D::Color col = (i == 0) ? ColorCrimePeak : (i <= 2 ? ColorCrimeMean : (i <= 4 ? NAS2D::Color{230, 210, 96} : ColorMorale));
+		if (ch > 0)
+		{
+			renderer.drawBoxFilled(NAS2D::Rectangle<int>{{cx, plotBottom - ch}, {cw, ch}}, col);
+			const std::string ct = std::to_string(count);
+			renderer.drawText(smallFont, ct, NAS2D::Point<int>{cx + (cw - smallFont.width(ct)) / 2, plotBottom - ch - smallFont.height() - 2}, col);
+		}
+		renderer.drawText(smallFont, foreLabels[i], NAS2D::Point<int>{cx + (cw - smallFont.width(foreLabels[i])) / 2, plotBottom + 6}, reportTheme::TextMuted);
+	}
+
+	// Right panel: Oldest Structures - Replace Soon (clickable -> Take Me There)
+	drawPanelBg(listRect, ColorMorale, "Oldest Structures - Replace Soon (Click to Jump)");
+	const int rowStartY = listRect.position.y + 56;
+	const int rowH = 24;
+	const int colNameX = listRect.position.x + 12;
+	const int colLocX = listRect.endPoint().x - 224;
+	const int colAgeX = listRect.endPoint().x - 148;
+	const int colLeftX = listRect.endPoint().x - 82;
+	const int colIntX = listRect.endPoint().x - 36;
+
+	renderer.drawText(smallFont, "STRUCTURE", NAS2D::Point<int>{colNameX, listRect.position.y + 34}, reportTheme::TextMuted);
+	renderer.drawText(smallFont, "LOC", NAS2D::Point<int>{colLocX, listRect.position.y + 34}, reportTheme::TextMuted);
+	renderer.drawText(smallFont, "AGE/MAX", NAS2D::Point<int>{colAgeX, listRect.position.y + 34}, reportTheme::TextMuted);
+	renderer.drawText(smallFont, "LEFT", NAS2D::Point<int>{colLeftX, listRect.position.y + 34}, reportTheme::TextMuted);
+	renderer.drawText(smallFont, "HP", NAS2D::Point<int>{colIntX, listRect.position.y + 34}, reportTheme::TextMuted);
+	renderer.drawLine(NAS2D::Point<int>{listRect.position.x + 10, rowStartY - 4}, NAS2D::Point<int>{listRect.endPoint().x - 10, rowStartY - 4}, NAS2D::Color{44, 60, 82});
+
+	const int maxRows = std::max(1, (listRect.endPoint().y - rowStartY - 8) / rowH);
+	const int shown = std::min(maxRows, static_cast<int>(aging.size()));
+	for (int i = 0; i < shown; ++i)
+	{
+		const auto* s = aging[static_cast<std::size_t>(i)];
+		const int rem = std::max(0, s->maxAge() - s->age());
+		const NAS2D::Rectangle<int> rowRect{{listRect.position.x + 8, rowStartY + i * rowH}, {listRect.size.x - 16, rowH - 2}};
+		const bool hovered = rowRect.contains(mMousePos);
+		if (hovered)
+		{
+			renderer.drawBoxFilled(rowRect, NAS2D::Color{30, 48, 68});
+			renderer.drawBox(rowRect, ColorMorale);
+		}
+		else if (i % 2 == 1)
+		{
+			renderer.drawBoxFilled(rowRect, NAS2D::Color{20, 28, 40, 150});
+		}
+
+		const NAS2D::Color leftCol = (rem < 25) ? ColorCrimePeak : (rem < 75 ? ColorCrimeMean : (rem < 150 ? NAS2D::Color{230, 210, 96} : ColorMorale));
+		const std::string depthTag = (s->xyz().z == 0) ? "S" : ("D" + std::to_string(s->xyz().z));
+		const std::string locStr = depthTag + " (" + std::to_string(s->xyz().xy.x) + "," + std::to_string(s->xyz().xy.y) + ")";
+		const std::string ageStr = std::to_string(s->age()) + "/" + std::to_string(s->maxAge());
+		const std::string remStr = std::to_string(rem) + "t";
+		const std::string hpStr = std::to_string(s->integrity()) + "%";
+
+		const int ty = rowRect.position.y + (rowRect.size.y - smallFont.height()) / 2;
+		std::string nameStr = s->name();
+		const int maxNameW = std::max(40, colLocX - colNameX - 8);
+		if (smallFont.width(nameStr) > maxNameW)
+		{
+			while (!nameStr.empty() && smallFont.width(nameStr + "..") > maxNameW)
+			{
+				nameStr.pop_back();
+			}
+			nameStr += "..";
+		}
+
+		renderer.drawText(smallFont, nameStr, NAS2D::Point<int>{colNameX, ty}, hovered ? reportTheme::TextPrimary : reportTheme::TextSecondary);
+		renderer.drawText(smallFont, locStr, NAS2D::Point<int>{colLocX, ty}, reportTheme::TextMuted);
+		renderer.drawText(smallFont, ageStr, NAS2D::Point<int>{colAgeX, ty}, reportTheme::TextSecondary);
+		renderer.drawText(smallFont, remStr, NAS2D::Point<int>{colLeftX, ty}, leftCol);
+		renderer.drawText(smallFont, hpStr, NAS2D::Point<int>{colIntX, ty}, s->integrity() < 60 ? ColorCrimeMean : reportTheme::TextMuted);
+
+		mAgingRows.push_back({s, rowRect});
+	}
 }
 
 
@@ -640,6 +910,12 @@ void TelemetryReport::draw(NAS2D::Renderer& renderer) const
 
 	renderer.drawText(fontBigBold, "Colony Telemetry", NAS2D::Point<int>{area().position.x + OuterPad, area().position.y + 10}, reportTheme::TextPrimary);
 	drawKpiCards(renderer, slice);
+
+	if (mViewMode == ViewMode::Aging)
+	{
+		drawAgingView(renderer);
+		return;
+	}
 
 	std::vector<int> moraleVals;
 	std::vector<int> crimeMeanVals;

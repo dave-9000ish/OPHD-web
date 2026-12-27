@@ -115,7 +115,7 @@ namespace
 		/* NOTE: Matches the order in enum NavigationPanel */
 		panels = std::array<Panel, 8>{
 			Panel{new ResearchReport(structureManager, takeMeThereHandler), "Research", &getImage("ui/icons/research.png")},
-			Panel{new TelemetryReport(), "Telemetry", &getImage("ui/icons/telemetry.png")},
+			Panel{new TelemetryReport(structureManager, takeMeThereHandler), "Telemetry", &getImage("ui/icons/telemetry.png")},
 			Panel{new FactoryReport(structureManager, takeMeThereHandler), "Factories", &getImage("ui/icons/production.png")},
 			Panel{new WarehouseReport(structureManager, takeMeThereHandler), "Warehouses", &getImage("ui/icons/warehouse.png")},
 			Panel{new MineReport(structureManager, takeMeThereHandler), "Mines", &getImage("ui/icons/mine.png")},

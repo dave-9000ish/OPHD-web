@@ -6,6 +6,7 @@
 #include "../Map/OreHaulRoutes.h"
 #include "../MapObjects/MapObject.h"
 #include "../MapObjects/Structure.h"
+#include "../CacheFont.h"
 
 #include <libOPHD/EnumStructureID.h>
 
@@ -15,6 +16,7 @@
 #include <NAS2D/EventHandler.h>
 #include <NAS2D/Renderer/Color.h>
 #include <NAS2D/Renderer/Renderer.h>
+#include <NAS2D/Resource/Font.h>
 #include <NAS2D/Math/PointInRectangleRange.h>
 
 #include <algorithm>
@@ -359,6 +361,20 @@ void DetailMap::clearHighlight()
 }
 
 
+void DetailMap::setDragPreview(std::vector<DragPreviewTile> tiles, std::string badgeText)
+{
+	mDragPreviewTiles = std::move(tiles);
+	mDragPreviewBadge = std::move(badgeText);
+}
+
+
+void DetailMap::clearDragPreview()
+{
+	mDragPreviewTiles.clear();
+	mDragPreviewBadge.clear();
+}
+
+
 /**
  * Returns true if the current tile highlight is actually within the visible diamond map.
  */
@@ -664,10 +680,60 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 		}
 	}
 
+	// Multi-tile click-and-drag build preview overlays (Tubes, Roads, RoboDozers)
+	if (!mDragPreviewTiles.empty())
+	{
+		for (const auto& preview : mDragPreviewTiles)
+		{
+			if (preview.coord.z != mMapView.currentDepth() || !viewRect.contains(preview.coord.xy))
+			{
+				continue;
+			}
+			const auto off = preview.coord.xy - viewRect.position;
+			const auto topPt = mOriginPixelPosition + NAS2D::Vector{(off.x - off.y) * TileSize.x / 2, (off.x + off.y) * TileSize.y / 2};
+			const auto rightPt = topPt + NAS2D::Vector{TileSize.x / 2, TileSize.y / 2};
+			const auto bottomPt = topPt + NAS2D::Vector{0, TileSize.y};
+			const auto leftPt = topPt + NAS2D::Vector{-TileSize.x / 2, TileSize.y / 2};
+			const NAS2D::Color lineCol = preview.valid ? NAS2D::Color{64, 224, 240, 235} : NAS2D::Color{245, 78, 78, 235};
+			const NAS2D::Color innerCol = preview.valid ? NAS2D::Color{82, 224, 146, 150} : NAS2D::Color{245, 78, 78, 130};
+
+			renderer.drawLine(topPt, rightPt, lineCol);
+			renderer.drawLine(rightPt, bottomPt, lineCol);
+			renderer.drawLine(bottomPt, leftPt, lineCol);
+			renderer.drawLine(leftPt, topPt, lineCol);
+
+			const auto ti = topPt + NAS2D::Vector{0, 6};
+			const auto ri = rightPt + NAS2D::Vector{-14, 0};
+			const auto bi = bottomPt + NAS2D::Vector{0, -6};
+			const auto li = leftPt + NAS2D::Vector{14, 0};
+			renderer.drawLine(ti, ri, innerCol);
+			renderer.drawLine(ri, bi, innerCol);
+			renderer.drawLine(bi, li, innerCol);
+			renderer.drawLine(li, ti, innerCol);
+		}
+	}
+
 	if (zoomed)
 	{
 		renderer.setOrthoProjection({{0.0f, 0.0f}, renderer.size().to<float>()});
 		renderer.clipRectClear();
+	}
+
+	if (!mDragPreviewBadge.empty())
+	{
+		const auto& font = getFontBold();
+		const int bw = font.width(mDragPreviewBadge) + 14;
+		const int bh = font.height() + 8;
+		const int mx = mOriginPixelPosition.x + ((mMouseTilePosition.x - viewRect.position.x) - (mMouseTilePosition.y - viewRect.position.y)) * TileSize.x / 2;
+		const int my = mOriginPixelPosition.y + ((mMouseTilePosition.x - viewRect.position.x) + (mMouseTilePosition.y - viewRect.position.y)) * TileSize.y / 2;
+		const int sx = mRect.center().x + static_cast<int>(static_cast<float>(mx - mRect.center().x) * mZoom);
+		const int sy = mRect.center().y + static_cast<int>(static_cast<float>(my - mRect.center().y) * mZoom);
+		const int bx = std::clamp(sx + 18, mRect.position.x + 8, std::max(mRect.position.x + 8, mRect.endPoint().x - bw - 8));
+		const int by = std::clamp(sy - bh - 12, mRect.position.y + 8, std::max(mRect.position.y + 8, mRect.endPoint().y - bh - 8));
+		const NAS2D::Rectangle<int> bRect{{bx, by}, {bw, bh}};
+		renderer.drawBoxFilled(bRect, NAS2D::Color{14, 22, 34, 240});
+		renderer.drawBox(bRect, NAS2D::Color{64, 204, 236});
+		renderer.drawText(font, mDragPreviewBadge, NAS2D::Point<int>{bx + 7, by + 4}, NAS2D::Color{232, 244, 252});
 	}
 
 	if (mAmbientEffects && mMapView.currentDepth() == 0)

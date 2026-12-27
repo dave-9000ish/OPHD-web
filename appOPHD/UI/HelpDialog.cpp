@@ -590,6 +590,21 @@ void HelpDialog::drawStructureCard(NAS2D::Renderer& renderer, const NAS2D::Recta
 	renderer.drawText(bodyFont, costLine, NAS2D::Point<int>{infoX, y}, NAS2D::Color{215, 228, 242});
 	y += bodyFont.height() + 4;
 
+	if (!type.operationalCost.isEmpty())
+	{
+		std::string upkeepLine = "Upkeep/Turn:";
+		const char* tags[4] = {"CM", "CN", "RM", "RN"};
+		for (std::size_t i = 0; i < 4; ++i)
+		{
+			if (type.operationalCost.resources[i] > 0)
+			{
+				upkeepLine += " " + std::to_string(type.operationalCost.resources[i]) + " " + tags[i];
+			}
+		}
+		renderer.drawText(bodyFont, upkeepLine, NAS2D::Point<int>{infoX, y}, NAS2D::Color{242, 188, 78});
+		y += bodyFont.height() + 4;
+	}
+
 	std::string powerStaff = (type.energyProduced > 0)
 		? ("Power: +" + std::to_string(type.energyProduced))
 		: ("Power: -" + std::to_string(type.energyRequired));
