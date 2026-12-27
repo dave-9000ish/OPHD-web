@@ -487,6 +487,7 @@ void MapViewState::updatePlayerResources()
 
 void MapViewState::onWindowResized(NAS2D::Vector<int> newSize)
 {
+	clearBuildDrag();
 	mMapDragActive = false;
 	mMapDragMoved = false;
 	setupUiPositions(newSize);

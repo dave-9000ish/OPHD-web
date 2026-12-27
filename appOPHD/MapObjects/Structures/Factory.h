@@ -53,7 +53,7 @@ public:
 	void productType(ProductType type);
 
 	int productionRemaining() const { return mProductionRemaining; }
-	bool isContinuousProduction() const { return mProductionRemaining == 0; }
+	bool isContinuousProduction() const { return mProduct != ProductType::PRODUCT_NONE && mProductionRemaining == 0; }
 	void productionRemaining(int count);
 
 	ProductType productWaiting() const { return mProductWaiting; }

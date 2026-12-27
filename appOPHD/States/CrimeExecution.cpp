@@ -145,7 +145,7 @@ void CrimeExecution::stealResources(Structure& structure, const std::array<std::
 	}
 
 	auto resourceIndicesWithStock = getIndicesWithStock(storage);
-	auto indexToStealFrom = randomNumber.generate<std::size_t>(0, resourceIndicesWithStock.size() - 1);
+	auto indexToStealFrom = resourceIndicesWithStock[randomNumber.generate<std::size_t>(0, resourceIndicesWithStock.size() - 1)];
 
 	int amountStolen = calcAmountForStealing(mDifficulty, 2, 5, storage.resources[indexToStealFrom]);
 	storage.resources[indexToStealFrom] -= amountStolen;

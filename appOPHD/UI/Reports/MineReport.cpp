@@ -261,7 +261,7 @@ void MineReport::onShowExhausted()
 	lstMineFacilities.clear();
 	for (auto* mineFacility : mStructureManager.getStructures<MineFacility>())
 	{
-		if (mineFacility->oreDeposit().availableResources().isEmpty())
+		if (mineFacility->oreDeposit().availableResources().isEmpty() && !mineFacility->isDeepCore())
 		{
 			lstMineFacilities.addItem(mineFacility);
 			lstMineFacilities.last()->text = getStructureDescription(*mineFacility);
@@ -510,15 +510,18 @@ void MineReport::drawOreProductionPane(NAS2D::Renderer& renderer, const NAS2D::P
 		const auto resourceNameHeight = std::max(ResourceImageRectsOre[i].size.y, fontBold.height());
 		const NAS2D::Point<int> progressBarPosition{innerX, rowY + resourceNameHeight + constants::MarginTight + 2};
 		const NAS2D::Rectangle<int> progressBarArea{progressBarPosition, progressBarSize};
+		const bool showInfinite = mSelectedFacility->isDeepCore() && (oreAvailable.resources[i] == 0);
 		drawProgressBar(
-			oreAvailable.resources[i],
+			showInfinite ? oreTotalYield.resources[i] : oreAvailable.resources[i],
 			oreTotalYield.resources[i],
 			progressBarArea
 		);
 
-		const std::string str = std::to_string(oreAvailable.resources[i]) + " of " + std::to_string(oreTotalYield.resources[i]) + " Remaining";
+		const std::string str = showInfinite
+			? std::string{"INF (Deep Core)"}
+			: (std::to_string(oreAvailable.resources[i]) + " of " + std::to_string(oreTotalYield.resources[i]) + " Remaining");
 		const auto strOffset = (progressBarSize - fontBold.size(str)) / 2;
-		renderer.drawText(fontBold, str, progressBarPosition + strOffset, reportTheme::TextPrimary);
+		renderer.drawText(fontBold, str, progressBarPosition + strOffset, showInfinite ? NAS2D::Color{64, 204, 236} : reportTheme::TextPrimary);
 
 		rowY += resourceNameHeight + barH + 22;
 	}

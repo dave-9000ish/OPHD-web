@@ -34,10 +34,10 @@ void ColonyShip::onTurn()
 	if (mTurnsOfManeuveringFuel > 0)
 	{
 		--mTurnsOfManeuveringFuel;
-	}
-	else
-	{
-		mCrashedLanders = mLanders;
-		mLanders = {};
+		if (mTurnsOfManeuveringFuel == 0)
+		{
+			mCrashedLanders = mLanders;
+			mLanders = {};
+		}
 	}
 }
