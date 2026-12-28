@@ -959,7 +959,7 @@ void MapViewState::onLaunchOrbitalColonyPayload()
 	});
 
 	const std::string summary =
-		"Your colony has fired the electromagnetic Mass Driver and delivered\n"
+		"Your colony has fired the electromagnetic Mass Driver and delivered "
 		"the Orbital Colony Payload into orbit on Turn " + std::to_string(mTurnCount) + "!\n\n"
 		"Population: " + std::to_string(mPopulationModel.getPopulations().size()) +
 		"   |   Morale: " + std::to_string(mMorale.currentMorale()) +

@@ -565,7 +565,13 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 					continue;
 				}
 
-				if (!viewRect.contains(pts[idx]) && !viewRect.contains(pts[idx + 1]))
+				const float fx = static_cast<float>(pts[idx].x) + static_cast<float>(pts[idx + 1].x - pts[idx].x) * frac;
+				const float fy = static_cast<float>(pts[idx].y) + static_cast<float>(pts[idx + 1].y - pts[idx].y) * frac;
+				constexpr float edgeMargin = 0.35f;
+				if (fx < static_cast<float>(viewRect.position.x) - edgeMargin ||
+					fx > static_cast<float>(viewRect.position.x + viewRect.size.x - 1) + edgeMargin ||
+					fy < static_cast<float>(viewRect.position.y) - edgeMargin ||
+					fy > static_cast<float>(viewRect.position.y + viewRect.size.y - 1) + edgeMargin)
 				{
 					continue;
 				}

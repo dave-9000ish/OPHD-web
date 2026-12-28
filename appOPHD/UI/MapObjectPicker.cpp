@@ -59,7 +59,7 @@ namespace
 		9, // Warehouse
 		16, // Recycling
 		54, // MaintenanceFacility
-		21, // MassDriver
+		25, // MassDriver
 	};
 
 	static_assert(structureIconTable.size() == static_cast<std::size_t>(StructureID::Count));
