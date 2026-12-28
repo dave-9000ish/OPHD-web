@@ -215,10 +215,11 @@ void MapViewState::drawSystemButton() const
 			{
 				const int prog = mResearchTracker.basicScienceProgress(labType);
 				const int cycle = mResearchTracker.basicScienceCycles(labType) + 1;
+				const int cycleCost = mResearchTracker.basicScienceCycleCost(labType);
 				info.isBasicScience = true;
-				info.shortText = tag + " Sci " + std::to_string(prog) + "/100";
+				info.shortText = tag + " Sci " + std::to_string(prog) + "/" + std::to_string(cycleCost);
 				info.detailLine = fullLabel + " (" + std::to_string(count) + ", +" + std::to_string(pts) + "/t): Basic Science (Cycle #" +
-					std::to_string(cycle) + ", " + std::to_string(prog) + "/" + std::to_string(ResearchTracker::BasicScienceCycleCost) + ")";
+					std::to_string(cycle) + ", " + std::to_string(prog) + "/" + std::to_string(cycleCost) + ")";
 			}
 			else
 			{

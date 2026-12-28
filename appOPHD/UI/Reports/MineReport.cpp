@@ -442,14 +442,15 @@ void MineReport::drawStatusPane(NAS2D::Renderer& renderer, const NAS2D::Point<in
 	renderer.drawText(fontMediumBold, "Haul Route", routeOrigin, reportTheme::AccentCyan);
 
 	bool routeAvailable = mOreHaulRoutes->hasRoute(*mSelectedFacility);
+	const bool smelterFull = !routeAvailable && mOreHaulRoutes->blockedBySmelterCapacity(*mSelectedFacility);
 
 	const auto routeValueOrigin = routeOrigin + titleSpacing;
 	drawLabelAndValueRightJustify(
 		routeValueOrigin,
 		labelWidth,
 		"Available",
-		routeAvailable ? "Yes" : "No",
-		routeAvailable ? reportTheme::StatusGood : reportTheme::StatusDanger
+		routeAvailable ? "Yes" : (smelterFull ? "Smelter Full" : "No"),
+		routeAvailable ? reportTheme::StatusGood : (smelterFull ? NAS2D::Color{242, 188, 78} : reportTheme::StatusDanger)
 	);
 
 	if (!routeAvailable)

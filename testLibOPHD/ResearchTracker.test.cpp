@@ -340,6 +340,7 @@ TEST(ResearchTracker, BasicScienceProgressAndCycleRollover)
 	ResearchTracker tracker;
 	EXPECT_EQ(0, tracker.basicScienceProgress(LabType::Standard));
 	EXPECT_EQ(0, tracker.basicScienceCycles(LabType::Standard));
+	EXPECT_EQ(100, tracker.basicScienceCycleCost(LabType::Standard));
 
 	EXPECT_FALSE(tracker.addBasicScienceProgress(LabType::Standard, 40));
 	EXPECT_EQ(40, tracker.basicScienceProgress(LabType::Standard));
@@ -348,10 +349,24 @@ TEST(ResearchTracker, BasicScienceProgressAndCycleRollover)
 	EXPECT_TRUE(tracker.addBasicScienceProgress(LabType::Standard, 75));
 	EXPECT_EQ(15, tracker.basicScienceProgress(LabType::Standard));
 	EXPECT_EQ(1, tracker.basicScienceCycles(LabType::Standard));
+	EXPECT_EQ(150, tracker.basicScienceCycleCost(LabType::Standard));
+
+	// Second cycle requires 150 points
+	EXPECT_FALSE(tracker.addBasicScienceProgress(LabType::Standard, 130));
+	EXPECT_EQ(145, tracker.basicScienceProgress(LabType::Standard));
+	EXPECT_TRUE(tracker.addBasicScienceProgress(LabType::Standard, 10));
+	EXPECT_EQ(5, tracker.basicScienceProgress(LabType::Standard));
+	EXPECT_EQ(2, tracker.basicScienceCycles(LabType::Standard));
+	EXPECT_EQ(200, tracker.basicScienceCycleCost(LabType::Standard));
+
+	// High cycle counts cap at 400
+	tracker.setBasicScienceState(LabType::Standard, 0, 10);
+	EXPECT_EQ(400, tracker.basicScienceCycleCost(LabType::Standard));
 
 	// Hot labs remain completely independent
 	EXPECT_EQ(0, tracker.basicScienceProgress(LabType::Hot));
 	EXPECT_EQ(0, tracker.basicScienceCycles(LabType::Hot));
+	EXPECT_EQ(100, tracker.basicScienceCycleCost(LabType::Hot));
 }
 
 

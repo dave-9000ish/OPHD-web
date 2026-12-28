@@ -5,9 +5,12 @@
 #include "../StructureManager.h"
 #include "../MapObjects/Structures/MineFacility.h"
 
-#include <map>
+#include <libOPHD/EnumStructureID.h>
+
 #include <algorithm>
+#include <map>
 #include <stdexcept>
+#include <utility>
 
 
 namespace
@@ -39,6 +42,12 @@ bool OreHaulRoutes::hasRoute(const MineFacility& mineFacility) const
 }
 
 
+bool OreHaulRoutes::blockedBySmelterCapacity(const MineFacility& mineFacility) const
+{
+	return mAtSmelterCapMines.find(&mineFacility) != mAtSmelterCapMines.end();
+}
+
+
 const Route& OreHaulRoutes::getRoute(const MineFacility& mineFacility) const
 {
 	if (!hasRoute(mineFacility))
@@ -66,28 +75,88 @@ int OreHaulRoutes::getOreHaulCapacity(const MineFacility& mineFacility) const
 void OreHaulRoutes::removeMine(const MineFacility& mineFacility)
 {
 	routeTable.erase(&mineFacility);
+	mAtSmelterCapMines.erase(&mineFacility);
 }
 
 
 void OreHaulRoutes::clear()
 {
 	routeTable.clear();
+	mAtSmelterCapMines.clear();
 }
 
 
 void OreHaulRoutes::updateRoutes()
 {
 	routeTable.clear();
+	mAtSmelterCapMines.clear();
 
 	const auto structureIsSmelter = [](const Structure& structure) { return structure.isSmelter() && structure.operational(); };
 	const auto structureIsOperableMine = [](const Structure& structure) { return structure.isMineFacility() && structure.isOperable(); };
 	const auto& smelters = mStructureManager.getStructures(structureIsSmelter);
+	if (smelters.empty()) { return; }
+
 	const auto& mines = mStructureManager.getStructures(structureIsOperableMine);
-	for (const auto* mineFacility : mines)
+
+	// Pre-compute shortest route cost so closest mines receive smelter intake bays first
+	std::vector<std::pair<int, const MineFacility*>> reachableMines;
+	reachableMines.reserve(mines.size());
+	for (const auto* minePtr : mines)
 	{
-		auto newRoute = mRouteFinder.findLowestCostRoute(mineFacility, smelters);
-		if (!newRoute.isEmpty()) {
-			routeTable[dynamic_cast<const MineFacility*>(mineFacility)] = newRoute;
+		const auto probe = mRouteFinder.findLowestCostRoute(minePtr, smelters);
+		if (!probe.isEmpty())
+		{
+			if (const auto* mine = dynamic_cast<const MineFacility*>(minePtr))
+			{
+				reachableMines.emplace_back(probe.cost, mine);
+			}
+		}
+	}
+
+	std::sort(reachableMines.begin(), reachableMines.end());
+
+	auto maxBaysFor = [](const Structure& s) -> int
+	{
+		return (s.structureId() == StructureID::SeedSmelter)
+			? MaxMinesPerSeedSmelter
+			: MaxMinesPerSmelter;
+	};
+
+	std::map<const Structure*, int> smelterAssigned;
+	for (const auto* s : smelters)
+	{
+		smelterAssigned[s] = 0;
+	}
+
+	for (const auto& [cost, mine] : reachableMines)
+	{
+		(void)cost;
+		StructureList availableSmelters;
+		availableSmelters.reserve(smelters.size());
+		for (auto* s : smelters)
+		{
+			if (smelterAssigned[s] < maxBaysFor(*s))
+			{
+				availableSmelters.push_back(s);
+			}
+		}
+
+		if (availableSmelters.empty())
+		{
+			mAtSmelterCapMines.insert(mine);
+			continue;
+		}
+
+		auto newRoute = mRouteFinder.findLowestCostRoute(mine, availableSmelters);
+		if (!newRoute.isEmpty())
+		{
+			const auto* assignedSmelter = newRoute.path.back()->structure();
+			++smelterAssigned[assignedSmelter];
+			routeTable[mine] = std::move(newRoute);
+		}
+		else
+		{
+			mAtSmelterCapMines.insert(mine);
 		}
 	}
 }

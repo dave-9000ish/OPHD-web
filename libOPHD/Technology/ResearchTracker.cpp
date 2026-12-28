@@ -200,6 +200,12 @@ void ResearchTracker::setBasicScienceState(LabType labType, int progress, int cy
 }
 
 
+int ResearchTracker::basicScienceCycleCost(LabType labType) const
+{
+	return std::min(BasicScienceCycleMaxCost, BasicScienceCycleCost + basicScienceCycles(labType) * BasicScienceCycleIncrement);
+}
+
+
 bool ResearchTracker::addBasicScienceProgress(LabType labType, int points)
 {
 	if (points <= 0)
@@ -207,14 +213,15 @@ bool ResearchTracker::addBasicScienceProgress(LabType labType, int points)
 		return false;
 	}
 
+	const int cost = basicScienceCycleCost(labType);
 	auto& progress = mBasicScienceProgress[labType];
 	progress += points;
-	if (progress < BasicScienceCycleCost)
+	if (progress < cost)
 	{
 		return false;
 	}
 
-	progress -= BasicScienceCycleCost;
+	progress -= cost;
 	mBasicScienceCycles[labType] += 1;
 	return true;
 }

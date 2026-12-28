@@ -26,6 +26,7 @@ public:
 	~PopulationPanel() override;
 
 	void residentialCapacity(int val) { mResidentialCapacity = val; }
+	void chapCapacity(int val) { mChapCapacity = val; }
 
 	void crimeRate(int val) { mCrimeRate = val; }
 	int crimeRate() const { return mCrimeRate; }
@@ -46,6 +47,7 @@ private:
 	const ColonyHistory* mColonyHistory{nullptr};
 
 	int mResidentialCapacity{0};
+	int mChapCapacity{0};
 	int mCrimeRate{0};
 	int mPopulationPanelWidth{0};
 };

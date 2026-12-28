@@ -56,7 +56,7 @@ PopulationPanel::PopulationPanel(const PopulationModel& pop, const PopulationPoo
 	mPopulationPool(popPool),
 	mMorale(morale)
 {
-	constexpr int linesOfText = 16;
+	constexpr int linesOfText = 17;
 	constexpr int edgeBuffer = constants::Margin * 2;
 	const int rightColumnHeight = mFontBold.height() + (mFont.height() * linesOfText) + (edgeBuffer * 2);
 	const int leftColumnHeight = edgeBuffer + mFontBold.height() + constants::Margin + 5 * (IconSize + constants::Margin) + constants::Margin * 2 + 2 * (mFontBold.height() + constants::Margin) + edgeBuffer;
@@ -164,6 +164,14 @@ void PopulationPanel::draw(NAS2D::Renderer& renderer) const
 	int capacityPercent = (mResidentialCapacity > 0) ? (population.size() * 100 / mResidentialCapacity) : 0;
 	const auto housingText = "Housing: " + std::to_string(population.size()) + " / " + std::to_string(mResidentialCapacity) + "  (" + std::to_string(capacityPercent) + "%)";
 	renderer.drawText(mFont, housingText, position, NAS2D::Color::White);
+
+	position.y += fontHeight;
+	const bool chapOverloaded = (population.size() > mChapCapacity && mChapCapacity > 0);
+	const bool chapOffline = (mChapCapacity == 0 && population.size() > 0);
+	const std::string chapSuffix = chapOffline ? " [OFFLINE]" : (chapOverloaded ? " [RATIONING]" : "");
+	const auto chapText = "Life Support (CHAP): " + std::to_string(population.size()) + " / " + std::to_string(mChapCapacity) + chapSuffix;
+	const auto chapColor = (chapOverloaded || chapOffline) ? NAS2D::Color{238, 92, 92} : NAS2D::Color::White;
+	renderer.drawText(mFont, chapText, position, chapColor);
 
 	position.y += fontHeight;
 	renderer.drawText(mFont, "Mean Crime Rate: " + std::to_string(mCrimeRate) + "%", position, NAS2D::Color::White);

@@ -55,6 +55,9 @@ public:
 	std::optional<int> popNextQueuedResearch(LabType labType);
 
 	static constexpr int BasicScienceCycleCost{100};
+	static constexpr int BasicScienceCycleIncrement{50};
+	static constexpr int BasicScienceCycleMaxCost{400};
+	int basicScienceCycleCost(LabType labType) const;
 	int basicScienceProgress(LabType labType) const;
 	int basicScienceCycles(LabType labType) const;
 	void setBasicScienceState(LabType labType, int progress, int cycles);

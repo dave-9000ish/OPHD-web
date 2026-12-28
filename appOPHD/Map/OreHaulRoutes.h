@@ -4,6 +4,7 @@
 
 #include <NAS2D/Math/Point.h>
 
+#include <set>
 #include <vector>
 
 
@@ -17,9 +18,13 @@ class StructureManager;
 class OreHaulRoutes
 {
 public:
+	static constexpr int MaxMinesPerSeedSmelter{2};
+	static constexpr int MaxMinesPerSmelter{3};
+
 	OreHaulRoutes(TileMap& tileMap, const StructureManager& structureManager);
 
 	bool hasRoute(const MineFacility& mineFacility) const;
+	bool blockedBySmelterCapacity(const MineFacility& mineFacility) const;
 	const Route& getRoute(const MineFacility& mineFacility) const;
 	int getRouteCost(const MineFacility& mineFacility) const;
 	int getOreHaulCapacity(const MineFacility& mineFacility) const;
@@ -42,4 +47,5 @@ public:
 private:
 	RouteFinder mRouteFinder;
 	const StructureManager& mStructureManager;
+	std::set<const MineFacility*> mAtSmelterCapMines;
 };

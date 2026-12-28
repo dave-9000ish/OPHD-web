@@ -527,6 +527,12 @@ bool StructureManager::CHAPAvailable() const
 }
 
 
+int StructureManager::totalChapCapacity() const
+{
+	return operationalCount(StructureID::Chap) * ChapColonistCapacity;
+}
+
+
 void StructureManager::updateEnergy()
 {
 	updateEnergyProduction();

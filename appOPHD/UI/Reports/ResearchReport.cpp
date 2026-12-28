@@ -359,7 +359,7 @@ namespace
 			{
 				return line + "Basic Science - Cycle #" + std::to_string(tracker.basicScienceCycles(type) + 1) +
 					" (" + std::to_string(tracker.basicScienceProgress(type)) + "/" +
-					std::to_string(ResearchTracker::BasicScienceCycleCost) + ")";
+					std::to_string(tracker.basicScienceCycleCost(type)) + ")";
 			}
 			return line + "Idle";
 		}

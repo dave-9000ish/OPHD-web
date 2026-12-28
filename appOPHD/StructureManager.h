@@ -121,7 +121,9 @@ public:
 	int disabledCount() const;
 	int destroyedCount() const;
 
+	static constexpr int ChapColonistCapacity{120};
 	bool CHAPAvailable() const;
+	int totalChapCapacity() const;
 
 	void updateEnergy();
 	int totalEnergyProduction() const { return mTotalEnergyOutput; }

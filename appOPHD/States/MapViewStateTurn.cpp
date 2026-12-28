@@ -282,9 +282,9 @@ void MapViewState::updateMorale()
 
 	// positive
 	mMorale.journalMoraleChange({moraleString(MoraleIndexs::Births), birthCount});
-	mMorale.journalMoraleChange({moraleString(MoraleIndexs::Parks), parkCount});
-	mMorale.journalMoraleChange({moraleString(MoraleIndexs::Recreation), recreationCount});
-	mMorale.journalMoraleChange({moraleString(MoraleIndexs::Commercial), commercialCount});
+	mMorale.journalMoraleChange({moraleString(MoraleIndexs::Parks), std::min(parkCount, 6)});
+	mMorale.journalMoraleChange({moraleString(MoraleIndexs::Recreation), std::min(recreationCount, 6)});
+	mMorale.journalMoraleChange({moraleString(MoraleIndexs::Commercial), std::min(commercialCount, 6)});
 
 	// negative
 	mMorale.journalMoraleChange({moraleString(MoraleIndexs::Deaths), -deathCount});
@@ -293,6 +293,49 @@ void MapViewState::updateMorale()
 	mMorale.journalMoraleChange({moraleString(MoraleIndexs::StructuresDisabled), -std::min(structuresDisabled, 8)});
 	mMorale.journalMoraleChange({moraleString(MoraleIndexs::StructuresDestroyed), -std::min(structuresDestroyed, 8)});
 	mMorale.journalMoraleChange({"Food Production Issues", -foodProductionHit});
+
+	const int popSize = mPopulationModel.getPopulations().size();
+	if (popSize >= 90)
+	{
+		const int expectedParks = popSize / 90;
+		const int expectedRec = popSize / 110;
+		const int expectedComm = popSize / 120;
+		const int amenityDeficit = std::max(0, expectedParks - parkCount) +
+			std::max(0, expectedRec - recreationCount) +
+			std::max(0, expectedComm - commercialCount);
+		if (amenityDeficit > 0)
+		{
+			mMorale.journalMoraleChange({"Civic Amenities Shortage", -std::min(amenityDeficit * 2, 10)});
+		}
+	}
+
+	const int chapCap = mStructureManager.totalChapCapacity();
+	if (popSize > chapCap && chapCap > 0)
+	{
+		const int over = popSize - chapCap;
+		const int chapHit = std::clamp(6 + over / 15, 6, 22);
+		mMorale.journalMoraleChange({"Air Rationing (CHAP Overload)", -chapHit});
+		if (mChapAlertCooldown == 0)
+		{
+			mNotificationArea.push({
+				"CHAP Overloaded - Air Rationing",
+				"Population (" + std::to_string(popSize) + ") exceeds CHAP life-support capacity (" + std::to_string(chapCap) + "). Build another CHAP Facility to end air rationing.",
+				{{-1, -1}, 0},
+				NotificationArea::NotificationType::Warning
+			});
+			mChapAlertCooldown = 10;
+		}
+		mChapOverloadedLastTurn = true;
+	}
+	else if (mChapOverloadedLastTurn && chapCap > 0 && popSize <= chapCap)
+	{
+		mChapOverloadedLastTurn = false;
+		mColonyEvents.addModifier({"CHAP Recovery Trauma", -6, 0.0f, 12});
+	}
+	else if (chapCap == 0)
+	{
+		mChapOverloadedLastTurn = false;
+	}
 
 
 	for (const auto& moraleChangeEntry : mCrimeRateUpdate.moraleChanges())
@@ -377,12 +420,24 @@ void MapViewState::updateResources()
 	{
 		if (mine->isOperable() && !mine->forceIdle() && !mine->extending() && !mOreHaulRoutes->hasRoute(*mine))
 		{
-			mNotificationArea.push({
-				"Mine Route Blocked",
-				"A Mine Facility has no unblocked surface route to a Smelter. Keep tiles around Smelters clear of tubes/buildings and check the Truck Route overlay.",
-				mine->xyz(),
-				NotificationArea::NotificationType::Warning
-			});
+			if (mOreHaulRoutes->blockedBySmelterCapacity(*mine))
+			{
+				mNotificationArea.push({
+					"Smelter Capacity Full",
+					"All operational Smelters are at their mine intake limit (2 for SEED Smelter, 3 for Smelter). Build another Smelter to haul from this mine.",
+					mine->xyz(),
+					NotificationArea::NotificationType::Warning
+				});
+			}
+			else
+			{
+				mNotificationArea.push({
+					"Mine Route Blocked",
+					"A Mine Facility has no unblocked surface route to a Smelter. Keep tiles around Smelters clear of tubes/buildings and check the Truck Route overlay.",
+					mine->xyz(),
+					NotificationArea::NotificationType::Warning
+				});
+			}
 		}
 	}
 	mOreHaulRoutes->transportOreFromMines();
@@ -472,6 +527,7 @@ void MapViewState::updateResidentialCapacity()
 {
 	mResidentialCapacity = mStructureManager.totalResidentialCapacity();
 	mPopulationPanel.residentialCapacity(mResidentialCapacity);
+	mPopulationPanel.chapCapacity(mStructureManager.totalChapCapacity());
 }
 
 
@@ -701,10 +757,10 @@ void MapViewState::updateResearchProgress()
 				playSoundEffect(SoundEffect::ResearchComplete);
 				if (cycle % 3 == 1)
 				{
-					addRefinedResources({25, 10, 0, 0});
+					addRefinedResources({15, 8, 0, 0});
 					mNotificationArea.push({
 						"Basic Science Breakthrough",
-						labLabel + " (Cycle #" + std::to_string(cycle) + "): Materials synthesis yielded +25 Common Metals and +10 Common Minerals.",
+						labLabel + " (Cycle #" + std::to_string(cycle) + "): Materials synthesis yielded +15 Common Metals and +8 Common Minerals.",
 						{{-1, -1}, 0},
 						NotificationArea::NotificationType::Information
 					});
@@ -726,7 +782,7 @@ void MapViewState::updateResearchProgress()
 				}
 				else
 				{
-					addRefinedResources({20, 0, 10, 0});
+					addRefinedResources({12, 0, 6, 0});
 					auto structures = mStructureManager.allStructures();
 					std::vector<Structure*> damaged;
 					for (auto* s : structures)
@@ -746,7 +802,7 @@ void MapViewState::updateResearchProgress()
 					}
 					mNotificationArea.push({
 						"Basic Science Breakthrough",
-						labLabel + " (Cycle #" + std::to_string(cycle) + "): Precision fabrication yielded +20 Common Metals, +10 Rare Metals" +
+						labLabel + " (Cycle #" + std::to_string(cycle) + "): Precision fabrication yielded +12 Common Metals, +6 Rare Metals" +
 							(repairCount > 0 ? ", and repaired " + std::to_string(repairCount) + " structure(s)." : "."),
 						{{-1, -1}, 0},
 						NotificationArea::NotificationType::Information
@@ -931,13 +987,17 @@ void MapViewState::updateColonyEvents()
 			}
 		}
 		if (candidates.empty()) { return; }
-		const std::size_t hits = std::min<std::size_t>(2, candidates.size());
+		const std::size_t scaledHits = std::clamp<std::size_t>(2 + candidates.size() / 25, 2, 6);
+		const std::size_t hits = std::min(scaledHits, candidates.size());
+		const int extraDamage = (candidates.size() >= 100) ? 10 : ((candidates.size() >= 60) ? 5 : 0);
+		std::size_t idx = static_cast<std::size_t>(roll) % candidates.size();
+		const std::size_t step = (candidates.size() > 7 && (candidates.size() % 7 != 0)) ? 7u : 1u;
 		for (std::size_t i = 0; i < hits; ++i)
 		{
-			const auto idx = (static_cast<std::size_t>(roll) + i * 7u) % candidates.size();
 			auto* target = candidates[idx];
 			const int floorIntegrity = outcome.mitigated ? 15 : 5;
-			target->integrity(std::max(floorIntegrity, target->integrity() - damage));
+			target->integrity(std::max(floorIntegrity, target->integrity() - (damage + extraDamage)));
+			idx = (idx + step) % candidates.size();
 		}
 	};
 
@@ -948,6 +1008,13 @@ void MapViewState::updateColonyEvents()
 	if (outcome.undergroundDamage > 0)
 	{
 		applyDamage(false, outcome.undergroundDamage);
+	}
+
+	const int popSize = mPopulationModel.getPopulations().size();
+	if (!outcome.mitigated && outcome.moraleDelta < 0 && popSize >= 150)
+	{
+		const int disruption = (popSize >= 250) ? -4 : -2;
+		mColonyEvents.addModifier({"Large-Colony Disruption", disruption, 0.0f, 4});
 	}
 
 	if (outcome.bonusResources > 0)
@@ -1392,6 +1459,7 @@ void MapViewState::nextTurn()
 	if (mFoodDrainAlertCooldown > 0) { --mFoodDrainAlertCooldown; }
 	if (mPowerMarginAlertCooldown > 0) { --mPowerMarginAlertCooldown; }
 	if (mAgingWaveAlertCooldown > 0) { --mAgingWaveAlertCooldown; }
+	if (mChapAlertCooldown > 0) { --mChapAlertCooldown; }
 
 	const auto& snaps = mColonyHistory.snapshots();
 	if (!snaps.empty())
