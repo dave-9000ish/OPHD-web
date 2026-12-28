@@ -354,6 +354,7 @@ bool Structure::isRoad() const { return mStructureClass == StructureClass::Road;
 void Structure::onConstructionComplete()
 {
 	mSprite.play(StructureStateOperational);
+	mStructureState = StructureState::Disabled;
 	enable();
 }
 
@@ -459,7 +460,11 @@ void Structure::forcedStateChange(StructureState structureState, DisabledReason 
 		mSprite.play(StructureStateOperational);
 	}
 
-	if (structureState == StructureState::Operational) { enable(); }
+	if (structureState == StructureState::Operational)
+	{
+		mStructureState = StructureState::Disabled;
+		enable();
+	}
 	else if (structureState == StructureState::Idle) { idle(idleReason); }
 	else if (structureState == StructureState::Disabled) { disable(disabledReason); }
 	else if (structureState == StructureState::Destroyed) { destroy(); }
