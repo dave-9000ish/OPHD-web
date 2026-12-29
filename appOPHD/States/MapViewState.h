@@ -114,6 +114,7 @@ public:
 	bool hasGameEnded();
 	bool canAdvanceTurn() const;
 	bool hasModalOverlayOpen() const { return modalUiElementDisplayed(); }
+	void openHelpDialog() { onOpenHelpDialog(); }
 	const int& turnCountRef() const { return mTurnCount; }
 	void advanceTurnFromReports();
 

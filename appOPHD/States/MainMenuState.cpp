@@ -11,6 +11,7 @@
 #include "../UI/MessageBox.h"
 
 #include <NAS2D/Utility.h>
+#include <NAS2D/EnumKeyCode.h>
 #include <NAS2D/EventHandler.h>
 #include <NAS2D/Mixer/Mixer.h>
 #include <NAS2D/Renderer/Renderer.h>
@@ -156,8 +157,13 @@ void MainMenuState::onLoadGame(const std::string& filePath)
 /**
  * Key down event handler.
  */
-void MainMenuState::onKeyDown(NAS2D::KeyCode /*key*/, NAS2D::KeyModifier /*mod*/, bool /*repeat*/)
-{}
+void MainMenuState::onKeyDown(NAS2D::KeyCode key, NAS2D::KeyModifier /*mod*/, bool /*repeat*/)
+{
+	if (key == NAS2D::KeyCode::H && !mFileIoDialog.visible() && !mHelpDialog.visible() && !mHelpWasVisible && !mFade.isFading())
+	{
+		mHelpDialog.showTopic(0);
+	}
+}
 
 
 /**
@@ -294,6 +300,7 @@ NAS2D::State* MainMenuState::update()
 	{
 		mHelpDialog.update();
 	}
+	mHelpWasVisible = mHelpDialog.visible();
 
 	lblVersion.update();
 	drawAlertToast(renderer);

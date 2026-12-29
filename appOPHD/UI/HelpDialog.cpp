@@ -57,6 +57,34 @@ namespace
 		},
 		HelpTopic{
 			"COLONY HANDBOOK",
+			"Controls & Shortcuts",
+			"## Camera & Navigation\n"
+			"- Click & Drag (mouse or touch) on the map to pan directly.\n"
+			"- Mouse Wheel over the map switches between Surface and Underground 1-4.\n"
+			"- Ctrl + Scroll, Shift + Scroll, + / - keys, or the zoom pill zoom out/in (45%-150%, Backspace resets to 100%).\n"
+			"- W / A / S / D or Arrow keys pan the camera (hold Shift for 5-tile steps).\n"
+			"- C or the CC [C] / Lander [C] HUD pill jumps straight to your Command Center.\n"
+			"- 0 jumps to Surface, 1-4 select underground levels, Page Up / Down step one level.\n"
+			"- Click an Air Shaft to descend or ascend (Shift + click to move up).\n"
+			"\n"
+			"## Colony Actions & Windows\n"
+			"- Enter ends the turn and auto-saves when enabled.\n"
+			"- Click & Drag with Dozer, Tube, or Road selected to queue multi-tile bulldozing, pipes, or roads.\n"
+			"- Right-click (or Inspect button on touch) inspects a tile, structure, or robot.\n"
+			"- Double-click a structure to open its matching Report tab.\n"
+			"- F1 Reports, O Objectives, H Guide, I Integrity overlay, Tab cycle idle facilities.\n"
+			"- F2 Save, F3 Load, F5 Quick-Save, F9 Quick-Load.\n"
+			"- N skips to the next ambient track, M toggles music mute, Esc cancels or closes.\n"
+			"\n"
+			"## Top Bar Tools (Web Edition)\n"
+			"- Inspect: arms right-click inspection for the next tap or click.\n"
+			"- Esc: cancels active placement or closes the current dialog.\n"
+			"- Export Saves / Import Save: download saves (.xml or .zip) or import .xml saves into Load Game (F3).\n"
+			"- Fullscreen: expands the colony viewport to fill your screen (Esc to exit).\n"
+			"- Guide: opens or closes this Colony Guide & Structure Reference (shortcut: H)."
+		},
+		HelpTopic{
+			"COLONY HANDBOOK",
 			"Pre-Lander Checklist",
 			"## Ready for Colonists?\n"
 			"Check every item below before bringing Colonist Landers down from orbit:\n"
@@ -130,26 +158,6 @@ namespace
 			"## Automatic Colony Bonuses\n"
 			"- Completed techs apply automatically: lower maintenance, better recycling, reduced decay and breakdown risk, cheaper structures, and morale or fertility boosts.\n"
 			"- Mk II upgrades expand Comm Tower range, Solar and Smelter output, Robot Command capacity, and Lab or Factory throughput."
-		},
-		HelpTopic{
-			"COLONY HANDBOOK",
-			"Controls & Shortcuts",
-			"## Camera & Navigation\n"
-			"- Click & Drag (mouse or touch) on the map to pan directly.\n"
-			"- Mouse Wheel over the map switches between Surface and Underground 1-4.\n"
-			"- Ctrl + Scroll, Shift + Scroll, + / - keys, or the zoom pill zoom out/in (45%-150%, Backspace resets to 100%).\n"
-			"- W / A / S / D or Arrow keys pan the camera (hold Shift for 5-tile steps).\n"
-			"- C or the CC [C] / Lander [C] HUD pill jumps straight to your Command Center.\n"
-			"- 0 jumps to Surface, 1-4 select underground levels, Page Up / Down step one level.\n"
-			"- Click an Air Shaft to descend or ascend (Shift + click to move up).\n"
-			"\n"
-			"## Colony Actions & Windows\n"
-			"- Enter ends the turn and auto-saves when enabled.\n"
-			"- Right-click (or Inspect button on touch) inspects a tile, structure, or robot.\n"
-			"- Double-click a structure to open its matching Report tab.\n"
-			"- F1 Reports, O Objectives, H Guide, Tab cycle idle facilities.\n"
-			"- F2 Save, F3 Load, F5 Quick-Save, F9 Quick-Load.\n"
-			"- N skips to the next ambient track, M toggles music mute, Esc cancels or closes."
 		},
 		HelpTopic{
 			"COLONY HANDBOOK",

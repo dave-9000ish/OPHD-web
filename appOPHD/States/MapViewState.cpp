@@ -682,6 +682,10 @@ void MapViewState::onKeyDown(NAS2D::KeyCode key, NAS2D::KeyModifier mod, bool /*
 			break;
 
 		case NAS2D::KeyCode::H:
+			if (mModalWasVisible)
+			{
+				break;
+			}
 			onOpenHelpDialog();
 			break;
 

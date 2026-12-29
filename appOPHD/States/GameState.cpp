@@ -128,6 +128,13 @@ void GameState::onKeyDown(NAS2D::KeyCode key, NAS2D::KeyModifier mod, bool /*rep
 		return;
 	}
 
+	if (key == NAS2D::KeyCode::H && mActiveState == &mReportsState)
+	{
+		onHideReports();
+		mMapViewState.openHelpDialog();
+		return;
+	}
+
 	if (key == NAS2D::KeyCode::N)
 	{
 		if (mMusicMuted)

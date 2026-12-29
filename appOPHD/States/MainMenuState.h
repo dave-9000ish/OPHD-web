@@ -63,4 +63,5 @@ private:
 	NAS2D::Fade mFade;
 	FileIo mFileIoDialog;
 	HelpDialog mHelpDialog;
+	bool mHelpWasVisible{false};
 };
