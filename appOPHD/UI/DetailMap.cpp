@@ -98,6 +98,26 @@ namespace {
 	}
 
 
+	std::string resolveTerraformPropsPath(const std::string& tilesetPath)
+	{
+		auto& fs = NAS2D::Utility<NAS2D::Filesystem>::get();
+		constexpr std::string_view prefix = "tsets/";
+		if (tilesetPath.rfind(prefix, 0) == 0)
+		{
+			const std::string path = "tsets_hd/terraform_props_" + tilesetPath.substr(prefix.size());
+			if (fs.exists(NAS2D::VirtualPath{path}))
+			{
+				return path;
+			}
+		}
+		if (fs.exists(NAS2D::VirtualPath{"tsets_hd/terraform_props.png"}))
+		{
+			return "tsets_hd/terraform_props.png";
+		}
+		return {};
+	}
+
+
 	uint8_t glow()
 	{
 		static NAS2D::Timer throbTimer;
@@ -306,9 +326,13 @@ DetailMap::DetailMap(MapView& mapView, TileMap& tileMap, const std::string& tile
 	{
 		mTerraformOverlay.emplace(tfPath);
 	}
-	if (NAS2D::Utility<NAS2D::Filesystem>::get().exists(NAS2D::VirtualPath{"tsets_hd/terraform_props.png"}))
+	if (const auto propsPath = resolveTerraformPropsPath(tilesetPath); !propsPath.empty())
 	{
-		mTerraformProps.emplace("tsets_hd/terraform_props.png");
+		mTerraformProps.emplace(propsPath);
+	}
+	if (NAS2D::Utility<NAS2D::Filesystem>::get().exists(NAS2D::VirtualPath{"tsets_hd/terraform_buoys.png"}))
+	{
+		mTerraformBuoys.emplace("tsets_hd/terraform_buoys.png");
 	}
 	size(NAS2D::Utility<NAS2D::Renderer>::get().size());
 
@@ -752,7 +776,7 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 					drawStructureEffects(renderer, *structure, position, tilePosition, tSec, mShowIntegrityBars, mAmbientEffects);
 				}
 			}
-			else if (useSeamless && currentDepth == 0 && mTerraformProps.has_value() && !mTileMap.hasOreDeposit(tile.xyz()))
+			else if (useSeamless && currentDepth == 0 && (mTerraformProps.has_value() || mTerraformBuoys.has_value()) && !mTileMap.hasOreDeposit(tile.xyz()))
 			{
 				const int tIdx = static_cast<int>(tile.index());
 				const bool selfWet = (tIdx >= 1) && (mTerraformWaterPct > 8.0f) && mHydrology.isWet(tilePosition.x, tilePosition.y, mTerraformWaterPct);
@@ -772,63 +796,68 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 				{
 					// Sparse industrial floating ocean hydro-telemetry buoys in open deep water
 					const bool allWet = wetNb(1, 0) && wetNb(-1, 0) && wetNb(0, 1) && wetNb(0, -1);
-					if (allWet && mTerraformProps->size().x >= 640 && roll < 2u)
+					if (allWet && mTerraformBuoys.has_value() && roll < 2u)
 					{
-						const int slot = 8 + static_cast<int>(h & 1u);
+						const int slot = static_cast<int>(h & 1u);
 						const int jx = static_cast<int>((h >> 4u) % 11u) - 5;
 						const int jy = static_cast<int>((h >> 9u) % 5u) - 2;
 						const NAS2D::Point<int> buoyPos{position.x + 32 + jx, position.y + 4 + jy};
-						renderer.drawSubImage(*mTerraformProps, buoyPos, NAS2D::Rectangle<int>{{slot * 64, 0}, {64, 64}});
+						renderer.drawSubImage(*mTerraformBuoys, buoyPos, NAS2D::Rectangle<int>{{slot * 64, 0}, {64, 64}});
 						if (mAmbientEffects)
 						{
 							const double blink = std::fmod(tSec * 0.8 + static_cast<double>(h & 63u) * 0.1, 2.0);
 							if (blink < 0.28)
 							{
-								const NAS2D::Color navColor = (slot == 8) ? NAS2D::Color{255, 168, 64, 210} : NAS2D::Color{96, 224, 248, 200};
+								const NAS2D::Color navColor = (slot == 0) ? NAS2D::Color{255, 168, 64, 210} : NAS2D::Color{96, 224, 248, 200};
 								renderer.drawBoxFilled(NAS2D::Rectangle<int>{{buoyPos.x + 31, buoyPos.y + 20}, {2, 2}}, navColor);
 							}
 						}
 					}
 				}
-				else if (mTerraformBiomassPct >= 18.0f && tIdx >= 1 && tIdx <= 3)
+				else if (mTerraformProps.has_value() && tIdx >= 1 && tIdx <= 3 && (mTerraformBiomassPct >= 18.0f || nearWater))
 				{
-					const bool isGreen = mHydrology.isGreen(tilePosition.x, tilePosition.y, mTerraformBiomassPct);
+					const bool isFullTileCanopySheet = (mTerraformProps->size().x >= 1024 && mTerraformProps->size().y >= 80);
+					const bool isGreen = (mTerraformBiomassPct >= 18.0f) && mHydrology.isGreen(tilePosition.x, tilePosition.y, mTerraformBiomassPct);
 					const float fd = isGreen ? mHydrology.floraDensity(tilePosition.x, tilePosition.y, mTerraformBiomassPct) : 0.0f;
 
-					// Coarse 3x3 grove clustering so pine stands group organically instead of polka dots
+					// Coarse 3x3 grove pockets so dense pine forests cluster organically with breathing clearings
 					const uint32_t gx = static_cast<uint32_t>(tilePosition.x >= 0 ? tilePosition.x / 3 : (tilePosition.x - 2) / 3);
 					const uint32_t gy = static_cast<uint32_t>(tilePosition.y >= 0 ? tilePosition.y / 3 : (tilePosition.y - 2) / 3);
 					const uint32_t groveHash = ((gx * 73856093u) ^ (gy * 19349663u)) % 100u;
-					const bool inGrove = (groveHash < 52u);
+					const bool inGrove = (groveHash < 58u);
 
-					int propSlot = -1;
-					if (nearWater && roll < 42u)
+					if (isFullTileCanopySheet)
 					{
-						propSlot = static_cast<int>(h & 1u); // Slots 0-1: shoreline sedge & wet basalt
-					}
-					else if (isGreen && tIdx == 3 && mTerraformBiomassPct >= 25.0f && roll < 26u)
-					{
-						propSlot = 2 + static_cast<int>(h & 1u); // Slots 2-3: canyon basalt outcrops & lichen only
-					}
-					else if (isGreen && mTerraformBiomassPct >= 65.0f && fd > 0.48f && tIdx <= 2 && inGrove && roll < 44u)
-					{
-						propSlot = 6 + static_cast<int>(h & 1u); // Slots 6-7: dense mature taiga stand
-					}
-					else if (isGreen && mTerraformBiomassPct >= 40.0f && fd > 0.30f && tIdx <= 2 && (inGrove ? roll < 48u : roll < 14u))
-					{
-						propSlot = 4 + static_cast<int>(h & 1u); // Slots 4-5: stunted boreal pine shelterbelt
-					}
-					else if (isGreen && mTerraformBiomassPct >= 25.0f && roll < 22u)
-					{
-						propSlot = 2 + static_cast<int>(h & 1u); // Slots 2-3: Mars basalt outcrops & lichen
-					}
+						int slot = -1;
+						if (nearWater && roll < 38u)
+						{
+							slot = 6 + static_cast<int>(h & 1u); // Slots 6-7: jagged coastal Mars rock outcrops
+						}
+						else if (isGreen && tIdx == 3 && roll < 28u)
+						{
+							slot = ((h & 1u) == 0u) ? 0 : 6; // Canyon pioneer scrub or rock outcrop
+						}
+						else if (isGreen && tIdx <= 2)
+						{
+							if (mTerraformBiomassPct >= 70.0f && fd > 0.56f && inGrove && roll < 68u)
+							{
+								slot = 4 + static_cast<int>(h & 1u); // Slots 4-5: dense -> mature boreal forest
+							}
+							else if (mTerraformBiomassPct >= 45.0f && fd > 0.34f && (inGrove ? roll < 66u : roll < 32u))
+							{
+								slot = 2 + static_cast<int>(h & 1u); // Slots 2-3: sparse pines -> mixed woodland
+							}
+							else if (mTerraformBiomassPct >= 20.0f && roll < 52u)
+							{
+								slot = static_cast<int>(h & 1u); // Slots 0-1: pioneer scrub -> saplings
+							}
+						}
 
-					if (propSlot >= 0)
-					{
-						const int jx = static_cast<int>((h >> 4u) % 21u) - 10;
-						const int jy = static_cast<int>((h >> 9u) % 9u) - 4;
-						const NAS2D::Point<int> propPos{position.x + 32 + jx, position.y + 4 + jy};
-						renderer.drawSubImage(*mTerraformProps, propPos, NAS2D::Rectangle<int>{{propSlot * 64, 0}, {64, 64}});
+						if (slot >= 0)
+						{
+							const NAS2D::Point<int> canopyPos{position.x, position.y - 16};
+							renderer.drawSubImage(*mTerraformProps, canopyPos, NAS2D::Rectangle<int>{{slot * 128, 0}, {128, 80}});
+						}
 					}
 				}
 			}

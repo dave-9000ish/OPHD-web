@@ -1,22 +1,22 @@
 #!/usr/bin/env python3
-"""Generate v76 2048x384 (16x6) hard sci-fi terraformed biome & seawall atlases
-directly inspired by cold steel-slate rippled lakes, muted glacial-teal coastal
-shallows, concrete retaining seawalls along Dozed colony pads, rugged dark wet
-rock shorelines, and gritty rust-and-olive Martian boreal tundra.
+"""Generate v77 2048x384 (16x6) terraformed biome & seawall atlases AND
+1024x80 (8x1) full-tile feathered forest canopy & coastal rock sheets,
+synthesized directly from the 2000x1500 hard sci-fi reference tilesheet
+(tools/terraform_ref_sheet.jpg) with strictly toroidal zero-seam quilting.
 
-Atlas layout (16 cols x 6 rows of 128x64 cells, exact OPHD 128x55 diamond y in [9,63]):
-  Row 0: 16 tiles (4x4 toroidal) Cold dark steel-slate rippled water
-  Row 1: 16 bitmask (dryMask)    Muted glacial-teal coastal shelf + waterline spray flecks
-  Row 2: 16 bitmask (wetMask)    Rugged dark wet rock/silt shoreline (wilderness dry tiles)
-  Row 3: 16 tiles (4x4 toroidal) Crisp rugged Martian boreal tundra / steppe (~25% rock showing)
-  Row 4: 16 bitmask (greenMask)  Organic moss/tundra encroachment edge
-  Row 5: 16 bitmask (wetMask)    Industrial concrete/steel retaining seawall (Dozed tiles)
+Outputs per planet (mars, mercury, ganymede):
+  assets/tsets_hd/terraform_<planet>.png       (2048x384 RGBA, 16x6 cells of 128x64)
+    Row 0: 16 tiles (4x4 toroidal) Seamless dark steel-slate rippled water (Ref Row 0)
+    Row 1: 16 bitmask (dryMask)    Muted shallow slate-teal coastal shelf (Ref Row 0 cols 0-1)
+    Row 2: 16 bitmask (wetMask)    Gritty ochre-gravel wilderness shoreline (Ref Row 1 cols 0-3)
+    Row 3: 16 tiles (4x4 toroidal) Seamless Martian olive grass & dirt meadow (Ref Row 2)
+    Row 4: 16 bitmask (greenMask)  Organic grass-over-cracked-earth encroachment edge
+    Row 5: 16 bitmask (wetMask)    Industrial buttressed concrete seawall (Dozed pads)
 
-Bitmask convention matches build_terrain_tilesets.py & DetailMap.cpp computeMask:
-  bit 0 (1): (+1, 0) shares u = 1 edge (SE, camera-facing)
-  bit 1 (2): (-1, 0) shares u = 0 edge (NW, back-facing)
-  bit 2 (4): (0, +1) shares v = 1 edge (SW, camera-facing)
-  bit 3 (8): (0, -1) shares v = 0 edge (NE, back-facing)
+  assets/tsets_hd/terraform_props_<planet>.png (1024x80 RGBA, 8 slots of 128x80)
+    Slots 0-5: 6 progressive reforestation stages from Ref Row 3 cols 0-5
+               (pioneer scrub -> saplings -> sparse pines -> mixed -> dense -> mature forest)
+    Slots 6-7: Jagged coastal rock outcrops extracted from Ref Row 1 cols 4-5
 
 Never modifies data/ or nas2d-core/ submodules.
 """
@@ -25,12 +25,11 @@ from __future__ import annotations
 
 import argparse
 import math
+import sys
 from pathlib import Path
 from typing import Dict, List, Tuple
 
-from PIL import Image
-
-import sys
+from PIL import Image, ImageFilter
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "tools"))
@@ -38,50 +37,247 @@ sys.path.insert(0, str(REPO_ROOT / "tools"))
 from build_terrain_tilesets import (
     CELL_H,
     CELL_W,
-    SUN_X,
-    SUN_Y,
-    SUN_Z,
     TILE_H,
     TILE_W,
     apply_rgb_edge_bleed,
     clamp,
     edge_blend_alpha,
     extract_diamond_mask,
+    hash2,
     lerp_rgb,
     periodic_fbm,
-    periodic_ridged_fbm,
     periodic_worley,
     periodic_worley_table,
-    ray_shadow_toroidal,
     screen_to_uv,
-    shade_pixel,
     slice_toroidal_row,
     smoothstep,
 )
 
 ASSETS = REPO_ROOT / "assets"
+REF_SHEET_PATH = REPO_ROOT / "tools" / "terraform_ref_sheet.jpg"
+
 COLS = 16
 ROWS = 6
 GRID_N = 256
-DOMAIN = 4.0
 
-PALETTES: Dict[str, Dict] = {
+# Exact measured grid of tools/terraform_ref_sheet.jpg (2000x1500, 6x6 isometric diamonds)
+REF_W = 2000.0
+REF_RX = 161.5
+REF_RY = 79.5
+REF_COL_STEP = REF_W / 6.0
+
+
+def ref_center(col: int, row: int) -> Tuple[float, float]:
+    return (col + 0.5) * REF_COL_STEP, 130.0 + row * 250.0
+
+
+def bilinear_rgb(px, w: int, h: int, x: float, y: float) -> Tuple[float, float, float]:
+    x = clamp(x, 0.0, w - 1.001)
+    y = clamp(y, 0.0, h - 1.001)
+    x0 = int(x)
+    y0 = int(y)
+    x1 = min(w - 1, x0 + 1)
+    y1 = min(h - 1, y0 + 1)
+    fx = x - x0
+    fy = y - y0
+    c00 = px[x0, y0]
+    c10 = px[x1, y0]
+    c01 = px[x0, y1]
+    c11 = px[x1, y1]
+    r = (c00[0] * (1.0 - fx) + c10[0] * fx) * (1.0 - fy) + (c01[0] * (1.0 - fx) + c11[0] * fx) * fy
+    g = (c00[1] * (1.0 - fx) + c10[1] * fx) * (1.0 - fy) + (c01[1] * (1.0 - fx) + c11[1] * fx) * fy
+    b = (c00[2] * (1.0 - fx) + c10[2] * fx) * (1.0 - fy) + (c01[2] * (1.0 - fx) + c11[2] * fx) * fy
+    return (r, g, b)
+
+
+def grade_rgb(r: float, g: float, b: float, planet: str) -> Tuple[float, float, float]:
+    """Color-grade Mars reference RGB to Mercury (basalt/sage) or Ganymede (icy slate/arctic pine)."""
+    if planet == "mars":
+        return (r, g, b)
+    lum = 0.299 * r + 0.587 * g + 0.114 * b
+    warmth = clamp((r - b - 10.0) / 55.0)
+    greenness = clamp((g - max(r, b) * 0.86) / 30.0)
+    blueness = clamp((b - r) / 35.0)
+
+    if planet == "mercury":
+        # Shift warm Martian sienna/ochre rocks & dirt to cool dark charcoal-basalt; mute greens to sage
+        if warmth > 0.05 and greenness < 0.35:
+            desat = (lum * 0.96, lum * 0.96, lum * 1.03)
+            r, g, b = lerp_rgb((r, g, b), desat, clamp(warmth * 0.88))
+        elif greenness >= 0.35:
+            r = r * 0.92 + lum * 0.08
+            g = g * 0.98 + lum * 0.03
+            b = b * 1.08 + lum * 0.08
+        elif blueness > 0.10:
+            r *= 0.94
+            g *= 0.97
+            b *= 1.08
+        return (clamp(r, 0.0, 255.0), clamp(g, 0.0, 255.0), clamp(b, 0.0, 255.0))
+
+    # Ganymede: cool icy taupe crust, glacial slate-blue water, arctic blue-green boreal pine
+    if warmth > 0.05 and greenness < 0.35:
+        icy = (lum * 0.98, lum * 0.95, lum * 0.98)
+        r, g, b = lerp_rgb((r, g, b), icy, clamp(warmth * 0.82))
+    elif greenness >= 0.35:
+        r *= 0.86
+        g *= 1.02
+        b = b * 1.18 + g * 0.10
+    elif blueness > 0.10:
+        r *= 0.90
+        g *= 1.02
+        b *= 1.14
+    return (clamp(r, 0.0, 255.0), clamp(g, 0.0, 255.0), clamp(b, 0.0, 255.0))
+
+
+def unwarp_ref_diamond(ref_im: Image.Image, col: int, row: int, size: int = 128) -> List[List[Tuple[float, float, float]]]:
+    """Un-warp an isometric diamond interior from the reference sheet into a flat square patch."""
+    cx, cy = ref_center(col, row)
+    # Inset safely inside the 161.5x79.5 diamond so zero black border pixels leak in
+    irx, iry = 148.0, 72.0
+    w, h = ref_im.size
+    px = ref_im.load()
+    patch = [[(0.0, 0.0, 0.0)] * size for _ in range(size)]
+    for iy in range(size):
+        v = (iy + 0.5) / size
+        for ix in range(size):
+            u = (ix + 0.5) / size
+            sx = cx + (u - v) * irx
+            sy = cy + (u + v - 1.0) * iry
+            patch[iy][ix] = bilinear_rgb(px, w, h, sx, sy)
+    return patch
+
+
+def synthesize_toroidal_256(
+    patches: List[List[List[Tuple[float, float, float]]]],
+    seed: int,
+    planet: str,
+    align_strength: float = 0.72,
+    sharpen_pct: int = 95,
+    allow_flip_y: bool = True,
+) -> List[List[Tuple[int, int, int, int]]]:
+    """Quilt overlapping real photographic patches into a strictly toroidal 256x256 RGBA grid."""
+    psize = len(patches[0])
+    # Compute per-patch mean RGB and softly align to group mean to prevent light/dark blotches
+    means = []
+    for p in patches:
+        sr = sg = sb = 0.0
+        cnt = psize * psize
+        for row in p:
+            for r, g, b in row:
+                sr += r
+                sg += g
+                sb += b
+        means.append((sr / cnt, sg / cnt, sb / cnt))
+    gr = sum(m[0] for m in means) / len(means)
+    gg = sum(m[1] for m in means) / len(means)
+    gb = sum(m[2] for m in means) / len(means)
+
+    aligned = []
+    for idx, p in enumerate(patches):
+        dr = (gr - means[idx][0]) * align_strength
+        dg = (gg - means[idx][1]) * align_strength
+        db = (gb - means[idx][2]) * align_strength
+        ap = [
+            [(clamp(r + dr, 0.0, 255.0), clamp(g + dg, 0.0, 255.0), clamp(b + db, 0.0, 255.0)) for (r, g, b) in row]
+            for row in p
+        ]
+        aligned.append(ap)
+
+    # Accumulate a 4x4 jittered toroidal grid of 116x116 overlapping crops across 256x256
+    n = GRID_N
+    acc_r = [[0.0] * n for _ in range(n)]
+    acc_g = [[0.0] * n for _ in range(n)]
+    acc_b = [[0.0] * n for _ in range(n)]
+    acc_w = [[0.0] * n for _ in range(n)]
+
+    crop_w = 116
+    stride = 64  # 4 * 64 = 256; 52px generous overlap on all sides
+    for gy in range(4):
+        for gx in range(4):
+            cell_id = gy * 4 + gx
+            p_idx = int(hash2(gx, gy, seed + 17) * len(aligned)) % len(aligned)
+            p = aligned[p_idx]
+            flip_x = hash2(gx, gy, seed + 31) > 0.5
+            flip_y = allow_flip_y and (hash2(gx, gy, seed + 47) > 0.5)
+            ox = int(hash2(gx, gy, seed + 61) * (psize - crop_w))
+            oy = int(hash2(gx, gy, seed + 79) * (psize - crop_w))
+            jx = int((hash2(gx, gy, seed + 97) - 0.5) * 18.0)
+            jy = int((hash2(gx, gy, seed + 113) - 0.5) * 18.0)
+            base_x = (gx * stride + jx) % n
+            base_y = (gy * stride + jy) % n
+
+            for ly in range(crop_w):
+                fv = ly / (crop_w - 1)
+                sy = oy + (crop_w - 1 - ly if flip_y else ly)
+                dy = (base_y + ly) % n
+                for lx in range(crop_w):
+                    fu = lx / (crop_w - 1)
+                    d_edge = min(fu, 1.0 - fu, fv, 1.0 - fv)
+                    # Organic wavy patch boundary prevents straight blending bands
+                    wobble = (math.sin((fu * 3.0 + fv * 2.0 + cell_id * 0.7) * math.pi) * 0.04
+                              + math.cos((fv * 4.0 - fu * 3.0 + cell_id * 1.1) * math.pi) * 0.03)
+                    w = smoothstep(0.0, 0.34, d_edge + wobble)
+                    if w <= 1e-4:
+                        continue
+                    w = w * w
+                    sx = ox + (crop_w - 1 - lx if flip_x else lx)
+                    dx = (base_x + lx) % n
+                    r, g, b = p[sy][sx]
+                    acc_r[dy][dx] += r * w
+                    acc_g[dy][dx] += g * w
+                    acc_b[dy][dx] += b * w
+                    acc_w[dy][dx] += w
+
+    # Convert to Pillow Image for crisp post-blend micro-sharpening, then color-grade
+    im = Image.new("RGB", (n, n))
+    px = im.load()
+    for y in range(n):
+        for x in range(n):
+            w = max(acc_w[y][x], 1e-5)
+            r, g, b = grade_rgb(acc_r[y][x] / w, acc_g[y][x] / w, acc_b[y][x] / w, planet)
+            px[x, y] = (int(r), int(g), int(b))
+
+    if sharpen_pct > 0:
+        im = im.filter(ImageFilter.UnsharpMask(radius=0.8, percent=sharpen_pct, threshold=2))
+
+    px2 = im.load()
+    return [[(px2[x, y][0], px2[x, y][1], px2[x, y][2], 255) for x in range(n)] for y in range(n)]
+
+
+def extract_beach_texture_64(ref_im: Image.Image, planet: str) -> List[List[Tuple[float, float, float]]]:
+    """Build a gritty 64x64 toroidal Mars ochre-gravel beach texture from Ref Row 1 cols 0-3."""
+    samples: List[Tuple[float, float, float]] = []
+    w, h = ref_im.size
+    px = ref_im.load()
+    for col in (0, 1, 2, 3):
+        cx, cy = ref_center(col, 1)
+        for y in range(int(cy - 64), int(cy + 64), 2):
+            for x in range(int(cx - 130), int(cx + 130), 2):
+                if abs(x - cx) / 145.0 + abs(y - cy) / 70.0 > 0.92:
+                    continue
+                r, g, b = px[x, y]
+                # Sandy/ochre Mars gravel beach pixels (warm ochre, not blue water, not green grass)
+                if r > 92 and r > b + 24 and r > g + 8 and g > b + 10:
+                    samples.append(grade_rgb(float(r), float(g), float(b), planet))
+    if not samples:
+        samples = [grade_rgb(148.0, 104.0, 72.0, planet)]
+
+    # Sort by luminance so we can sample coherently via periodic fBm -> crisp gravel grain!
+    samples.sort(key=lambda c: 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2])
+    m = len(samples)
+    grid = [[(0.0, 0.0, 0.0)] * 64 for _ in range(64)]
+    for y in range(64):
+        for x in range(64):
+            u, v = x / 64.0, y / 64.0
+            n1 = periodic_fbm(u, v, base_period=4, octaves=3, seed=911, domain_scale=1.0)
+            n2 = periodic_fbm(u, v, base_period=16, octaves=2, seed=977, domain_scale=1.0)
+            idx = int(clamp(n1 * 0.55 + n2 * 0.45, 0.02, 0.98) * (m - 1))
+            grid[y][x] = samples[idx]
+    return grid
+
+
+SEAWALL_PALS: Dict[str, Dict] = {
     "mars": {
-        "water_abyss": (14.0, 29.0, 41.0),
-        "water_deep": (21.0, 42.0, 56.0),
-        "water_slate": (30.0, 56.0, 72.0),
-        "water_crest": (74.0, 106.0, 122.0),
-        "shal_dark": (34.0, 68.0, 76.0),
-        "shal_mid": (46.0, 86.0, 94.0),
-        "spray": (134.0, 160.0, 172.0),
-        "wet_mud_dark": (44.0, 26.0, 18.0),
-        "wet_mud_light": (68.0, 42.0, 28.0),
-        "wet_damp": (36.0, 22.0, 16.0),
-        "tundra_shadow": (28.0, 42.0, 22.0),
-        "tundra_peat": (46.0, 38.0, 26.0),
-        "tundra_rock": (104.0, 60.0, 36.0),
-        "tundra_olive": (56.0, 70.0, 34.0),
-        "tundra_sedge": (90.0, 90.0, 46.0),
         "wall_lit": (118.0, 114.0, 108.0),
         "wall_lit_rib": (64.0, 62.0, 60.0),
         "wall_shd": (84.0, 84.0, 88.0),
@@ -90,27 +286,10 @@ PALETTES: Dict[str, Dict] = {
         "wall_rust": (96.0, 58.0, 38.0),
         "wall_foot": (24.0, 32.0, 38.0),
         "wall_earth": (76.0, 48.0, 32.0),
-        "shadow_tint": (0.80, 0.72, 0.66),
-        "ambient": 0.30,
-        "diffuse": 0.96,
-        "shadow_min": 0.24,
+        "spray": (152.0, 174.0, 184.0),
+        "wet_rim": (52.0, 34.0, 24.0),
     },
     "mercury": {
-        "water_abyss": (13.0, 27.0, 43.0),
-        "water_deep": (22.0, 44.0, 65.0),
-        "water_slate": (34.0, 62.0, 84.0),
-        "water_crest": (84.0, 118.0, 142.0),
-        "shal_dark": (36.0, 66.0, 78.0),
-        "shal_mid": (50.0, 88.0, 100.0),
-        "spray": (142.0, 168.0, 180.0),
-        "wet_mud_dark": (38.0, 38.0, 44.0),
-        "wet_mud_light": (62.0, 62.0, 68.0),
-        "wet_damp": (30.0, 30.0, 36.0),
-        "tundra_shadow": (30.0, 44.0, 30.0),
-        "tundra_peat": (42.0, 42.0, 40.0),
-        "tundra_rock": (76.0, 74.0, 78.0),
-        "tundra_olive": (56.0, 74.0, 48.0),
-        "tundra_sedge": (84.0, 94.0, 62.0),
         "wall_lit": (116.0, 116.0, 120.0),
         "wall_lit_rib": (64.0, 66.0, 70.0),
         "wall_shd": (80.0, 82.0, 88.0),
@@ -119,27 +298,10 @@ PALETTES: Dict[str, Dict] = {
         "wall_rust": (70.0, 68.0, 72.0),
         "wall_foot": (22.0, 28.0, 36.0),
         "wall_earth": (62.0, 60.0, 64.0),
-        "shadow_tint": (0.74, 0.74, 0.80),
-        "ambient": 0.28,
-        "diffuse": 1.00,
-        "shadow_min": 0.20,
+        "spray": (154.0, 174.0, 186.0),
+        "wet_rim": (42.0, 42.0, 48.0),
     },
     "ganymede": {
-        "water_abyss": (12.0, 29.0, 48.0),
-        "water_deep": (21.0, 50.0, 76.0),
-        "water_slate": (34.0, 70.0, 96.0),
-        "water_crest": (90.0, 132.0, 162.0),
-        "shal_dark": (38.0, 78.0, 92.0),
-        "shal_mid": (52.0, 98.0, 114.0),
-        "spray": (152.0, 180.0, 196.0),
-        "wet_mud_dark": (44.0, 42.0, 46.0),
-        "wet_mud_light": (68.0, 64.0, 66.0),
-        "wet_damp": (34.0, 32.0, 38.0),
-        "tundra_shadow": (26.0, 46.0, 34.0),
-        "tundra_peat": (38.0, 42.0, 38.0),
-        "tundra_rock": (82.0, 76.0, 74.0),
-        "tundra_olive": (50.0, 74.0, 50.0),
-        "tundra_sedge": (78.0, 96.0, 64.0),
         "wall_lit": (118.0, 120.0, 124.0),
         "wall_lit_rib": (66.0, 68.0, 72.0),
         "wall_shd": (82.0, 86.0, 94.0),
@@ -148,139 +310,22 @@ PALETTES: Dict[str, Dict] = {
         "wall_rust": (74.0, 72.0, 74.0),
         "wall_foot": (20.0, 30.0, 40.0),
         "wall_earth": (68.0, 64.0, 62.0),
-        "shadow_tint": (0.78, 0.76, 0.82),
-        "ambient": 0.30,
-        "diffuse": 0.96,
-        "shadow_min": 0.22,
+        "spray": (162.0, 186.0, 200.0),
+        "wet_rim": (46.0, 44.0, 50.0),
     },
 }
 
 
-def build_water_grid(pal: Dict, seed: int) -> List[List[Tuple[int, int, int, int]]]:
-    """256x256 strictly toroidal dark steel-slate rippled water with Fresnel crests."""
+def build_shallow_shelf_row(
+    sheet: Image.Image,
+    row_idx: int,
+    shallow_rgba: List[List[Tuple[int, int, int, int]]],
+    pal: Dict,
+    dmask: List[List[bool]],
+    seed: int,
+) -> None:
+    """Row 1 (dryMask on wet tiles): reference muted shallow slate-teal shelf + broken spray flecks."""
     n = GRID_N
-    hgrid = [[0.0] * n for _ in range(n)]
-    swell_grid = [[0.0] * n for _ in range(n)]
-
-    # Half-vector between top-right sun and camera view vector (0, 0, 1)
-    hx, hy, hz = SUN_X, SUN_Y, SUN_Z + 1.0
-    hlen = math.sqrt(hx * hx + hy * hy + hz * hz)
-    hx, hy, hz = hx / hlen, hy / hlen, hz / hlen
-
-    for iy in range(n):
-        v = (iy / n) * DOMAIN
-        for ix in range(n):
-            u = (ix / n) * DOMAIN
-            # Screen-horizontal direction maps to (u + v) in tile space
-            # Anisotropic wind-driven capillary wavelets run nearly horizontally across the screen
-            sh = (u + v) * 0.5
-            sv = (u - v) * 0.5
-            swell = periodic_fbm(u, v, base_period=3, octaves=3, seed=seed + 11, domain_scale=DOMAIN)
-            swell_grid[iy][ix] = swell
-            chop1 = periodic_ridged_fbm(u, v, base_period=8, octaves=3, seed=seed + 29, domain_scale=DOMAIN)
-            chop2 = periodic_fbm(u, v, base_period=18, octaves=2, seed=seed + 43, domain_scale=DOMAIN)
-            # Crisp periodic horizontal wavelets (integer multiples of 2*pi/DOMAIN)
-            w1 = math.sin((sh * 14.0 + swell * 1.15) * math.tau / DOMAIN)
-            w2 = math.sin((sh * 26.0 + sv * 2.0 + chop1 * 1.55) * math.tau / DOMAIN)
-            w3 = math.cos((sh * 38.0 - sv * 3.0 + chop2 * 1.2) * math.tau / DOMAIN)
-            wave_h = swell * 0.36 + chop1 * 0.28 + (w1 * 0.16 + w2 * 0.11 + w3 * 0.06)
-            hgrid[iy][ix] = wave_h
-
-    rgba = [[(0, 0, 0, 255)] * n for _ in range(n)]
-    for iy in range(n):
-        im1 = (iy - 1) % n
-        ip1 = (iy + 1) % n
-        for ix in range(n):
-            jm1 = (ix - 1) % n
-            jp1 = (ix + 1) % n
-            dhdu = (hgrid[iy][jp1] - hgrid[iy][jm1]) * 0.5 * 14.0
-            dhdv = (hgrid[ip1][ix] - hgrid[im1][ix]) * 0.5 * 14.0
-            nx = -(dhdu - dhdv) * 0.72
-            ny = -(dhdu + dhdv) * 0.72
-            nz = 1.0
-            nlen = math.sqrt(nx * nx + ny * ny + nz * nz)
-            nx, ny, nz = nx / nlen, ny / nlen, nz / nlen
-
-            ndotl = max(0.0, nx * SUN_X + ny * SUN_Y + nz * SUN_Z)
-            ndoth = max(0.0, nx * hx + ny * hy + nz * hz)
-            spec = math.pow(ndoth, 20.0)
-            ridge_spec = smoothstep(0.66, 0.94, hgrid[iy][ix]) * 0.38
-
-            sw = swell_grid[iy][ix]
-            col = lerp_rgb(pal["water_abyss"], pal["water_deep"], clamp(0.18 + sw * 0.72))
-            col = lerp_rgb(col, pal["water_slate"], clamp(ndotl * 0.85 - 0.15))
-            # Subtle cold-slate wavelet sparkle
-            col = lerp_rgb(col, pal["water_crest"], clamp(spec * 0.95 + ridge_spec * 0.65))
-            rgba[iy][ix] = (
-                int(clamp(col[0], 0.0, 255.0)),
-                int(clamp(col[1], 0.0, 255.0)),
-                int(clamp(col[2], 0.0, 255.0)),
-                255,
-            )
-    return rgba
-
-
-def build_tundra_grid(pal: Dict, seed: int) -> List[List[Tuple[int, int, int, int]]]:
-    """256x256 strictly toroidal rugged Martian boreal tundra / steppe (~25% exposed rock)."""
-    n = GRID_N
-    pts_lg = periodic_worley_table(11, seed + 313)
-    pts_sm = periodic_worley_table(22, seed + 379)
-
-    hgrid = [[0.0] * n for _ in range(n)]
-    cgrid = [[(0.0, 0.0, 0.0)] * n for _ in range(n)]
-
-    for iy in range(n):
-        v = (iy / n) * DOMAIN
-        for ix in range(n):
-            u = (ix / n) * DOMAIN
-            macro = periodic_fbm(u, v, base_period=3, octaves=4, seed=seed + 101, domain_scale=DOMAIN)
-            patch = periodic_fbm(u, v, base_period=7, octaves=3, seed=seed + 149, domain_scale=DOMAIN)
-            ridged = periodic_ridged_fbm(u, v, base_period=9, octaves=3, seed=seed + 193, domain_scale=DOMAIN)
-            grit = periodic_fbm(u, v, base_period=28, octaves=2, seed=seed + 227, domain_scale=DOMAIN)
-            f1_lg, ed_lg = periodic_worley(u, v, 11, pts_lg, DOMAIN)
-            f1_sm, _ = periodic_worley(u, v, 22, pts_sm, DOMAIN)
-
-            # Rugged micro-relief matching Mars HRSC rock crunchiness
-            rock_knob = clamp(1.0 - f1_lg * 1.12)
-            moss_clump = clamp(1.0 - f1_sm * 1.25)
-            h = macro * 0.28 + ridged * 0.30 + rock_knob * 0.24 + moss_clump * 0.14 + grit * 0.08
-            hgrid[iy][ix] = h
-
-            # ~25% exposed Mars rust-sienna regolith/rock crevices poking through vegetation
-            rock_mask = smoothstep(0.56, 0.72, ridged * 0.65 + (1.0 - macro) * 0.45 + (1.0 - ed_lg) * 0.18)
-            col = lerp_rgb(pal["tundra_shadow"], pal["tundra_peat"], clamp(patch * 0.85))
-            col = lerp_rgb(col, pal["tundra_olive"], clamp(macro * 0.90 + moss_clump * 0.35 - 0.12))
-            sedge_mask = smoothstep(0.52, 0.82, patch * 0.65 + grit * 0.45)
-            col = lerp_rgb(col, pal["tundra_sedge"], sedge_mask * 0.72)
-            # Grit speckling
-            speck = 0.84 + grit * 0.32
-            col = (col[0] * speck, col[1] * speck, col[2] * speck)
-            # Exposed planetary rock / iron dust
-            if rock_mask > 0.02:
-                rock_col = lerp_rgb(pal["tundra_peat"], pal["tundra_rock"], clamp(0.45 + ridged * 0.55))
-                col = lerp_rgb(col, rock_col, clamp(rock_mask * 0.92))
-            cgrid[iy][ix] = col
-
-    rgba = [[(0, 0, 0, 255)] * n for _ in range(n)]
-    for iy in range(n):
-        im1 = (iy - 1) % n
-        ip1 = (iy + 1) % n
-        for ix in range(n):
-            jm1 = (ix - 1) % n
-            jp1 = (ix + 1) % n
-            dhdu = (hgrid[iy][jp1] - hgrid[iy][jm1]) * 0.5 * 10.5
-            dhdv = (hgrid[ip1][ix] - hgrid[im1][ix]) * 0.5 * 10.5
-            gx = (dhdu - dhdv) * 0.72
-            gy = (dhdu + dhdv) * 0.72
-            cs = ray_shadow_toroidal(
-                hgrid, ix, iy, n, steps=7, step_scale=1.5, sun_slope=0.042, shadow_min=0.30
-            )
-            rgba[iy][ix] = shade_pixel(cgrid[iy][ix], -gx, -gy, 1.0, pal, cast_shadow=cs)
-    return rgba
-
-
-def build_shallow_shelf_row(sheet: Image.Image, row_idx: int, pal: Dict, dmask: List[List[bool]], seed: int) -> None:
-    """Row 1 (dryMask on wet tiles): muted glacial-teal coastal shelf + broken waterline spray flecks."""
     px_out = sheet.load()
     y_off = row_idx * CELL_H
     pts_spray = periodic_worley_table(14, seed + 503)
@@ -296,7 +341,6 @@ def build_shallow_shelf_row(sheet: Image.Image, row_idx: int, pal: Dict, dmask: 
                 u, v = screen_to_uv(px, py)
                 cu, cv = clamp(u), clamp(v)
                 warp = periodic_fbm(cu, cv, base_period=3, octaves=3, seed=seed + mask * 17, domain_scale=1.0)
-                ripple = periodic_fbm(cu, cv, base_period=10, octaves=2, seed=seed + 521, domain_scale=1.0)
                 af = edge_blend_alpha(cu, cv, mask, fade=0.48, warp=warp)
                 # Taper softly near non-masked edges so adjacent wet tiles never show a hard seam
                 open_taper = 1.0
@@ -311,29 +355,32 @@ def build_shallow_shelf_row(sheet: Image.Image, row_idx: int, pal: Dict, dmask: 
                 af *= open_taper
                 if af <= 0.01:
                     continue
-                # Muted glacial-teal shallows fading cleanly into Row 0 deep water
-                col = lerp_rgb(pal["shal_dark"], pal["shal_mid"], clamp(0.25 + af * 0.65 + (ripple - 0.5) * 0.25))
-                alpha = af * 212.0
 
-                # Subtle shadow occlusion directly beneath back-facing seawall/cliff edges (bit 1 NW, bit 3 NE)
+                sx = int(((mask & 3) + cu) / 4.0 * n) % n
+                sy = int((((mask >> 2) & 3) + cv) / 4.0 * n) % n
+                sr, sg, sb, _ = shallow_rgba[sy][sx]
+                col = (float(sr) * 1.10, float(sg) * 1.14, float(sb) * 1.12)
+                alpha = af * 218.0
+
+                # Subtle shadow occlusion directly beneath back-facing seawall/cliff edges
                 d_back = 1.0
                 if mask & 2:
                     d_back = min(d_back, cu)
                 if mask & 8:
                     d_back = min(d_back, cv)
                 if d_back < 0.16:
-                    ao = 0.55 + 0.45 * (d_back / 0.16)
+                    ao = 0.56 + 0.44 * (d_back / 0.16)
                     col = (col[0] * ao, col[1] * ao, col[2] * ao)
 
-                # Sparse broken gritty spray flecks right along the waterline (NO solid white cartoon line)
+                # Sparse gritty surf flecks right along waterline
                 if af > 0.72:
                     _, ed = periodic_worley(cu, cv, 14, pts_spray, 1.0)
                     grit = periodic_fbm(cu, cv, base_period=18, octaves=2, seed=seed + 547, domain_scale=1.0)
-                    fleck = smoothstep(0.62, 0.88, grit * 0.7 + (1.0 - ed) * 0.4)
-                    if fleck > 0.15:
-                        st = fleck * smoothstep(0.72, 0.92, af) * 0.55
+                    fleck = smoothstep(0.60, 0.86, grit * 0.7 + (1.0 - ed) * 0.4)
+                    if fleck > 0.14:
+                        st = fleck * smoothstep(0.72, 0.92, af) * 0.58
                         col = lerp_rgb(col, pal["spray"], st)
-                        alpha = max(alpha, 190.0 + st * 45.0)
+                        alpha = max(alpha, 195.0 + st * 48.0)
 
                 px_out[x_off + px, y_off + py] = (
                     int(clamp(col[0], 0.0, 255.0)),
@@ -344,8 +391,17 @@ def build_shallow_shelf_row(sheet: Image.Image, row_idx: int, pal: Dict, dmask: 
         apply_rgb_edge_bleed(sheet, mask, row_idx, radius=4)
 
 
-def build_wet_shore_row(sheet: Image.Image, row_idx: int, pal: Dict, dmask: List[List[bool]], seed: int) -> None:
-    """Row 2 (wetMask on wilderness dry tiles): rugged dark wet iron-oxide mud & basalt shingle."""
+def build_wet_shore_row(
+    sheet: Image.Image,
+    row_idx: int,
+    shallow_rgba: List[List[Tuple[int, int, int, int]]],
+    beach_64: List[List[Tuple[float, float, float]]],
+    pal: Dict,
+    dmask: List[List[bool]],
+    seed: int,
+) -> None:
+    """Row 2 (wetMask on wilderness dry tiles): gritty Mars ochre-gravel beach + damp rim + water lap."""
+    n = GRID_N
     px_out = sheet.load()
     y_off = row_idx * CELL_H
 
@@ -370,26 +426,42 @@ def build_wet_shore_row(sheet: Image.Image, row_idx: int, pal: Dict, dmask: List
                     d = min(d, cv)
                 warp = periodic_fbm(cu, cv, base_period=4, octaves=3, seed=seed + 601 + mask * 19, domain_scale=1.0)
                 pebble = periodic_fbm(cu, cv, base_period=20, octaves=2, seed=seed + 631, domain_scale=1.0)
-                dw = d + (warp - 0.5) * 0.16 * smoothstep(0.0, 0.10, d)
+                dw = d + (warp - 0.5) * 0.17 * smoothstep(0.0, 0.10, d)
 
-                if dw < 0.13:
-                    # Dark shallow water tongue lapping organically onto the rocky bank
-                    t = smoothstep(0.0, 0.13, dw)
-                    col = lerp_rgb(pal["shal_dark"], pal["wet_damp"], t * 0.65)
-                    alpha = 248.0 - t * 32.0
-                elif dw < 0.34:
-                    # Dark damp wet mud / basalt shingle (no cartoon beige sand!)
-                    t = smoothstep(0.13, 0.34, dw)
-                    col = lerp_rgb(pal["wet_mud_dark"], pal["wet_mud_light"], clamp(pebble * 0.9 + t * 0.25))
-                    # Subtle wet rock micro-sheen
-                    sheen = smoothstep(0.70, 0.92, pebble) * 0.20 * (1.0 - t)
-                    col = lerp_rgb(col, pal["spray"], sheen)
-                    alpha = 216.0 - t * 36.0
-                elif dw < 0.52:
-                    # Soft damp mineral darkening fading seamlessly into dry rock/tundra
-                    t = smoothstep(0.34, 0.52, dw)
-                    col = lerp_rgb(pal["wet_mud_dark"], pal["wet_damp"], 0.45 + pebble * 0.35)
-                    alpha = (1.0 - t) * 165.0
+                bx = int(cu * 63) % 64
+                by = int(cv * 63) % 64
+                beach_col = beach_64[by][bx]
+
+                if dw < 0.12:
+                    # Shallow slate water tongue lapping organically onto gravel bank
+                    t = smoothstep(0.0, 0.12, dw)
+                    sx = int(((mask & 3) + cu) / 4.0 * n) % n
+                    sy = int((((mask >> 2) & 3) + cv) / 4.0 * n) % n
+                    sr, sg, sb, _ = shallow_rgba[sy][sx]
+                    col = lerp_rgb((float(sr) * 1.08, float(sg) * 1.12, float(sb) * 1.10), pal["wet_rim"], t * 0.45)
+                    if dw > 0.085 and pebble > 0.56:
+                        col = lerp_rgb(col, pal["spray"], (pebble - 0.56) * 1.35)
+                    alpha = 248.0 - t * 22.0
+                elif dw < 0.18:
+                    # Wet darkened gravel/silt rim right at the surf edge
+                    t = smoothstep(0.12, 0.18, dw)
+                    dark_beach = (beach_col[0] * 0.62, beach_col[1] * 0.60, beach_col[2] * 0.60)
+                    col = lerp_rgb(dark_beach, beach_col, t * 0.85)
+                    alpha = 236.0
+                elif dw < 0.38:
+                    # Real gritty Martian ochre-gravel beach matching Nano Banana Row 1
+                    t = smoothstep(0.18, 0.38, dw)
+                    # Add dark pebble flecks
+                    if pebble < 0.24:
+                        col = lerp_rgb(beach_col, pal["wet_rim"], (0.24 - pebble) * 2.2)
+                    else:
+                        col = beach_col
+                    alpha = 228.0 - t * 48.0
+                elif dw < 0.54:
+                    # Soft gritty ochre gravel feathering naturally into meadow/rock
+                    t = smoothstep(0.38, 0.54, dw)
+                    col = lerp_rgb(beach_col, pal["wet_rim"], 0.18)
+                    alpha = (1.0 - t) * 175.0
                 else:
                     continue
 
@@ -409,7 +481,7 @@ def build_tundra_edge_row(
     dmask: List[List[bool]],
     seed: int,
 ) -> None:
-    """Row 4 (greenMask on non-green dry tiles): organic moss/tundra encroachment edge."""
+    """Row 4 (greenMask on non-green dry tiles): organic grass-over-cracked-earth encroachment edge."""
     n = GRID_N
     px_out = sheet.load()
     y_off = row_idx * CELL_H
@@ -425,8 +497,9 @@ def build_tundra_edge_row(
                 u, v = screen_to_uv(px, py)
                 cu, cv = clamp(u), clamp(v)
                 warp = periodic_fbm(cu, cv, base_period=4, octaves=3, seed=seed + 733 + mask * 13, domain_scale=1.0)
-                af = edge_blend_alpha(cu, cv, mask, fade=0.52, warp=warp)
-                alpha = int(clamp(af * 232.0, 0.0, 255.0))
+                cracks = periodic_fbm(cu, cv, base_period=14, octaves=2, seed=seed + 769, domain_scale=1.0)
+                af = edge_blend_alpha(cu, cv, mask, fade=0.52, warp=warp * 0.72 + cracks * 0.28)
+                alpha = int(clamp(af * 236.0, 0.0, 255.0))
                 if alpha <= 0:
                     continue
                 sx = int(((mask & 3) + cu) / 4.0 * n) % n
@@ -443,30 +516,25 @@ def _seawall_front_face(d: float, tangent: float, is_se: bool, pal: Dict, grime:
     base_col = pal["wall_lit"] if is_se else pal["wall_shd"]
     rib_col = pal["wall_lit_rib"] if is_se else pal["wall_shd_rib"]
 
-    # Repeating buttress ribs every ~0.16 along the edge
     rib_phase = (tangent / 0.16) % 1.0
-    is_rib = (rib_phase < 0.28)
+    is_rib = rib_phase < 0.28
     is_rib_edge = (0.22 <= rib_phase < 0.28) if is_se else (0.0 <= rib_phase < 0.06)
 
     if d < 0.06:
-        # Wet concrete footing / dark waterline shadow
         t = d / 0.06
         col = lerp_rgb(pal["wall_foot"], rib_col, t * 0.65)
         alpha = 252.0
     elif d < 0.30:
-        # Vertical weathered concrete retaining wall with structural buttress ribs
         vh = (d - 0.06) / 0.24
         if is_rib:
             col = lerp_rgb(rib_col, base_col, 0.32 if not is_rib_edge else 0.78)
         else:
             col = lerp_rgb(base_col, rib_col, (1.0 - vh) * 0.30)
-        # Subtle panel joints + vertical weathering / rust streaks
         if abs((tangent / 0.16 + 0.5) % 1.0 - 0.5) < 0.03:
             col = (col[0] * 0.68, col[1] * 0.68, col[2] * 0.68)
         col = lerp_rgb(col, pal["wall_rust"], clamp((grime - 0.40) * 0.68 * (1.0 - vh)))
         alpha = 255.0
     elif d < 0.38:
-        # Crisp concrete coping rail / parapet curb
         ct = (d - 0.30) / 0.08
         if ct < 0.20 or ct > 0.84:
             col = lerp_rgb(rib_col, pal["wall_foot"], 0.48)
@@ -474,7 +542,6 @@ def _seawall_front_face(d: float, tangent: float, is_se: bool, pal: Dict, grime:
             col = lerp_rgb(pal["wall_coping"], base_col, (grime - 0.32) * 0.35)
         alpha = 255.0
     else:
-        # Compacted dark-rust earth embankment blending into the Dozed pad
         t = smoothstep(0.38, 0.48, d)
         col = lerp_rgb(pal["wall_earth"], pal["wall_rust"], grime * 0.55)
         alpha = (1.0 - t) * 200.0
@@ -520,44 +587,34 @@ def build_seawall_row(sheet: Image.Image, row_idx: int, pal: Dict, dmask: List[L
 
                 best = None
                 best_d = 9.0
-
-                # Camera-facing SE (+1,0 -> u=1)
                 if mask & 1:
                     d = 1.0 - cu
                     if d < best_d:
                         sample = _seawall_front_face(d, cv, True, pal, grime)
                         if sample is not None:
-                            best = sample
-                            best_d = d
-                # Camera-facing SW (0,+1 -> v=1)
+                            best, best_d = sample, d
                 if mask & 4:
                     d = 1.0 - cv
                     if d < best_d:
                         sample = _seawall_front_face(d, cu, False, pal, grime)
                         if sample is not None:
-                            best = sample
-                            best_d = d
-                # Back-facing NW (-1,0 -> u=0)
+                            best, best_d = sample, d
                 if mask & 2:
                     d = cu
                     if d < best_d:
                         sample = _seawall_back_parapet(d, cv, pal, grime)
                         if sample is not None:
-                            best = sample
-                            best_d = d
-                # Back-facing NE (0,-1 -> v=0)
+                            best, best_d = sample, d
                 if mask & 8:
                     d = cv
                     if d < best_d:
                         sample = _seawall_back_parapet(d, cu, pal, grime)
                         if sample is not None:
-                            best = sample
-                            best_d = d
+                            best, best_d = sample, d
 
                 if best is None:
                     continue
 
-                # Solid corner bastion cap where two adjacent walls meet
                 adj_corners = [
                     (mask & 5) == 5 and (1.0 - cu) < 0.28 and (1.0 - cv) < 0.28,
                     (mask & 3) == 3 and (1.0 - cu) < 0.26 and cv < 0.16,
@@ -579,31 +636,174 @@ def build_seawall_row(sheet: Image.Image, row_idx: int, pal: Dict, dmask: List[L
         apply_rgb_edge_bleed(sheet, mask, row_idx, radius=4)
 
 
-def build_atlas(planet: str, seed: int) -> Image.Image:
-    pal = PALETTES[planet]
-    dmask = extract_diamond_mask()
-    sheet = Image.new("RGBA", (COLS * CELL_W, ROWS * CELL_H), (0, 0, 0, 0))
+def build_canopy_props_sheet(ref_im: Image.Image, planet: str, seed: int) -> Image.Image:
+    """Build 1024x80 (8x1 of 128x80) feathered reforestation canopies (0-5) + coastal rocks (6-7).
 
-    water_rgba = build_water_grid(pal, seed)
-    tundra_rgba = build_tundra_grid(pal, seed + 200)
+    In each 128x80 cell, OPHD's 128x55 diamond sits at y in [25, 79] (center (63.5, 52.0)),
+    giving 25px of headroom at the top for conifer treetops extending over behind-tiles.
+    """
+    sheet = Image.new("RGBA", (8 * 128, 80), (0, 0, 0, 0))
+    rw, rh = ref_im.size
+    rpx = ref_im.load()
 
-    slice_toroidal_row(sheet, 0, water_rgba, GRID_N, dmask)
-    build_shallow_shelf_row(sheet, 1, pal, dmask, seed)
-    build_wet_shore_row(sheet, 2, pal, dmask, seed)
-    slice_toroidal_row(sheet, 3, tundra_rgba, GRID_N, dmask)
-    build_tundra_edge_row(sheet, 4, tundra_rgba, dmask, seed)
-    build_seawall_row(sheet, 5, pal, dmask, seed)
+    # Render at 2x supersampling (256x160) then LANCZOS downsample to 128x80 for razor-sharp foliage
+    ss_w, ss_h = 256, 160
+
+    def extract_forest_slot(col: int) -> Image.Image:
+        cx_src, cy_src = ref_center(col, 3)
+        hi = Image.new("RGBA", (ss_w, ss_h), (0, 0, 0, 0))
+        hpx = hi.load()
+        # Slightly softer inward feather on early scrub stages so they melt invisibly onto meadow
+        f_lo = 0.09 if col <= 1 else 0.05
+        f_hi = 0.34 if col <= 1 else 0.24
+
+        for dy in range(ss_h):
+            # Map supersampled pixel to canonical 128x80 coordinate
+            cy_d = (dy + 0.5) * 0.5
+            b = (cy_d - 52.0) / 27.5
+            sy = cy_src + b * REF_RY
+            for dx in range(ss_w):
+                cx_d = (dx + 0.5) * 0.5
+                a = (cx_d - 63.5) / 64.0
+                sx = cx_src + a * REF_RX
+
+                r, g, b_ch = bilinear_rgb(rpx, rw, rh, sx, sy)
+                lum = max(r, g, b_ch)
+                d_norm = abs(a) + abs(b)
+
+                if d_norm > 1.035:
+                    # Only conifer treetops protruding well above the upper diamond border
+                    if cy_d > 48.0 or lum <= 14.0 or g < r * 0.88:
+                        continue
+                    af = smoothstep(14.0, 32.0, lum)
+                    # Un-premultiply dark JPEG black background so needle tips have zero black fringe
+                    inv = 1.0 / max(af, 0.34)
+                    r = min(255.0, r * inv)
+                    g = min(255.0, g * inv)
+                    b_ch = min(255.0, b_ch * inv)
+                else:
+                    u = 0.5 + 0.5 * (a + b)
+                    v = 0.5 + 0.5 * (b - a)
+                    edge_dist = min(u, 1.0 - u, v, 1.0 - v)
+                    warp = periodic_fbm(clamp(u), clamp(v), base_period=5, octaves=2, seed=seed + col * 41, domain_scale=1.0)
+                    ground_a = smoothstep(f_lo, f_hi, edge_dist + (warp - 0.5) * 0.08)
+
+                    # Keep tall conifer crowns near upper diamond rim opaque while softly dissolving flat floor
+                    af = ground_a
+                    if col >= 2 and cy_d < 44.0 and (u < 0.24 or v < 0.24) and lum > 16.0:
+                        # Conifer needles are darker & greener than bare ground/grass edge
+                        if g >= r * 1.02 and lum < 84.0:
+                            af = max(af, smoothstep(14.0, 28.0, lum))
+
+                    if af <= 0.01:
+                        continue
+                    if edge_dist < 0.05 and lum < 36.0:
+                        af *= smoothstep(12.0, 34.0, lum)
+                        if af <= 0.01:
+                            continue
+
+                gr, gg, gb = grade_rgb(r, g, b_ch, planet)
+                hpx[dx, dy] = (int(gr), int(gg), int(gb), int(clamp(af * 255.0, 0.0, 255.0)))
+
+        cell = hi.resize((128, 80), Image.Resampling.LANCZOS)
+        r_c, g_c, b_c, a_c = cell.split()
+        rgb_s = Image.merge("RGB", (r_c, g_c, b_c)).filter(ImageFilter.UnsharpMask(radius=0.7, percent=85, threshold=2))
+        r2, g2, b2 = rgb_s.split()
+        return Image.merge("RGBA", (r2, g2, b2, a_c))
+
+    def extract_coastal_rock_slot(col: int) -> Image.Image:
+        cx_src, cy_src = ref_center(col, 1)
+        hi = Image.new("RGBA", (ss_w, ss_h), (0, 0, 0, 0))
+        hpx = hi.load()
+
+        for dy in range(ss_h):
+            cy_d = (dy + 0.5) * 0.5
+            b = (cy_d - 52.0) / 27.5
+            sy = cy_src + b * REF_RY
+            for dx in range(ss_w):
+                cx_d = (dx + 0.5) * 0.5
+                a = (cx_d - 63.5) / 64.0
+                sx = cx_src + a * REF_RX
+
+                r, g, b_ch = bilinear_rgb(rpx, rw, rh, sx, sy)
+                lum = max(r, g, b_ch)
+                d_norm = abs(a) + abs(b)
+
+                # Cut out blue lake water (where blue approaches/exceeds red)
+                rock_keep = smoothstep(6.0, 26.0, r - b_ch)
+                if rock_keep <= 0.01 or lum <= 14.0:
+                    continue
+
+                if d_norm > 1.04:
+                    # Only tall jagged rock peaks rising visibly above the upper diamond edge
+                    if cy_d > 48.0 or r < g + 10.0:
+                        continue
+                    af = smoothstep(16.0, 36.0, lum) * rock_keep
+                    inv = 1.0 / max(af, 0.36)
+                    r = min(255.0, r * inv)
+                    g = min(255.0, g * inv)
+                    b_ch = min(255.0, b_ch * inv)
+                else:
+                    u = 0.5 + 0.5 * (a + b)
+                    v = 0.5 + 0.5 * (b - a)
+                    edge_dist = min(u, 1.0 - u, v, 1.0 - v)
+                    warp = periodic_fbm(clamp(u), clamp(v), base_period=5, octaves=2, seed=seed + col * 59, domain_scale=1.0)
+                    ground_a = smoothstep(0.08, 0.28, edge_dist + (warp - 0.5) * 0.08)
+                    af = ground_a * rock_keep
+                    if af <= 0.01:
+                        continue
+
+                gr, gg, gb = grade_rgb(r, g, b_ch, planet)
+                hpx[dx, dy] = (int(gr), int(gg), int(gb), int(clamp(af * 255.0, 0.0, 255.0)))
+
+        cell = hi.resize((128, 80), Image.Resampling.LANCZOS)
+        r_c, g_c, b_c, a_c = cell.split()
+        rgb_s = Image.merge("RGB", (r_c, g_c, b_c)).filter(ImageFilter.UnsharpMask(radius=0.7, percent=95, threshold=2))
+        r2, g2, b2 = rgb_s.split()
+        return Image.merge("RGBA", (r2, g2, b2, a_c))
+
+    for col in range(6):
+        sheet.alpha_composite(extract_forest_slot(col), (col * 128, 0))
+    for idx, col in enumerate((4, 5)):
+        sheet.alpha_composite(extract_coastal_rock_slot(col), ((6 + idx) * 128, 0))
+
     return sheet
 
 
+def build_planet_assets(ref_im: Image.Image, planet: str, seed: int) -> Tuple[Image.Image, Image.Image]:
+    pal = SEAWALL_PALS[planet]
+    dmask = extract_diamond_mask()
+    sheet = Image.new("RGBA", (COLS * CELL_W, ROWS * CELL_H), (0, 0, 0, 0))
+
+    # Synthesize strictly toroidal 256x256 source landscapes from actual Nano Banana reference diamonds
+    water_patches = [unwarp_ref_diamond(ref_im, c, 0) for c in (2, 3, 5, 2, 3, 0)]
+    shallow_patches = [unwarp_ref_diamond(ref_im, c, 0) for c in (0, 1)]
+    meadow_patches = [unwarp_ref_diamond(ref_im, c, 2) for c in (0, 1, 2, 3, 4, 5)]
+
+    water_rgba = synthesize_toroidal_256(water_patches, seed + 10, planet, align_strength=0.78, sharpen_pct=85, allow_flip_y=False)
+    shallow_rgba = synthesize_toroidal_256(shallow_patches, seed + 50, planet, align_strength=0.80, sharpen_pct=70, allow_flip_y=False)
+    tundra_rgba = synthesize_toroidal_256(meadow_patches, seed + 100, planet, align_strength=0.65, sharpen_pct=95)
+    beach_64 = extract_beach_texture_64(ref_im, planet)
+
+    slice_toroidal_row(sheet, 0, water_rgba, GRID_N, dmask)
+    build_shallow_shelf_row(sheet, 1, shallow_rgba, pal, dmask, seed)
+    build_wet_shore_row(sheet, 2, shallow_rgba, beach_64, pal, dmask, seed)
+    slice_toroidal_row(sheet, 3, tundra_rgba, GRID_N, dmask)
+    build_tundra_edge_row(sheet, 4, tundra_rgba, dmask, seed)
+    build_seawall_row(sheet, 5, pal, dmask, seed)
+
+    props_sheet = build_canopy_props_sheet(ref_im, planet, seed)
+    return sheet, props_sheet
+
+
 def render_preview(preview_path: Path) -> None:
-    """Render a 14x14 100%-scale Mars composite with real OPHD structures, seawalls, water & props."""
+    """Render a 14x14 100%-scale Mars composite with real OPHD structures, seawalls, water, buoys & canopies."""
     base_sheet = Image.open(ASSETS / "tsets_hd" / "mars.png").convert("RGBA")
     tf_sheet = Image.open(ASSETS / "tsets_hd" / "terraform_mars.png").convert("RGBA")
-    props_path = ASSETS / "tsets_hd" / "terraform_props.png"
-    props_sheet = Image.open(props_path).convert("RGBA") if props_path.exists() else None
+    props_sheet = Image.open(ASSETS / "tsets_hd" / "terraform_props_mars.png").convert("RGBA")
+    buoys_path = ASSETS / "tsets_hd" / "terraform_buoys.png"
+    buoys_sheet = Image.open(buoys_path).convert("RGBA") if buoys_path.exists() else None
 
-    # 0=Dozed, 1=Clear, 2=Rough, 3=Difficult
     terrain = [
         [2, 2, 1, 1, 1, 1, 1, 1, 1, 2, 2, 3, 2, 1],
         [2, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 1, 1],
@@ -620,7 +820,6 @@ def render_preview(preview_path: Path) -> None:
         [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
         [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
     ]
-    # Cohesive bay/harbor cutting directly against the Dozed seawalls + wilderness shore
     wet = [
         [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
         [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
@@ -711,13 +910,13 @@ def render_preview(preview_path: Path) -> None:
                 dm = mask_for(x, y, lambda nx, ny: wet[ny][nx] == 0)
                 if dm:
                     blit_cell(tf_sheet, dm, 1, px, py)
-                elif props_sheet and props_sheet.width >= 640 and (x, y) in ((3, 9), (6, 11), (1, 11)):
-                    slot = 8 if (x + y) % 2 == 0 else 9
-                    sprite = props_sheet.crop((slot * 64, 0, (slot + 1) * 64, 64))
+                elif buoys_sheet and (x, y) in ((3, 9), (6, 11), (1, 11)):
+                    slot = 0 if (x + y) % 2 == 0 else 1
+                    sprite = buoys_sheet.crop((slot * 64, 0, (slot + 1) * 64, 64))
                     canvas.alpha_composite(sprite, (px + 32, py + 4))
             else:
                 if green[y][x]:
-                    a = 0.92 if t == 1 else (0.76 if t == 2 else 0.45)
+                    a = 0.96 if t == 1 else (0.78 if t == 2 else 0.48)
                     blit_cell(tf_sheet, cc, 3, px, py, alpha_scale=a)
                 elif t >= 1:
                     gm = mask_for(x, y, lambda nx, ny: green[ny][nx] == 1 and wet[ny][nx] == 0)
@@ -735,28 +934,26 @@ def render_preview(preview_path: Path) -> None:
 
                 if (x, y) in structures and structures[(x, y)].exists():
                     st = Image.open(structures[(x, y)]).convert("RGBA")
-                    # First frame of sprite sheet (128x128 or 128x128-tall)
                     if st.width > 128:
                         st = st.crop((0, 0, 128, min(128, st.height)))
                     canvas.alpha_composite(st, (px, py - (st.height - 64)))
-                elif props_sheet and t >= 1:
+                elif t >= 1:
                     h = (x * 374761393 + y * 668265263) & 0xFFFFFFFF
+                    roll = ((h ^ (h >> 13)) * 1274126177) % 100
                     slot = -1
-                    if wm and (h % 100) < 60:
-                        slot = h & 1
+                    if wm and roll < 45:
+                        slot = 6 + (h & 1)
                     elif green[y][x] and t <= 2:
-                        r = h % 100
-                        if r < 22:
-                            slot = 6 + (h & 1)
-                        elif r < 46:
+                        # Progressive forest density: dense near lake/interior, scrub near Mars edges
+                        if (x + y) >= 16 and roll < 64:
                             slot = 4 + (h & 1)
-                        elif r < 66:
+                        elif (x + y) >= 12 and roll < 58:
                             slot = 2 + (h & 1)
+                        elif roll < 48:
+                            slot = 0 + (h & 1)
                     if slot >= 0:
-                        jx = ((h >> 4) % 19) - 9
-                        jy = ((h >> 9) % 9) - 4
-                        sprite = props_sheet.crop((slot * 64, 0, (slot + 1) * 64, 64))
-                        canvas.alpha_composite(sprite, (px + 32 + jx, py + 4 + jy))
+                        sprite = props_sheet.crop((slot * 128, 0, (slot + 1) * 128, 80))
+                        canvas.alpha_composite(sprite, (px, py - 16))
 
     preview_path.parent.mkdir(parents=True, exist_ok=True)
     canvas.save(preview_path, "PNG", optimize=True)
@@ -768,11 +965,17 @@ def main() -> None:
     parser.add_argument("--preview", type=Path, default=None)
     args = parser.parse_args()
 
+    ref_im = Image.open(REF_SHEET_PATH).convert("RGB")
     for planet, seed in (("mars", 17), ("mercury", 31), ("ganymede", 47)):
-        atlas = build_atlas(planet, seed)
-        out = ASSETS / "tsets_hd" / f"terraform_{planet}.png"
-        atlas.save(out, "PNG", optimize=True)
-        print(f"Saved {out} ({atlas.size}, {out.stat().st_size // 1024} KiB)")
+        atlas, props = build_planet_assets(ref_im, planet, seed)
+        out_a = ASSETS / "tsets_hd" / f"terraform_{planet}.png"
+        out_p = ASSETS / "tsets_hd" / f"terraform_props_{planet}.png"
+        atlas.save(out_a, "PNG", optimize=True)
+        props.save(out_p, "PNG", optimize=True)
+        print(
+            f"Saved {out_a.name} ({atlas.size}, {out_a.stat().st_size // 1024} KiB) + "
+            f"{out_p.name} ({props.size}, {out_p.stat().st_size // 1024} KiB)"
+        )
 
     if args.preview is not None:
         render_preview(args.preview)
