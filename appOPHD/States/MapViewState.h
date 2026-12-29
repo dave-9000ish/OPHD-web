@@ -402,7 +402,6 @@ private:
 	mutable Control mTooltipColonyShipOrbit;
 	mutable NAS2D::Rectangle<int> mHudReportsRect{};
 	mutable NAS2D::Rectangle<int> mHudCommandCenterRect{};
-	mutable NAS2D::Rectangle<int> mHudGuideRect{};
 	mutable NAS2D::Rectangle<int> mHudGoalsRect{};
 	mutable NAS2D::Rectangle<int> mHudResearchRect{};
 	mutable NAS2D::Rectangle<int> mHudZoomOutRect{};

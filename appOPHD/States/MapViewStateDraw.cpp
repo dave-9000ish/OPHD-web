@@ -136,7 +136,6 @@ void MapViewState::drawSystemButton() const
 		rightEdgeX = pillX - 4;
 	};
 
-	drawPill("Guide [H]", NAS2D::Color{64, 204, 236}, NAS2D::Color{185, 205, 225}, mHudGuideRect);
 	drawPill("Goals [O]", NAS2D::Color{82, 224, 146}, NAS2D::Color{185, 230, 200}, mHudGoalsRect);
 	drawPill("Reports [F1]", NAS2D::Color{64, 204, 236}, NAS2D::Color{215, 230, 245}, mHudReportsRect);
 	if (mStructureManager.hasCommandCenter())

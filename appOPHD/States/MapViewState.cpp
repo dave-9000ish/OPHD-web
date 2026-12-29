@@ -746,11 +746,6 @@ void MapViewState::onMouseDown(NAS2D::MouseButton button, NAS2D::Point<int> posi
 			focusOnCommandCenter();
 			return;
 		}
-		if (mHudGuideRect.contains(position))
-		{
-			onOpenHelpDialog();
-			return;
-		}
 		if (mHudGoalsRect.contains(position))
 		{
 			onToggleObjectivesDialog();
