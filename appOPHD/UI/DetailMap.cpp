@@ -446,36 +446,64 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 		renderer.setOrthoProjection({orthoPos, screenSize / mZoom});
 	}
 
-	const auto tileSubRect = [&](NAS2D::Point<int> tilePosition, const Tile& tile) -> NAS2D::Rectangle<int>
+	const auto drawSeamlessTerrain = [&](NAS2D::Point<int> tilePosition, const Tile& tile, NAS2D::Point<int> position, NAS2D::Color tint)
 	{
 		if (!isSeamlessSheet)
 		{
-			return NAS2D::Rectangle{{static_cast<int>(tile.index()) * TileDrawSize.x, legacyRowOffset}, TileDrawSize};
+			const auto subImageRect = NAS2D::Rectangle{{static_cast<int>(tile.index()) * TileDrawSize.x, legacyRowOffset}, TileDrawSize};
+			renderer.drawSubImage(mTileset, position, subImageRect, tint);
+			return;
 		}
+
+		const int rowBase = currentDepth > 0 ? 5 : 0;
 		const int terrainIdx = static_cast<int>(tile.index());
-		const int row = (currentDepth > 0 ? 5 : 0) + terrainIdx;
-		int col = 0;
-		if (terrainIdx <= 1)
+
+		// Layer 1: Continuous 4x4 toroidal Clear planet ground everywhere
+		const int tx = ((tilePosition.x % 4) + 4) % 4;
+		const int ty = ((tilePosition.y % 4) + 4) % 4;
+		renderer.drawSubImage(mTileset, position, NAS2D::Rectangle{{(ty * 4 + tx) * TileDrawSize.x, (rowBase + 1) * TileDrawSize.y}, TileDrawSize}, tint);
+
+		const auto computeMask = [&](auto&& predicate) -> int
 		{
-			const int tx = ((tilePosition.x % 4) + 4) % 4;
-			const int ty = ((tilePosition.y % 4) + 4) % 4;
-			col = ty * 4 + tx;
-		}
-		else
-		{
-			const auto matchesNeighbor = [&](int dx, int dy) -> bool
+			int mask = 0;
+			const auto matches = [&](int dx, int dy) -> bool
 			{
 				const MapCoordinate nc{{tilePosition.x + dx, tilePosition.y + dy}, currentDepth};
 				if (!mTileMap.isValidPosition(nc)) { return false; }
 				const auto& neighbor = mTileMap.getTile(nc);
-				return neighbor.excavated() && neighbor.index() == tile.index();
+				return neighbor.excavated() && predicate(static_cast<int>(neighbor.index()));
 			};
-			if (matchesNeighbor(1, 0))  { col |= 1; }
-			if (matchesNeighbor(-1, 0)) { col |= 2; }
-			if (matchesNeighbor(0, 1))  { col |= 4; }
-			if (matchesNeighbor(0, -1)) { col |= 8; }
+			if (matches(1, 0))  { mask |= 1; }
+			if (matches(-1, 0)) { mask |= 2; }
+			if (matches(0, 1))  { mask |= 4; }
+			if (matches(0, -1)) { mask |= 8; }
+			return mask;
+		};
+
+		// Layer 2a: Alpha-feathered compacted Dozed overlay
+		if (terrainIdx == 0)
+		{
+			const int mask = computeMask([](int idx) { return idx == 0; });
+			renderer.drawSubImage(mTileset, position, NAS2D::Rectangle{{mask * TileDrawSize.x, (rowBase + 0) * TileDrawSize.y}, TileDrawSize}, tint);
 		}
-		return NAS2D::Rectangle{{col * TileDrawSize.x, row * TileDrawSize.y}, TileDrawSize};
+		// Layer 2b: Alpha-feathered rocky foothills overlay (>= Rough)
+		if (terrainIdx >= 2)
+		{
+			const int mask = computeMask([](int idx) { return idx >= 2; });
+			renderer.drawSubImage(mTileset, position, NAS2D::Rectangle{{mask * TileDrawSize.x, (rowBase + 2) * TileDrawSize.y}, TileDrawSize}, tint);
+		}
+		// Layer 2c: Alpha-feathered canyon ridges overlay (>= Difficult)
+		if (terrainIdx >= 3)
+		{
+			const int mask = computeMask([](int idx) { return idx >= 3; });
+			renderer.drawSubImage(mTileset, position, NAS2D::Rectangle{{mask * TileDrawSize.x, (rowBase + 3) * TileDrawSize.y}, TileDrawSize}, tint);
+		}
+		// Layer 2d: Alpha-feathered towering peaks overlay (== Impassable)
+		if (terrainIdx == 4)
+		{
+			const int mask = computeMask([](int idx) { return idx == 4; });
+			renderer.drawSubImage(mTileset, position, NAS2D::Rectangle{{mask * TileDrawSize.x, (rowBase + 4) * TileDrawSize.y}, TileDrawSize}, tint);
+		}
 	};
 
 	const auto viewRect = mMapView.viewTileRect();
@@ -487,10 +515,9 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 		{
 			const auto offset = tilePosition - viewRect.position;
 			const auto position = mOriginPixelPosition - TileDrawOffset + NAS2D::Vector{(offset.x - offset.y) * TileSize.x / 2, (offset.x + offset.y) * TileSize.y / 2};
-			const auto subImageRect = tileSubRect(tilePosition, tile);
 			const bool isTileHighlighted = tilePosition == mMouseTilePosition;
 
-			renderer.drawSubImage(mTileset, position, subImageRect, overlayColor(tile.overlay(), isTileHighlighted));
+			drawSeamlessTerrain(tilePosition, tile, position, overlayColor(tile.overlay(), isTileHighlighted));
 
 			// Draw a beacon on an unoccupied tile with a mine
 			if (mTileMap.hasOreDeposit(tile.xyz()) && !tile.mapObject())
