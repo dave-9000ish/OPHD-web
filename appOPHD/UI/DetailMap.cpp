@@ -791,13 +791,14 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 	};
 
 	const auto viewRect = mMapView.viewTileRect();
-	// Pass 1: draw all terrain tiles and flat coping decks
+	// Pass 1: draw all non-Dozed terrain tiles (water, coastal shelves, wilderness rock/tundra/shorelines)
 	for (const auto tilePosition : NAS2D::PointInRectangleRange{viewRect})
 	{
 		auto& tile = mTileMap.getTile({tilePosition, currentDepth});
 
 		if (tile.excavated())
 		{
+			if (useSeamless && currentDepth == 0 && static_cast<int>(tile.index()) == 0) { continue; }
 			const auto offset = tilePosition - viewRect.position;
 			const auto position = mOriginPixelPosition - TileDrawOffset + NAS2D::Vector{(offset.x - offset.y) * TileSize.x / 2, (offset.x + offset.y) * TileSize.y / 2};
 			const bool isTileHighlighted = tilePosition == mMouseTilePosition;
@@ -832,6 +833,22 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 				const bool isTileHighlighted = tilePosition == mMouseTilePosition;
 				renderer.drawSubImage(*mTerraformOverlay, position, NAS2D::Rectangle{{vWallMask * TileDrawSize.x, 6 * TileDrawSize.y}, TileDrawSize}, overlayColor(tile.overlay(), isTileHighlighted, useSeamless));
 			}
+		}
+	}
+
+	// Pass 2.5: draw all elevated Dozed plateau tiles + flat coping decks + inner-elbow caps
+	// ON TOP of vertical walls so wall bottoms never bleed onto adjacent Dozed dirt at concave corners.
+	if (useSeamless && currentDepth == 0)
+	{
+		for (const auto tilePosition : NAS2D::PointInRectangleRange{viewRect})
+		{
+			auto& tile = mTileMap.getTile({tilePosition, 0});
+			if (!tile.excavated() || static_cast<int>(tile.index()) != 0) { continue; }
+			const auto offset = tilePosition - viewRect.position;
+			const auto position = mOriginPixelPosition - TileDrawOffset + NAS2D::Vector{(offset.x - offset.y) * TileSize.x / 2, (offset.x + offset.y) * TileSize.y / 2};
+			const bool isTileHighlighted = tilePosition == mMouseTilePosition;
+
+			drawSeamlessTerrain(tilePosition, tile, position, overlayColor(tile.overlay(), isTileHighlighted, useSeamless));
 		}
 	}
 
@@ -926,43 +943,9 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 				}
 				else if (tIdx == 0 && nearWater && mTerraformSeawallAccents.has_value() && mTerraformSeawallAccents->size().x >= 768)
 				{
-					// Sparse industrial harbor accents on unoccupied Dozed seawall tiles
-					int wetMask = 0;
-					if (wetNb(1, 0))  { wetMask |= 1; }
-					if (wetNb(-1, 0)) { wetMask |= 2; }
-					if (wetNb(0, 1))  { wetMask |= 4; }
-					if (wetNb(0, -1)) { wetMask |= 8; }
-
-					int accentSlot = -1;
-					if (wetMask == 5 && roll < 36u)
-					{
-						accentSlot = 5; // Harbor watchtower corner bastion
-					}
-					else if (wetMask == 1 && roll < 24u)
-					{
-						accentSlot = static_cast<int>(h % 3u); // Slots 0-2: sluice gate, culvert, foaming spillway
-					}
-					else if (wetMask == 4 && roll < 22u)
-					{
-						accentSlot = 3 + static_cast<int>(h & 1u); // Slots 3-4: pump house, pipeline + strobe
-					}
-
-					if (accentSlot >= 0)
-					{
-						const NAS2D::Point<int> accentPos{position.x, position.y - 16};
-						renderer.drawSubImage(*mTerraformSeawallAccents, accentPos, NAS2D::Rectangle<int>{{accentSlot * 128, 0}, {128, 80}});
-						if (mAmbientEffects && (accentSlot == 4 || accentSlot == 5))
-						{
-							const double blink = std::fmod(tSec * 0.9 + static_cast<double>(h & 31u) * 0.12, 2.0);
-							if (blink < 0.30)
-							{
-								const int lx = (accentSlot == 5) ? (accentPos.x + 63) : (accentPos.x + 41);
-								const int ly = (accentSlot == 5) ? (accentPos.y + 18) : (accentPos.y + 34);
-								const NAS2D::Color navColor = (accentSlot == 5) ? NAS2D::Color{96, 224, 248, 220} : NAS2D::Color{255, 168, 64, 220};
-								renderer.drawBoxFilled(NAS2D::Rectangle<int>{{lx, ly}, {2, 2}}, navColor);
-							}
-						}
-					}
+					// Skip legacy v78 sloped-wall accents (sluice/culvert/pump/pipeline) so they never double-wall
+					// against v81's true vertical retaining walls. Keep only the vertical watchtower bastion on SE+SW corners?
+					// Disabled entirely for v82 for a 100% clean, unified seawall perimeter.
 				}
 				else if (mTerraformProps.has_value() && tIdx >= 1 && tIdx <= 3 && (mTerraformBiomassPct >= 18.0f || nearWater))
 				{
