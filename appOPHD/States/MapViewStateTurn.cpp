@@ -177,6 +177,7 @@ void MapViewState::updatePopulation()
 		});
 
 	consumeFood(mStructureManager.getStructures<FoodProduction>(), amountToConsume);
+	mFood = std::max(0, mFood - amountToConsume);
 }
 
 
