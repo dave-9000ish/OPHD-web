@@ -58,7 +58,7 @@ REF_SHEET_PATH = REPO_ROOT / "tools" / "terraform_ref_sheet.jpg"
 SEAWALL_REF_PATH = REPO_ROOT / "tools" / "seawall_ref_sheet.jpg"
 
 COLS = 16
-ROWS = 6
+ROWS = 7
 GRID_N = 256
 
 # Exact measured grid of tools/terraform_ref_sheet.jpg (2000x1500, 6x6 isometric diamonds)
@@ -542,140 +542,92 @@ def build_seawall_row(
     dmask: List[List[bool]],
     seed: int,
 ) -> None:
-    """Row 5 (wetMask on Dozed tiles): watertight, mitered 2:1 architectural seawalls.
+    """Row 5 (coping deck on Dozed tiles) + Row 6 (vertical walls on water + diag inner corner caps).
 
-    Matches the island mockup geometry:
-      - One uniform concrete coping deck / walkway with thin iron guardrails around ALL 4 sides.
-      - Front edges (SE mask&1, SW mask&4): vertical buttressed concrete retaining wall + pipe ledge
-        + dark wet waterline footing & subtle foam ripple dropping below the coping deck.
-      - Back edges (NW mask&2, NE mask&8): crisp level concrete coping deck + iron guardrail posts
-        along the outer rim, flush with adjacent front walls at 90-degree mitered corners.
+    True 3D isometric split matching the island mockup:
+      - Row 5 cols 1..15 (wetMask on Dozed tile): flat, uniform concrete coping deck + iron guardrails
+        around ALL 4 water-facing edges (SE=1, NW=2, SW=4, NE=8), 100% level on the land diamond.
+      - Row 6 cols 1..3 (drawn on WATER tile below/in front of Dozed tile): TRUE VERTICAL buttressed
+        concrete retaining wall dropping straight down in screen Y (14px) from the shared diamond edge
+        into the water (1 = NW(-1,0) is Dozed, 2 = NE(0,-1) is Dozed, 3 = both).
+      - Row 6 cols 4..7 (drawn on Dozed tile for inner concave diagonal water neighbors): matching
+        flat concrete corner cap filling the inside elbow (4=(+1,+1), 5=(-1,+1), 6=(+1,-1), 7=(-1,-1)).
     """
-    del seawall_im  # Concrete tones are matched directly to the reference sheet palette below
-    y_off = row_idx * CELL_H
+    del seawall_im
+    y_deck = row_idx * CELL_H
+    y_wall = (row_idx + 1) * CELL_H
 
-    # Planet-matched desaturated weathered concrete tones (warm-gray on Mars, cool slate on Mercury/Ganymede)
     if planet == "mars":
-        deck_hi = (146.0, 140.0, 130.0)
-        deck_mid = (124.0, 118.0, 108.0)
-        deck_seam = (62.0, 56.0, 50.0)
-        wall_se = (118.0, 112.0, 102.0)
-        wall_se_rib = (142.0, 134.0, 124.0)
-        wall_se_shd = (58.0, 54.0, 48.0)
-        wall_sw = (88.0, 86.0, 84.0)
-        wall_sw_rib = (108.0, 105.0, 100.0)
-        wall_sw_shd = (42.0, 42.0, 42.0)
-        pipe_col = (106.0, 102.0, 96.0)
-        foot_col = (34.0, 42.0, 46.0)
-        foam_col = (148.0, 170.0, 178.0)
-        rail_col = (34.0, 34.0, 36.0)
-        earth_lip = (74.0, 46.0, 30.0)
+        deck_hi = (150.0, 144.0, 134.0)
+        deck_mid = (126.0, 120.0, 110.0)
+        deck_seam = (58.0, 52.0, 46.0)
+        wall_lit = (122.0, 116.0, 106.0)
+        wall_lit_rib = (146.0, 138.0, 128.0)
+        wall_lit_shd = (60.0, 56.0, 50.0)
+        wall_shd = (86.0, 84.0, 82.0)
+        wall_shd_rib = (108.0, 104.0, 98.0)
+        wall_shd_dark = (40.0, 40.0, 40.0)
+        pipe_col = (108.0, 104.0, 98.0)
+        foot_col = (32.0, 42.0, 46.0)
+        foam_col = (158.0, 180.0, 188.0)
+        rail_col = (30.0, 30.0, 32.0)
+        earth_lip = (64.0, 38.0, 24.0)
     elif planet == "mercury":
-        deck_hi = (142.0, 144.0, 148.0)
-        deck_mid = (118.0, 120.0, 126.0)
-        deck_seam = (56.0, 58.0, 64.0)
-        wall_se = (114.0, 116.0, 122.0)
-        wall_se_rib = (138.0, 140.0, 146.0)
-        wall_se_shd = (52.0, 54.0, 60.0)
-        wall_sw = (82.0, 86.0, 94.0)
-        wall_sw_rib = (102.0, 106.0, 114.0)
-        wall_sw_shd = (38.0, 40.0, 48.0)
-        pipe_col = (102.0, 106.0, 114.0)
-        foot_col = (28.0, 36.0, 44.0)
-        foam_col = (152.0, 174.0, 186.0)
-        rail_col = (30.0, 32.0, 38.0)
-        earth_lip = (62.0, 60.0, 66.0)
+        deck_hi = (146.0, 148.0, 152.0)
+        deck_mid = (120.0, 122.0, 128.0)
+        deck_seam = (52.0, 54.0, 60.0)
+        wall_lit = (118.0, 120.0, 126.0)
+        wall_lit_rib = (142.0, 144.0, 150.0)
+        wall_lit_shd = (54.0, 56.0, 62.0)
+        wall_shd = (80.0, 84.0, 92.0)
+        wall_shd_rib = (102.0, 106.0, 114.0)
+        wall_shd_dark = (36.0, 38.0, 46.0)
+        pipe_col = (104.0, 108.0, 116.0)
+        foot_col = (26.0, 36.0, 44.0)
+        foam_col = (162.0, 184.0, 196.0)
+        rail_col = (28.0, 30.0, 36.0)
+        earth_lip = (56.0, 54.0, 60.0)
     else:
-        deck_hi = (148.0, 150.0, 154.0)
-        deck_mid = (122.0, 126.0, 132.0)
-        deck_seam = (56.0, 60.0, 68.0)
-        wall_se = (116.0, 120.0, 126.0)
-        wall_se_rib = (140.0, 144.0, 150.0)
-        wall_se_shd = (52.0, 56.0, 64.0)
-        wall_sw = (84.0, 88.0, 96.0)
-        wall_sw_rib = (104.0, 110.0, 118.0)
-        wall_sw_shd = (38.0, 42.0, 50.0)
-        pipe_col = (104.0, 110.0, 118.0)
-        foot_col = (28.0, 38.0, 48.0)
-        foam_col = (160.0, 186.0, 200.0)
-        rail_col = (30.0, 34.0, 40.0)
-        earth_lip = (68.0, 64.0, 62.0)
+        deck_hi = (152.0, 154.0, 158.0)
+        deck_mid = (124.0, 128.0, 134.0)
+        deck_seam = (52.0, 56.0, 64.0)
+        wall_lit = (120.0, 124.0, 130.0)
+        wall_lit_rib = (144.0, 148.0, 154.0)
+        wall_lit_shd = (54.0, 58.0, 66.0)
+        wall_shd = (82.0, 86.0, 94.0)
+        wall_shd_rib = (104.0, 110.0, 118.0)
+        wall_shd_dark = (36.0, 40.0, 48.0)
+        pipe_col = (106.0, 112.0, 120.0)
+        foot_col = (26.0, 38.0, 48.0)
+        foam_col = (168.0, 194.0, 208.0)
+        rail_col = (28.0, 32.0, 38.0)
+        earth_lip = (60.0, 56.0, 54.0)
 
-    deck_w_front = 0.11  # Coping deck width behind the front retaining wall face
-    wall_h = 0.25        # Vertical retaining wall drop (d in [0.00, 0.25])
-    front_total = wall_h + deck_w_front  # 0.36
-    back_deck_w = 0.15   # Coping deck width along NW/NE back edges
+    deck_w = 0.145  # Identical uniform concrete walkway width on ALL 4 sides (SE, SW, NW, NE)
+    wall_px = 14    # True vertical screen-space wall drop height on water tile (in pixels)
 
-    def eval_deck(td: float, tangent: float, noise: float, is_outer_post: bool) -> Tuple[float, float, float, float]:
+    def eval_deck(td: float, tangent: float, noise: float) -> Tuple[float, float, float, float]:
         # td in [0, 1]: 0 = outer water-side edge, 1 = inner land-side edge
-        col = lerp_rgb(deck_hi, deck_mid, clamp(td * 0.72 + (noise - 0.5) * 0.28))
-        # Subtle concrete slab expansion joints every 0.25 along edge
+        col = lerp_rgb(deck_hi, deck_mid, clamp(td * 0.65 + (noise - 0.5) * 0.24))
         joint = (tangent / 0.25) % 1.0
         if joint < 0.045:
-            col = lerp_rgb(col, deck_seam, 0.58)
-        # Crisp outer bevel highlight & dark inner curb seam
-        if td < 0.16:
-            col = lerp_rgb(deck_hi, (166.0, 162.0, 154.0) if planet == "mars" else (164.0, 168.0, 174.0), 0.35)
-        elif td > 0.86:
-            col = lerp_rgb(col, deck_seam, 0.75)
-        # Thin iron guardrail + posts right along the outer rim
-        if is_outer_post and 0.14 <= td <= 0.34:
+            col = lerp_rgb(col, deck_seam, 0.55)
+        if td < 0.14:
+            col = lerp_rgb(deck_hi, (172.0, 168.0, 160.0) if planet == "mars" else (168.0, 172.0, 178.0), 0.36)
+        elif td > 0.85:
+            col = lerp_rgb(col, deck_seam, 0.72)
+        if 0.12 <= td <= 0.32:
             post = ((tangent / 0.1666) % 1.0) < 0.18
-            if post or (0.19 <= td <= 0.26):
-                col = lerp_rgb(col, rail_col, 0.78 if post else 0.52)
+            if post or (0.18 <= td <= 0.25):
+                col = lerp_rgb(col, rail_col, 0.80 if post else 0.50)
         return (col[0], col[1], col[2], 255.0)
 
-    def eval_front_wall(d: float, tangent: float, is_se: bool, noise: float, grime: float) -> Tuple[float, float, float, float]:
-        base = wall_se if is_se else wall_sw
-        rib = wall_se_rib if is_se else wall_sw_rib
-        shd = wall_se_shd if is_se else wall_sw_shd
-
-        if d >= wall_h:
-            td = (d - wall_h) / deck_w_front
-            return eval_deck(td, tangent, noise, is_outer_post=True)
-
-        # Vertical wall face: d = 0 is waterline, d = wall_h is underside of coping deck
-        vh = d / wall_h  # 0 at waterline, 1 at top lip
-        if vh < 0.16:
-            # Dark wet waterline footing with sparse subtle foam fleck
-            t = vh / 0.16
-            col = lerp_rgb(foot_col, shd, t * 0.75)
-            if vh < 0.08 and noise > 0.58:
-                col = lerp_rgb(col, foam_col, (noise - 0.58) * 1.4)
-            return (col[0], col[1], col[2], 255.0)
-
-        # Regular buttress piers every 0.1666 along the wall (6 piers per tile)
-        rib_p = (tangent / 0.1666) % 1.0
-        if rib_p < 0.22:
-            # Raised sloped concrete buttress pier
-            if rib_p < 0.06:
-                col = lerp_rgb(rib, base, 0.25 if is_se else 0.55)
-            elif rib_p > 0.16:
-                col = lerp_rgb(shd, base, 0.35 if is_se else 0.15)
-            else:
-                col = lerp_rgb(rib, base, 0.22 + (1.0 - vh) * 0.25)
-        else:
-            # Recessed concrete wall bay with ambient shadow under coping overhang
-            col = lerp_rgb(shd, base, 0.35 + vh * 0.55)
-            if vh > 0.84:
-                col = lerp_rgb(col, shd, 0.65)
-            # Subtle vertical concrete grime / weathering
-            col = lerp_rgb(col, shd, clamp((grime - 0.45) * 0.42))
-            # Mid-height horizontal concrete utility pipe/ledge band
-            if 0.46 <= vh <= 0.58:
-                col = lerp_rgb(pipe_col, rib, 0.35 if vh > 0.52 else 0.05)
-                if vh < 0.49:
-                    col = lerp_rgb(col, shd, 0.65)
-        # Fine concrete grain
-        grain = 0.90 + noise * 0.20
-        return (clamp(col[0] * grain, 0.0, 255.0), clamp(col[1] * grain, 0.0, 255.0), clamp(col[2] * grain, 0.0, 255.0), 255.0)
-
+    # ---- Row 5: Uniform flat concrete coping deck on Dozed tiles ----
     for mask in range(16):
         if mask == 0:
             continue
         cell = Image.new("RGBA", (CELL_W, CELL_H), (0, 0, 0, 0))
         cpx = cell.load()
-
         for py in range(CELL_H):
             for px in range(CELL_W):
                 if not dmask[py][px]:
@@ -683,74 +635,143 @@ def build_seawall_row(
                 u, v = screen_to_uv(px, py)
                 cu, cv = clamp(u), clamp(v)
                 noise = periodic_fbm(cu, cv, base_period=12, octaves=2, seed=seed + 911, domain_scale=1.0)
-                grime = periodic_fbm(cu, cv, base_period=6, octaves=2, seed=seed + 947, domain_scale=1.0)
 
-                # Measure signed normalized distance into each active edge region
                 d_se = (1.0 - cu) if (mask & 1) else 9.0
                 d_nw = cu if (mask & 2) else 9.0
                 d_sw = (1.0 - cv) if (mask & 4) else 9.0
                 d_ne = cv if (mask & 8) else 9.0
 
-                # Exact mitered corner cap where two adjacent walls meet:
-                # whichever edge is proportionally closest owns the pixel cleanly (45-deg miter seam!)
-                best_rgba = None
-                best_score = 9.0
-
-                if d_se < front_total:
-                    score = d_se / front_total
-                    if score < best_score:
-                        best_score = score
-                        best_rgba = eval_front_wall(d_se, cv, True, noise, grime)
-                if d_sw < front_total:
-                    score = d_sw / front_total
-                    if score < best_score:
-                        best_score = score
-                        best_rgba = eval_front_wall(d_sw, cu, False, noise, grime)
-                if d_nw < back_deck_w:
-                    score = d_nw / back_deck_w
-                    if score < best_score:
-                        best_score = score
-                        td = d_nw / back_deck_w
-                        best_rgba = eval_deck(td, cv, noise, is_outer_post=True)
-                if d_ne < back_deck_w:
-                    score = d_ne / back_deck_w
-                    if score < best_score:
-                        best_score = score
-                        td = d_ne / back_deck_w
-                        best_rgba = eval_deck(td, cu, noise, is_outer_post=True)
-
-                # Soft subtle earth contact shadow immediately inside the coping deck
-                if best_rgba is None:
-                    d_lip = min(
-                        (d_se - front_total) if (mask & 1) else 9.0,
-                        (d_sw - front_total) if (mask & 4) else 9.0,
-                        (d_nw - back_deck_w) if (mask & 2) else 9.0,
-                        (d_ne - back_deck_w) if (mask & 8) else 9.0,
-                    )
-                    if 0.0 <= d_lip < 0.06:
-                        af = (1.0 - d_lip / 0.06) * 115.0
+                d_min = min(d_se, d_nw, d_sw, d_ne)
+                if d_min >= deck_w:
+                    # Subtle inner contact shadow right inside the coping curb
+                    d_lip = d_min - deck_w
+                    if d_lip < 0.055:
+                        af = (1.0 - d_lip / 0.055) * 105.0
                         cpx[px, py] = (int(earth_lip[0] * 0.65), int(earth_lip[1] * 0.65), int(earth_lip[2] * 0.65), int(af))
                     continue
 
-                # Crisp vertical concrete corner pillar where SE & SW front walls meet
-                if (mask & 5) == 5 and d_se < wall_h and d_sw < wall_h:
-                    if abs(d_se - d_sw) < 0.032:
-                        c = lerp_rgb(wall_se_rib, wall_sw_rib, 0.5)
-                        best_rgba = (c[0], c[1], c[2], 255.0)
+                if d_min == d_se:
+                    rgba = eval_deck(d_se / deck_w, cv, noise)
+                elif d_min == d_sw:
+                    rgba = eval_deck(d_sw / deck_w, cu, noise)
+                elif d_min == d_nw:
+                    rgba = eval_deck(d_nw / deck_w, cv, noise)
+                else:
+                    rgba = eval_deck(d_ne / deck_w, cu, noise)
 
-                # Solid mitered deck cap on any corner where two edges join inside their deck bands
-                in_se_deck = (mask & 1) and (wall_h <= d_se < front_total)
-                in_sw_deck = (mask & 4) and (wall_h <= d_sw < front_total)
-                in_nw_deck = (mask & 2) and (d_nw < back_deck_w)
-                in_ne_deck = (mask & 8) and (d_ne < back_deck_w)
-                if (in_se_deck and (in_sw_deck or in_nw_deck or in_ne_deck)) or (in_sw_deck and (in_nw_deck or in_ne_deck)) or (in_nw_deck and in_ne_deck):
-                    c = lerp_rgb(deck_hi, deck_mid, (noise - 0.5) * 0.25 + 0.20)
-                    best_rgba = (c[0], c[1], c[2], 255.0)
+                # Clean corner cap where two perpendicular deck edges meet
+                hits = sum(1 for d in (d_se, d_nw, d_sw, d_ne) if d < deck_w)
+                if hits >= 2 and d_min > deck_w * 0.20:
+                    c = lerp_rgb(deck_hi, deck_mid, (noise - 0.5) * 0.20 + 0.18)
+                    rgba = (c[0], c[1], c[2], 255.0)
+                cpx[px, py] = (int(rgba[0]), int(rgba[1]), int(rgba[2]), int(rgba[3]))
 
-                cpx[px, py] = (int(best_rgba[0]), int(best_rgba[1]), int(best_rgba[2]), int(best_rgba[3]))
-
-        sheet.paste(cell, (mask * CELL_W, y_off))
+        sheet.paste(cell, (mask * CELL_W, y_deck))
         apply_rgb_edge_bleed(sheet, mask, row_idx, radius=4)
+
+    # ---- Row 6 cols 1..3: TRUE VERTICAL retaining walls hanging down into the water tile ----
+    def eval_vertical_wall(dy: int, tx: float, is_lit_face: bool, noise: float, grime: float) -> Tuple[int, int, int, int]:
+        # dy = 0 is directly under the coping edge; dy = wall_px - 1 is the waterline
+        base = wall_lit if is_lit_face else wall_shd
+        rib = wall_lit_rib if is_lit_face else wall_shd_rib
+        shd = wall_lit_shd if is_lit_face else wall_shd_dark
+
+        if dy == 0:
+            # Crisp dark overhang shadow line right underneath the concrete deck lip
+            return (int(shd[0] * 0.72), int(shd[1] * 0.72), int(shd[2] * 0.72), 255)
+        if dy >= wall_px - 2:
+            # Dark wet waterline footing + subtle surf fleck
+            t = (wall_px - 1 - dy) / 2.0
+            col = lerp_rgb(foot_col, shd, t * 0.55)
+            if dy == wall_px - 1 and noise > 0.54:
+                col = lerp_rgb(col, foam_col, (noise - 0.54) * 1.45)
+            return (int(col[0]), int(col[1]), int(col[2]), 255)
+
+        rib_p = (tx * 6.0) % 1.0  # 6 crisp buttress piers per tile edge
+        vh = dy / float(wall_px)
+        if rib_p < 0.24:
+            # Sloped concrete buttress pier standing proud of the wall bay
+            if rib_p < 0.06:
+                col = lerp_rgb(rib, base, 0.20 if is_lit_face else 0.50)
+            elif rib_p > 0.18:
+                col = lerp_rgb(shd, base, 0.30 if is_lit_face else 0.10)
+            else:
+                col = lerp_rgb(rib, base, 0.18 + vh * 0.26)
+        else:
+            # Recessed concrete bay + horizontal pipe/utility ledge mid-wall
+            col = lerp_rgb(base, shd, vh * 0.38 + clamp((grime - 0.42) * 0.35))
+            if dy in (6, 7):
+                col = lerp_rgb(pipe_col, rib, 0.38 if dy == 6 else 0.05)
+            elif dy == 8:
+                col = lerp_rgb(col, shd, 0.62)
+
+        grain = 0.90 + noise * 0.20
+        return (int(clamp(col[0] * grain, 0, 255)), int(clamp(col[1] * grain, 0, 255)), int(clamp(col[2] * grain, 0, 255)), 255)
+
+    for wmask in (1, 2, 3):
+        cell = Image.new("RGBA", (CELL_W, CELL_H), (0, 0, 0, 0))
+        cpx = cell.load()
+        # NW edge (x in 0..63): water tile's left-top edge facing an upper-left Dozed tile (SE sunlit wall)
+        if wmask & 1:
+            for px in range(0, 64):
+                tx = px / 63.0
+                y_top = int(round(36.0 - tx * 27.5))
+                for dy in range(wall_px):
+                    py = y_top + dy
+                    if 0 <= py < CELL_H:
+                        n = periodic_fbm(tx, dy / float(wall_px), base_period=8, octaves=2, seed=seed + 1011, domain_scale=1.0)
+                        g = periodic_fbm(tx, dy / float(wall_px), base_period=4, octaves=2, seed=seed + 1049, domain_scale=1.0)
+                        cpx[px, py] = eval_vertical_wall(dy, tx, True, n, g)
+        # NE edge (x in 64..127): water tile's right-top edge facing an upper-right Dozed tile (SW shadowed wall)
+        if wmask & 2:
+            for px in range(64, 128):
+                tx = (px - 64) / 63.0
+                y_top = int(round(8.5 + tx * 27.5))
+                for dy in range(wall_px):
+                    py = y_top + dy
+                    if 0 <= py < CELL_H:
+                        n = periodic_fbm(tx, dy / float(wall_px), base_period=8, octaves=2, seed=seed + 1091, domain_scale=1.0)
+                        g = periodic_fbm(tx, dy / float(wall_px), base_period=4, octaves=2, seed=seed + 1123, domain_scale=1.0)
+                        cpx[px, py] = eval_vertical_wall(dy, tx, False, n, g)
+        # Crisp vertical corner pillar seam where NW and NE walls meet inside a water nook
+        if wmask == 3:
+            for dy in range(wall_px):
+                py = 9 + dy
+                if 0 <= py < CELL_H:
+                    c = lerp_rgb(wall_lit_rib, wall_shd_rib, 0.5)
+                    cpx[63, py] = (int(c[0]), int(c[1]), int(c[2]), 255)
+                    cpx[64, py] = (int(wall_shd_dark[0] * 0.9), int(wall_shd_dark[1] * 0.9), int(wall_shd_dark[2] * 0.9), 255)
+
+        sheet.paste(cell, (wmask * CELL_W, y_wall))
+        apply_rgb_edge_bleed(sheet, wmask, row_idx + 1, radius=3)
+
+    # ---- Row 6 cols 4..7: Flat concrete corner caps for diagonal-only inner elbows on Dozed tiles ----
+    # 4: (+1,+1) S corner (u~1, v~1), 5: (-1,+1) W corner (u~0, v~1),
+    # 6: (+1,-1) E corner (u~1, v~0), 7: (-1,-1) N corner (u~0, v~0)
+    corner_specs = [
+        (4, 1.0, 1.0),
+        (5, 0.0, 1.0),
+        (6, 1.0, 0.0),
+        (7, 0.0, 0.0),
+    ]
+    for c_col, tu, tv in corner_specs:
+        cell = Image.new("RGBA", (CELL_W, CELL_H), (0, 0, 0, 0))
+        cpx = cell.load()
+        for py in range(CELL_H):
+            for px in range(CELL_W):
+                if not dmask[py][px]:
+                    continue
+                u, v = screen_to_uv(px, py)
+                cu, cv = clamp(u), clamp(v)
+                du, dv = abs(cu - tu), abs(cv - tv)
+                if du < deck_w and dv < deck_w:
+                    n = periodic_fbm(cu, cv, base_period=12, octaves=2, seed=seed + 911, domain_scale=1.0)
+                    col = lerp_rgb(deck_hi, deck_mid, max(du, dv) / deck_w * 0.55 + (n - 0.5) * 0.20)
+                    if max(du, dv) > deck_w * 0.82:
+                        col = lerp_rgb(col, deck_seam, 0.72)
+                    cpx[px, py] = (int(col[0]), int(col[1]), int(col[2]), 255)
+        sheet.paste(cell, (c_col * CELL_W, y_wall))
+        apply_rgb_edge_bleed(sheet, c_col, row_idx + 1, radius=3)
 
 
 def build_seawall_accents_sheet(seawall_im: Image.Image, planet: str, seed: int) -> Image.Image:
@@ -1119,6 +1140,7 @@ def render_preview(preview_path: Path) -> None:
         (3, 5): REPO_ROOT / "data/structures/agridome_0.png",
     }
 
+    # Pass 1: draw all terrain tiles + flat coping decks (zero vertical walls yet so water can't clip them)
     for y in range(n):
         for x in range(n):
             t = terrain[y][x]
@@ -1131,10 +1153,6 @@ def render_preview(preview_path: Path) -> None:
                 dm = mask_for(x, y, lambda nx, ny: wet[ny][nx] == 0)
                 if dm:
                     blit_cell(tf_sheet, dm, 1, px, py)
-                elif buoys_sheet and (x, y) in ((3, 11), (6, 11), (1, 11)):
-                    slot = 0 if (x + y) % 2 == 0 else 1
-                    sprite = buoys_sheet.crop((slot * 64, 0, (slot + 1) * 64, 64))
-                    canvas.alpha_composite(sprite, (px + 32, py + 4))
             else:
                 blit_cell(base_sheet, cc, t, px, py)
                 if t != 1:
@@ -1162,14 +1180,51 @@ def render_preview(preview_path: Path) -> None:
                 wm = mask_for(x, y, lambda nx, ny: wet[ny][nx] == 1)
                 if wm:
                     blit_cell(tf_sheet, wm, 5 if t == 0 else 2, px, py)
+                if t == 0:
+                    if x + 1 < n and y + 1 < n and wet[y + 1][x + 1]:
+                        blit_cell(tf_sheet, 4, 6, px, py)
+                    if x - 1 >= 0 and y + 1 < n and wet[y + 1][x - 1]:
+                        blit_cell(tf_sheet, 5, 6, px, py)
+                    if x + 1 < n and y - 1 >= 0 and wet[y - 1][x + 1]:
+                        blit_cell(tf_sheet, 6, 6, px, py)
+                    if x - 1 >= 0 and y - 1 >= 0 and wet[y - 1][x - 1]:
+                        blit_cell(tf_sheet, 7, 6, px, py)
 
+    # Pass 2: draw ALL true 3D vertical retaining walls AFTER water fills so adjacent water never clips them!
+    for y in range(n):
+        for x in range(n):
+            if not wet[y][x]:
+                continue
+            vw = 0
+            if x - 1 >= 0 and not wet[y][x - 1] and terrain[y][x - 1] == 0:
+                vw |= 1
+            if y - 1 >= 0 and not wet[y - 1][x] and terrain[y - 1][x] == 0:
+                vw |= 2
+            if vw:
+                px = ox + (x - y) * (TILE_W // 2)
+                py = oy + (x + y) * TILE_H // 2
+                blit_cell(tf_sheet, vw, 6, px, py)
+
+    # Pass 3: structures, harbor accents, buoys, and forest canopies
+    for y in range(n):
+        for x in range(n):
+            t = terrain[y][x]
+            px = ox + (x - y) * (TILE_W // 2)
+            py = oy + (x + y) * TILE_H // 2
+            if wet[y][x]:
+                dm = mask_for(x, y, lambda nx, ny: wet[ny][nx] == 0)
+                if not dm and buoys_sheet and (x, y) in ((3, 11), (6, 11), (1, 11)):
+                    slot = 0 if (x + y) % 2 == 0 else 1
+                    sprite = buoys_sheet.crop((slot * 64, 0, (slot + 1) * 64, 64))
+                    canvas.alpha_composite(sprite, (px + 32, py + 4))
+            else:
+                wm = mask_for(x, y, lambda nx, ny: wet[ny][nx] == 1)
                 if (x, y) in structures and structures[(x, y)].exists():
                     st = Image.open(structures[(x, y)]).convert("RGBA")
                     if st.width > 128:
                         st = st.crop((0, 0, 128, min(128, st.height)))
                     canvas.alpha_composite(st, (px, py - (st.height - 64)))
                 elif t == 0 and wm:
-                    # Showcase harbor accents on empty Dozed waterfront tiles
                     accent = -1
                     if wm == 5:
                         accent = 5
@@ -1187,7 +1242,6 @@ def render_preview(preview_path: Path) -> None:
                     if wm and roll < 45:
                         slot = 6 + (h & 1)
                     elif green[y][x] and t <= 2:
-                        # Progressive forest density: dense near lake/interior, scrub near Mars edges
                         if (x + y) >= 16 and roll < 64:
                             slot = 4 + (h & 1)
                         elif (x + y) >= 12 and roll < 58:

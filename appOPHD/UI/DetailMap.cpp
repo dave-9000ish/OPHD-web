@@ -620,6 +620,9 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 					renderer.drawSubImage(*mTerraformOverlay, position, NAS2D::Rectangle{{dryMask * TileDrawSize.x, TileDrawSize.y}, TileDrawSize}, tint);
 				}
 
+				// Vertical retaining walls are drawn in a dedicated post-terrain pass below
+				// so adjacent foreground water tiles never clip their lower-left/lower-right corners.
+
 				if (mAmbientEffects)
 				{
 					const uint32_t ph = (static_cast<uint32_t>(tilePosition.x) * 73856093u) ^ (static_cast<uint32_t>(tilePosition.y) * 19349663u);
@@ -724,18 +727,37 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 						}
 					}
 
-					// Waterfront edges: concrete retaining seawall on Dozed colony pads, dark wet rock on wilderness
-					// (For Road tiles on Dozed pads, seawalls are drawn AFTER the road sprite so guardrails cap asphalt.)
+					// Waterfront edges: flat concrete coping deck on Dozed colony pads, dark wet rock on wilderness
+					// (For Road tiles on Dozed pads, coping decks are drawn AFTER the road sprite so guardrails cap asphalt.)
 					if (mTerraformWaterPct > 8.0f)
 					{
 						const int wetMask = buildHydroMask(isTileWet);
-						if (wetMask != 0)
+						const bool isRoadTile = (terrainIdx == 0) && tile.hasStructure() && tile.structure()->isRoad();
+						if (!isRoadTile)
 						{
-							const bool isRoadTile = (terrainIdx == 0) && tile.hasStructure() && tile.structure()->isRoad();
-							if (!isRoadTile)
+							if (wetMask != 0)
 							{
 								const int shoreRow = (terrainIdx == 0 && mTerraformOverlay->size().y >= TileDrawSize.y * 6) ? 5 : 2;
 								renderer.drawSubImage(*mTerraformOverlay, position, NAS2D::Rectangle{{wetMask * TileDrawSize.x, shoreRow * TileDrawSize.y}, TileDrawSize}, tint);
+							}
+							if (terrainIdx == 0 && mTerraformOverlay->size().y >= TileDrawSize.y * 7)
+							{
+								if (isTileWet(tilePosition.x + 1, tilePosition.y + 1))
+								{
+									renderer.drawSubImage(*mTerraformOverlay, position, NAS2D::Rectangle{{4 * TileDrawSize.x, 6 * TileDrawSize.y}, TileDrawSize}, tint);
+								}
+								if (isTileWet(tilePosition.x - 1, tilePosition.y + 1))
+								{
+									renderer.drawSubImage(*mTerraformOverlay, position, NAS2D::Rectangle{{5 * TileDrawSize.x, 6 * TileDrawSize.y}, TileDrawSize}, tint);
+								}
+								if (isTileWet(tilePosition.x + 1, tilePosition.y - 1))
+								{
+									renderer.drawSubImage(*mTerraformOverlay, position, NAS2D::Rectangle{{6 * TileDrawSize.x, 6 * TileDrawSize.y}, TileDrawSize}, tint);
+								}
+								if (isTileWet(tilePosition.x - 1, tilePosition.y - 1))
+								{
+									renderer.drawSubImage(*mTerraformOverlay, position, NAS2D::Rectangle{{7 * TileDrawSize.x, 6 * TileDrawSize.y}, TileDrawSize}, tint);
+								}
 							}
 						}
 					}
@@ -769,6 +791,7 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 	};
 
 	const auto viewRect = mMapView.viewTileRect();
+	// Pass 1: draw all terrain tiles and flat coping decks
 	for (const auto tilePosition : NAS2D::PointInRectangleRange{viewRect})
 	{
 		auto& tile = mTileMap.getTile({tilePosition, currentDepth});
@@ -780,6 +803,48 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 			const bool isTileHighlighted = tilePosition == mMouseTilePosition;
 
 			drawSeamlessTerrain(tilePosition, tile, position, overlayColor(tile.overlay(), isTileHighlighted, useSeamless));
+		}
+	}
+
+	// Pass 2: draw all true 3D vertical retaining walls AFTER water fills so adjacent water never clips them
+	if (useSeamless && currentDepth == 0 && mTerraformOverlay.has_value()
+		&& mTerraformOverlay->size().y >= TileDrawSize.y * 7 && mTerraformWaterPct > 8.0f)
+	{
+		const auto isDozedAt = [&](int px, int py) -> bool
+		{
+			const MapCoordinate c{{px, py}, 0};
+			return mTileMap.isValidPosition(c) && static_cast<int>(mTileMap.getTile(c).index()) == 0;
+		};
+		for (const auto tilePosition : NAS2D::PointInRectangleRange{viewRect})
+		{
+			const auto& tile = mTileMap.getTile({tilePosition, 0});
+			if (!tile.excavated()) { continue; }
+			const int tIdx = static_cast<int>(tile.index());
+			if (tIdx < 1 || tIdx > 3 || tile.hasMapObject() || tile.hasOreDeposit()) { continue; }
+			if (!mHydrology.isWet(tilePosition.x, tilePosition.y, mTerraformWaterPct)) { continue; }
+			int vWallMask = 0;
+			if (isDozedAt(tilePosition.x - 1, tilePosition.y)) { vWallMask |= 1; }
+			if (isDozedAt(tilePosition.x, tilePosition.y - 1)) { vWallMask |= 2; }
+			if (vWallMask != 0)
+			{
+				const auto offset = tilePosition - viewRect.position;
+				const auto position = mOriginPixelPosition - TileDrawOffset + NAS2D::Vector{(offset.x - offset.y) * TileSize.x / 2, (offset.x + offset.y) * TileSize.y / 2};
+				const bool isTileHighlighted = tilePosition == mMouseTilePosition;
+				renderer.drawSubImage(*mTerraformOverlay, position, NAS2D::Rectangle{{vWallMask * TileDrawSize.x, 6 * TileDrawSize.y}, TileDrawSize}, overlayColor(tile.overlay(), isTileHighlighted, useSeamless));
+			}
+		}
+	}
+
+	// Pass 3: beacons, structures, roads, harbor accents, buoys, and forest canopies
+	for (const auto tilePosition : NAS2D::PointInRectangleRange{viewRect})
+	{
+		auto& tile = mTileMap.getTile({tilePosition, currentDepth});
+
+		if (tile.excavated())
+		{
+			const auto offset = tilePosition - viewRect.position;
+			const auto position = mOriginPixelPosition - TileDrawOffset + NAS2D::Vector{(offset.x - offset.y) * TileSize.x / 2, (offset.x + offset.y) * TileSize.y / 2};
+			const bool isTileHighlighted = tilePosition == mMouseTilePosition;
 
 			// Draw a beacon on an unoccupied tile with a mine
 			if (mTileMap.hasOreDeposit(tile.xyz()) && !tile.mapObject())
