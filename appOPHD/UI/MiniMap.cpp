@@ -21,6 +21,8 @@
 #include <NAS2D/Renderer/Color.h>
 #include <NAS2D/Renderer/Renderer.h>
 
+#include <cmath>
+
 
 namespace
 {
@@ -39,7 +41,8 @@ MiniMap::MiniMap(MapView& mapView, TileMap& tileMap, const StructureManager& str
 	mIsHeightMapVisible{false},
 	mBackgroundSatellite{mapName + MapDisplayExtension},
 	mBackgroundHeightMap{mapName + MapTerrainExtension},
-	mUiIcons{getImage("ui/icons.png")}
+	mUiIcons{getImage("ui/icons.png")},
+	mHydrology{tileMap}
 {
 	auto& eventHandler = NAS2D::Utility<NAS2D::EventHandler>::get();
 	eventHandler.activate().connect({this, &MiniMap::onActivate});
@@ -79,6 +82,69 @@ void MiniMap::rebelBeacon(bool active, NAS2D::Point<int> location, bool hostile)
 }
 
 
+void MiniMap::terraformingVisuals(float waterPct, float biomassPct)
+{
+	if (std::abs(waterPct - mCachedWaterPct) < 2.0f && std::abs(biomassPct - mCachedBiomassPct) < 2.0f)
+	{
+		return;
+	}
+	mCachedWaterPct = waterPct;
+	mCachedBiomassPct = biomassPct;
+	mHydroSpans.clear();
+
+	if (waterPct <= 8.0f && biomassPct <= 5.0f)
+	{
+		return;
+	}
+
+	const int w = mHydrology.width();
+	const int h = mHydrology.height();
+	for (int y = 0; y < h; ++y)
+	{
+		int runStart = -1;
+		int runKind = 0; // 0=none, 1=shallow water, 2=deep water, 3=light flora, 4=deep flora
+		const auto flush = [&](int endX)
+		{
+			if (runStart < 0 || runKind == 0) { return; }
+			NAS2D::Color col{};
+			if (runKind == 1) { col = NAS2D::Color{56, 134, 170, 210}; }
+			else if (runKind == 2) { col = NAS2D::Color{24, 72, 118, 228}; }
+			else if (runKind == 3) { col = NAS2D::Color{74, 112, 50, 120}; }
+			else { col = NAS2D::Color{48, 86, 42, 165}; }
+			mHydroSpans.push_back({runStart, y, endX - runStart, col});
+			runStart = -1;
+			runKind = 0;
+		};
+
+		for (int x = 0; x < w; ++x)
+		{
+			int kind = 0;
+			if (mHydrology.isWet(x, y, waterPct))
+			{
+				const float d = mHydrology.waterDepth(x, y, waterPct);
+				kind = (d > 0.42f) ? 2 : 1;
+			}
+			else if (mHydrology.isGreen(x, y, biomassPct))
+			{
+				const float fd = mHydrology.floraDensity(x, y, biomassPct);
+				kind = (fd > 0.48f) ? 4 : 3;
+			}
+
+			if (kind != runKind)
+			{
+				flush(x);
+				if (kind != 0)
+				{
+					runStart = x;
+					runKind = kind;
+				}
+			}
+		}
+		flush(w);
+	}
+}
+
+
 /**
  * Draws the minimap and all icons/overlays for it.
  */
@@ -90,6 +156,13 @@ void MiniMap::draw(NAS2D::Renderer& renderer) const
 	renderer.drawImage((mIsHeightMapVisible ? mBackgroundHeightMap : mBackgroundSatellite), miniMapFloatRect.position);
 
 	const auto miniMapOffset = mRect.position - NAS2D::Point{0, 0};
+	if (!mIsHeightMapVisible && !mHydroSpans.empty())
+	{
+		for (const auto& span : mHydroSpans)
+		{
+			renderer.drawBoxFilled(NAS2D::Rectangle<int>{{miniMapOffset.x + span.x, miniMapOffset.y + span.y}, {span.w, 1}}, span.color);
+		}
+	}
 	for (const auto& ccPosition : mStructureManager.operationalCommandCenterPositions())
 	{
 		const auto ccOffsetPosition = ccPosition.xy + miniMapOffset;

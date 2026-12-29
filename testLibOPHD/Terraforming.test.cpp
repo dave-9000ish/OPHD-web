@@ -73,3 +73,59 @@ TEST(Terraforming, XmlRoundTrip)
 	EXPECT_EQ(loaded.cometRedirects, 2);
 	EXPECT_EQ(loaded.highestMilestoneReached, 25);
 }
+
+
+TEST(Terraforming, OrbitalMissionTransitRiskAndXml)
+{
+	EXPECT_GT(Terraforming::mirrorSuccessChancePct(2, 3, true), Terraforming::mirrorSuccessChancePct(0, 0, false));
+	EXPECT_GT(Terraforming::cometSuccessChancePct(2, 3, true), Terraforming::cometSuccessChancePct(0, 0, false));
+
+	Terraforming t;
+	t.resetForPlanet(TerraformingPlanet::Mars);
+	const float startTemp = t.temperature;
+	const float startWater = t.water;
+
+	t.startOrbitalMirrorMission();
+	t.startCometRedirectMission();
+	EXPECT_FALSE(t.canLaunchOrbitalMirror());
+	EXPECT_FALSE(t.canLaunchCometRedirect());
+	EXPECT_EQ(t.pendingMirrorTurns, Terraforming::MirrorTransitTurns);
+	EXPECT_EQ(t.pendingCometTurns, Terraforming::CometTransitTurns);
+	EXPECT_FLOAT_EQ(t.temperature, startTemp);
+	EXPECT_FLOAT_EQ(t.water, startWater);
+
+	// Step 3 turns: still in transit
+	for (int i = 0; i < Terraforming::MirrorTransitTurns - 1; ++i)
+	{
+		const auto out = t.evaluateTurn({i + 1, 0, 0, false, 1, 1, false, 0u});
+		EXPECT_FALSE(out.missionResolved);
+	}
+	EXPECT_EQ(t.pendingMirrorTurns, 1);
+
+	// Arrival turn with roll=0 -> guaranteed full mirror success
+	const auto mirrorOut = t.evaluateTurn({4, 0, 0, false, 1, 1, false, 0u});
+	EXPECT_TRUE(mirrorOut.missionResolved);
+	EXPECT_TRUE(mirrorOut.missionSuccess);
+	EXPECT_EQ(t.orbitalMirrors, 1);
+	EXPECT_TRUE(t.canLaunchOrbitalMirror());
+	EXPECT_GT(t.temperature, startTemp);
+
+	// Test XML round-trip of pending mission state
+	auto* xml = t.serialize();
+	Terraforming loaded;
+	loaded.deserialize(xml);
+	delete xml;
+	EXPECT_EQ(loaded.pendingCometTurns, t.pendingCometTurns);
+	EXPECT_EQ(loaded.mirrorAttempts, 1);
+	EXPECT_EQ(loaded.cometAttempts, 1);
+	EXPECT_FALSE(loaded.lastMissionReport.empty());
+
+	// Comet miss test (roll=99*101 -> r=99 >= max chance)
+	loaded.pendingCometTurns = 1;
+	const int prevComets = loaded.cometRedirects;
+	const auto missOut = loaded.evaluateTurn({8, 0, 0, false, 0, 0, false, 99u * 101u});
+	EXPECT_TRUE(missOut.missionResolved);
+	EXPECT_FALSE(missOut.missionSuccess);
+	EXPECT_EQ(loaded.cometRedirects, prevComets);
+	EXPECT_TRUE(loaded.canLaunchCometRedirect());
+}

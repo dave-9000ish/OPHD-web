@@ -545,6 +545,7 @@ void ReportsState::injectSpaceProgram(
 void ReportsState::injectPlanetary(
 	const Terraforming& terraforming,
 	const RebelColony& rebels,
+	const SpaceProgram& spaceProgram,
 	const StorableResources& resources,
 	const ResearchTracker& researchTracker,
 	const PopulationModel& populationModel,
@@ -557,6 +558,7 @@ void ReportsState::injectPlanetary(
 	dynamic_cast<PlanetaryReport&>(*planetaryPanel).injectState(
 		terraforming,
 		rebels,
+		spaceProgram,
 		resources,
 		researchTracker,
 		populationModel,

@@ -341,6 +341,7 @@ void MapViewState::initialize()
 	mReportsState.injectPlanetary(
 		mTerraforming,
 		mRebelColony,
+		mSpaceProgram,
 		mResourcesCount,
 		mResearchTracker,
 		mPopulationModel,
@@ -411,6 +412,7 @@ void MapViewState::syncPlanetaryVisuals()
 	}
 	if (mMiniMap)
 	{
+		mMiniMap->terraformingVisuals(mTerraforming.water, mTerraforming.biomass);
 		mMiniMap->rebelBeacon(
 			mRebelColony.status == RebelStatus::Active,
 			{mRebelColony.sectorX, mRebelColony.sectorY},

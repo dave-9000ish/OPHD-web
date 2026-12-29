@@ -1,6 +1,9 @@
 #pragma once
 
+#include "../Map/PlanetaryHydrology.h"
+
 #include <libControls/Control.h>
+#include <NAS2D/Renderer/Color.h>
 
 #include <NAS2D/Math/Rectangle.h>
 #include <NAS2D/Resource/Image.h>
@@ -35,6 +38,7 @@ public:
 	void heightMapVisible(bool isVisible);
 
 	void rebelBeacon(bool active, NAS2D::Point<int> location, bool hostile);
+	void terraformingVisuals(float waterPct, float biomassPct);
 
 	void draw(NAS2D::Renderer& renderer) const override;
 
@@ -61,4 +65,16 @@ private:
 	bool mRebelBeaconActive{false};
 	NAS2D::Point<int> mRebelBeaconPos{240, 110};
 	bool mRebelBeaconHostile{false};
+
+	struct MiniHydroSpan
+	{
+		int x = 0;
+		int y = 0;
+		int w = 0;
+		NAS2D::Color color{};
+	};
+	PlanetaryHydrology mHydrology;
+	float mCachedWaterPct = -10.0f;
+	float mCachedBiomassPct = -10.0f;
+	std::vector<MiniHydroSpan> mHydroSpans;
 };

@@ -7,6 +7,7 @@
 
 #include <libOPHD/EnumStructureID.h>
 #include <libOPHD/RebelColony.h>
+#include <libOPHD/SpaceProgram.h>
 #include <libOPHD/StorableResources.h>
 #include <libOPHD/Technology/ResearchTracker.h>
 #include <libOPHD/Terraforming.h>
@@ -99,6 +100,7 @@ PlanetaryReport::~PlanetaryReport()
 void PlanetaryReport::injectState(
 	const Terraforming& terraforming,
 	const RebelColony& rebels,
+	const SpaceProgram& spaceProgram,
 	const StorableResources& resources,
 	const ResearchTracker& researchTracker,
 	const PopulationModel& populationModel,
@@ -108,6 +110,7 @@ void PlanetaryReport::injectState(
 {
 	mTerraforming = &terraforming;
 	mRebels = &rebels;
+	mSpaceProgram = &spaceProgram;
 	mResources = &resources;
 	mResearchTracker = &researchTracker;
 	mPopulationModel = &populationModel;
@@ -264,7 +267,22 @@ void PlanetaryReport::updateButtonState()
 
 	if (mTerraforming)
 	{
-		btnLaunchMirror.text(std::string("Launch ") + std::string(Terraforming::mirrorLabel(mTerraforming->planet)));
+		if (mTerraforming->pendingMirrorTurns > 0)
+		{
+			btnLaunchMirror.text("In Transit (" + std::to_string(mTerraforming->pendingMirrorTurns) + "t left)");
+		}
+		else
+		{
+			btnLaunchMirror.text(std::string("Launch ") + std::string(Terraforming::mirrorLabel(mTerraforming->planet)));
+		}
+		if (mTerraforming->pendingCometTurns > 0)
+		{
+			btnLaunchComet.text("In Transit (" + std::to_string(mTerraforming->pendingCometTurns) + "t left)");
+		}
+		else
+		{
+			btnLaunchComet.text("Redirect Ice Comet");
+		}
 		const bool hasTech = mResearchTracker && mResearchTracker->isCompleted(Terraforming::TechIdOrbitalClimateControl);
 		const bool hasMd = mStructureManager.operationalCount(StructureID::MassDriver) > 0;
 		btnLaunchMirror.enabled(hasTech && hasMd && mTerraforming->canLaunchOrbitalMirror() && canAffordResources(mResources, Terraforming::orbitalMirrorCost()));
@@ -362,15 +380,27 @@ void PlanetaryReport::drawTerraformingTab(NAS2D::Renderer& renderer) const
 	reportTheme::drawCard(renderer, orbCard);
 	renderer.drawText(fontBold, "Orbital Climate Missions", NAS2D::Point<int>{rx + 14, o.y + 156}, reportTheme::TextPrimary);
 
-	renderer.drawText(font, std::string(Terraforming::mirrorLabel(mTerraforming->planet)) + " (" + std::to_string(mTerraforming->orbitalMirrors) + "/" + std::to_string(Terraforming::MaxOrbitalMirrors) + ")", NAS2D::Point<int>{rx + 14, o.y + 174}, reportTheme::TextSecondary);
-	renderer.drawText(font, formatCost(Terraforming::orbitalMirrorCost()), NAS2D::Point<int>{rx + 14, o.y + 224}, reportTheme::TextMuted);
+	const int commSats = mSpaceProgram ? mSpaceProgram->commSats : 0;
+	const int surveySats = mSpaceProgram ? mSpaceProgram->surveySats : 0;
+	const bool hasAgi = mResearchTracker && mResearchTracker->isCompleted(5069);
+	const int mirrorChance = Terraforming::mirrorSuccessChancePct(commSats, surveySats, hasAgi);
+	const int cometChance = Terraforming::cometSuccessChancePct(commSats, surveySats, hasAgi);
 
-	renderer.drawText(font, "Ice Comet Redirect (" + std::to_string(mTerraforming->cometRedirects) + "/" + std::to_string(Terraforming::MaxCometRedirects) + ")", NAS2D::Point<int>{rx + 14, o.y + 258}, reportTheme::TextSecondary);
-	renderer.drawText(font, formatCost(Terraforming::cometRedirectCost()), NAS2D::Point<int>{rx + 14, o.y + 308}, reportTheme::TextMuted);
+	renderer.drawText(font, std::string(Terraforming::mirrorLabel(mTerraforming->planet)) + " (" + std::to_string(mTerraforming->orbitalMirrors) + "/" + std::to_string(Terraforming::MaxOrbitalMirrors) + ")", NAS2D::Point<int>{rx + 14, o.y + 172}, reportTheme::TextSecondary);
+	renderer.drawText(font, formatCost(Terraforming::orbitalMirrorCost()) + "  |  " + std::to_string(mirrorChance) + "%  (" + std::to_string(Terraforming::MirrorTransitTurns) + "t)", NAS2D::Point<int>{rx + 14, o.y + 222}, reportTheme::TextMuted);
+
+	renderer.drawText(font, "Ice Comet Redirect (" + std::to_string(mTerraforming->cometRedirects) + "/" + std::to_string(Terraforming::MaxCometRedirects) + ")", NAS2D::Point<int>{rx + 14, o.y + 256}, reportTheme::TextSecondary);
+	renderer.drawText(font, formatCost(Terraforming::cometRedirectCost()) + "  |  " + std::to_string(cometChance) + "%  (" + std::to_string(Terraforming::CometTransitTurns) + "t)", NAS2D::Point<int>{rx + 14, o.y + 306}, reportTheme::TextMuted);
 
 	const bool hasTech = mResearchTracker && mResearchTracker->isCompleted(Terraforming::TechIdOrbitalClimateControl);
 	const bool hasMd = mStructureManager.operationalCount(StructureID::MassDriver) > 0;
-	const std::string reqNote = !hasTech ? "Requires: Orbital Climate Control" : (!hasMd ? "Requires: Operational Mass Driver" : "Ready for Mass Driver launch.");
+	const std::string reqNote = !hasTech
+		? "Requires: Orbital Climate Control"
+		: (!hasMd
+			? "Requires: Operational Mass Driver"
+			: (!mTerraforming->lastMissionReport.empty()
+				? mTerraforming->lastMissionReport
+				: "Boost odds with Survey & Comm Sats."));
 	renderer.drawText(font, reqNote, NAS2D::Point<int>{rx + 14, o.y + 344}, (hasTech && hasMd) ? NAS2D::Color{82, 224, 146} : NAS2D::Color{242, 188, 78});
 
 	// Bottom card: Milestone payoffs checklist

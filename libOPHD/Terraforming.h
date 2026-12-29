@@ -2,6 +2,7 @@
 
 #include "StorableResources.h"
 
+#include <cstdint>
 #include <string>
 #include <string_view>
 
@@ -26,6 +27,10 @@ struct TerraformingTurnInput
 	int operationalProcessors = 0;
 	int operationalAgridomes = 0;
 	bool ecoSeedingUnlocked = false;
+	int commSats = 0;
+	int surveySats = 0;
+	bool hasAgi = false;
+	uint32_t roll = 0;
 };
 
 
@@ -44,6 +49,10 @@ struct TerraformingTurnOutcome
 	bool justAchievedVictory = false;
 	std::string title;
 	std::string message;
+	bool missionResolved = false;
+	bool missionSuccess = false;
+	std::string missionTitle;
+	std::string missionMessage;
 };
 
 
@@ -54,6 +63,8 @@ struct Terraforming
 	static constexpr int TechIdPlanetaryEcoSeeding = 4050;
 	static constexpr int MaxOrbitalMirrors = 6;
 	static constexpr int MaxCometRedirects = 6;
+	static constexpr int MirrorTransitTurns = 4;
+	static constexpr int CometTransitTurns = 8;
 
 	TerraformingPlanet planet = TerraformingPlanet::Mars;
 	float atmosphere = 5.0f;
@@ -63,6 +74,12 @@ struct Terraforming
 
 	int orbitalMirrors = 0;
 	int cometRedirects = 0;
+	int pendingMirrorTurns = 0;
+	int pendingCometTurns = 0;
+	int mirrorAttempts = 0;
+	int cometAttempts = 0;
+	std::string lastMissionReport;
+
 	int highestMilestoneReached = 0;
 	bool victoryAchieved = false;
 	int victoryTurn = 0;
@@ -86,8 +103,12 @@ struct Terraforming
 	static StorableResources cometRedirectCost();
 	static std::string_view mirrorLabel(TerraformingPlanet p);
 	static std::string_view mirrorDescription(TerraformingPlanet p);
+	static int mirrorSuccessChancePct(int commSats, int surveySats, bool hasAgi);
+	static int cometSuccessChancePct(int commSats, int surveySats, bool hasAgi);
 	bool canLaunchOrbitalMirror() const;
 	bool canLaunchCometRedirect() const;
+	void startOrbitalMirrorMission();
+	void startCometRedirectMission();
 	void recordOrbitalMirrorLaunch();
 	void recordCometRedirectLaunch();
 

@@ -1642,12 +1642,31 @@ void MapViewState::updateTerraforming()
 {
 	const int procCount = mStructureManager.operationalCount(StructureID::AtmosphereProcessor);
 	const int domeCount = mStructureManager.operationalCount(StructureID::Agridome);
+	const bool hasAgi = mResearchTracker.isCompleted(5069);
+	const uint32_t roll = static_cast<uint32_t>(mTurnCount) * 2654435761u +
+		static_cast<uint32_t>(mTerraforming.mirrorAttempts * 97 + mTerraforming.cometAttempts * 31) +
+		static_cast<uint32_t>(mPopulationModel.getPopulations().size()) * 13u + 7u;
 	const auto outcome = mTerraforming.evaluateTurn({
 		mTurnCount,
 		procCount,
 		domeCount,
 		mResearchEffects.ecoSeedingUnlocked,
+		mSpaceProgram.commSats,
+		mSpaceProgram.surveySats,
+		hasAgi,
+		roll,
 	});
+
+	if (outcome.missionResolved)
+	{
+		playSoundEffect(outcome.missionSuccess ? SoundEffect::Discovery : SoundEffect::ColonyEvent);
+		mNotificationArea.push({
+			outcome.missionTitle,
+			outcome.missionMessage,
+			{{-1, -1}, 0},
+			outcome.missionSuccess ? NotificationArea::NotificationType::Success : NotificationArea::NotificationType::Warning,
+		});
+	}
 
 	if (const float foodMult = mTerraforming.agridomeFoodMultiplier(); foodMult > 1.0f && domeCount > 0)
 	{

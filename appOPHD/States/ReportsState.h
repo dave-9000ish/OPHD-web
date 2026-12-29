@@ -72,6 +72,7 @@ public:
 	void injectPlanetary(
 		const Terraforming& terraforming,
 		const RebelColony& rebels,
+		const SpaceProgram& spaceProgram,
 		const StorableResources& resources,
 		const ResearchTracker& researchTracker,
 		const PopulationModel& populationModel,

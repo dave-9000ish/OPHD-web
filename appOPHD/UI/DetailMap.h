@@ -1,5 +1,7 @@
 #pragma once
 
+#include "../Map/PlanetaryHydrology.h"
+
 #include <libControls/Control.h>
 
 #include <libOPHD/Map/MapCoordinate.h>
@@ -77,6 +79,7 @@ private:
 	const NAS2D::Image mClassicTileset;
 	std::optional<NAS2D::Image> mSeamlessTileset;
 	std::optional<NAS2D::Image> mTerraformOverlay;
+	PlanetaryHydrology mHydrology;
 	const NAS2D::Image mMineBeacon;
 	const NAS2D::Image mOreTruck;
 	const NAS2D::Image mOreWalker;

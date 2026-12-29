@@ -293,6 +293,7 @@ DetailMap::DetailMap(MapView& mapView, TileMap& tileMap, const std::string& tile
 	mMapView{mapView},
 	mTileMap{tileMap},
 	mClassicTileset{tilesetPath},
+	mHydrology{tileMap},
 	mMineBeacon{"structures/mine_beacon.png"},
 	mOreTruck{"robots/ore_truck.png"},
 	mOreWalker{"robots/ore_walker.png"}
@@ -573,20 +574,81 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 				}
 			}
 
-			// Live visual terraforming overlays (surface only, never floods Dozed pads)
+			// Live visual terraforming overlays driven by PlanetaryHydrology (real crater lakes, rivulets & riparian valleys)
 			if (currentDepth == 0 && mTerraformOverlay.has_value() && terrainIdx >= 1 && terrainIdx <= 3)
 			{
-				if (mTerraformWaterPct > 5.0f)
+				const auto isTileWet = [&](int px, int py) -> bool
 				{
-					const float wf = std::clamp((mTerraformWaterPct - 5.0f) / 90.0f, 0.0f, 1.0f);
-					const NAS2D::Color wtint{tint.red, tint.green, tint.blue, static_cast<uint8_t>(wf * 225.0f)};
+					if (mTerraformWaterPct <= 8.0f) { return false; }
+					const MapCoordinate c{{px, py}, 0};
+					if (!mTileMap.isValidPosition(c)) { return false; }
+					const auto& t = mTileMap.getTile(c);
+					if (static_cast<int>(t.index()) == 0 || t.hasMapObject() || t.hasOreDeposit()) { return false; }
+					return mHydrology.isWet(px, py, mTerraformWaterPct);
+				};
+
+				const auto isTileGreen = [&](int px, int py) -> bool
+				{
+					if (mTerraformBiomassPct <= 5.0f) { return false; }
+					if (isTileWet(px, py)) { return false; }
+					const MapCoordinate c{{px, py}, 0};
+					if (!mTileMap.isValidPosition(c)) { return false; }
+					const auto& t = mTileMap.getTile(c);
+					const int idx = static_cast<int>(t.index());
+					if (idx < 1 || idx > 3 || t.hasMapObject()) { return false; }
+					return mHydrology.isGreen(px, py, mTerraformBiomassPct);
+				};
+
+				const auto buildHydroMask = [&](auto&& pred) -> int
+				{
+					int mask = 0;
+					if (pred(tilePosition.x, tilePosition.y - 1)) { mask |= 1; }
+					if (pred(tilePosition.x + 1, tilePosition.y)) { mask |= 2; }
+					if (pred(tilePosition.x, tilePosition.y + 1)) { mask |= 4; }
+					if (pred(tilePosition.x - 1, tilePosition.y)) { mask |= 8; }
+					return mask;
+				};
+
+				const bool selfWet = isTileWet(tilePosition.x, tilePosition.y);
+				if (selfWet)
+				{
+					const float d = mHydrology.waterDepth(tilePosition.x, tilePosition.y, mTerraformWaterPct);
+					const uint8_t alpha = static_cast<uint8_t>(185.0f + d * 55.0f);
+					const NAS2D::Color wtint{tint.red, tint.green, tint.blue, alpha};
 					renderer.drawSubImage(*mTerraformOverlay, position, NAS2D::Rectangle{{(ty * 4 + tx) * TileDrawSize.x, 0}, TileDrawSize}, wtint);
 				}
-				if (mTerraformBiomassPct > 5.0f)
+				else
 				{
-					const float bf = std::clamp((mTerraformBiomassPct - 5.0f) / 90.0f, 0.0f, 1.0f);
-					const NAS2D::Color btint{tint.red, tint.green, tint.blue, static_cast<uint8_t>(bf * 230.0f)};
-					renderer.drawSubImage(*mTerraformOverlay, position, NAS2D::Rectangle{{(ty * 4 + tx) * TileDrawSize.x, TileDrawSize.y}, TileDrawSize}, btint);
+					// Flora renders underneath shoreline laps so riverbanks look lush and damp
+					if (mTerraformBiomassPct > 5.0f)
+					{
+						if (isTileGreen(tilePosition.x, tilePosition.y))
+						{
+							const float fd = mHydrology.floraDensity(tilePosition.x, tilePosition.y, mTerraformBiomassPct);
+							const uint8_t alpha = static_cast<uint8_t>(120.0f + fd * 105.0f);
+							const NAS2D::Color btint{tint.red, tint.green, tint.blue, alpha};
+							renderer.drawSubImage(*mTerraformOverlay, position, NAS2D::Rectangle{{(ty * 4 + tx) * TileDrawSize.x, 2 * TileDrawSize.y}, TileDrawSize}, btint);
+						}
+						else
+						{
+							const int greenMask = buildHydroMask(isTileGreen);
+							if (greenMask != 0)
+							{
+								const NAS2D::Color btint{tint.red, tint.green, tint.blue, 200};
+								renderer.drawSubImage(*mTerraformOverlay, position, NAS2D::Rectangle{{greenMask * TileDrawSize.x, 3 * TileDrawSize.y}, TileDrawSize}, btint);
+							}
+						}
+					}
+
+					if (mTerraformWaterPct > 8.0f)
+					{
+						const int wetMask = buildHydroMask(isTileWet);
+						if (wetMask != 0)
+						{
+							const NAS2D::Color wtint{tint.red, tint.green, tint.blue, 225};
+							renderer.drawSubImage(*mTerraformOverlay, position, NAS2D::Rectangle{{wetMask * TileDrawSize.x, TileDrawSize.y}, TileDrawSize}, wtint);
+						}
+					}
 				}
 			}
 			return;

@@ -19,6 +19,7 @@ namespace NAS2D
 class StructureManager;
 class ResearchTracker;
 struct Terraforming;
+struct SpaceProgram;
 class RebelColony;
 struct StorableResources;
 class PopulationModel;
@@ -37,6 +38,7 @@ public:
 	void injectState(
 		const Terraforming& terraforming,
 		const RebelColony& rebels,
+		const SpaceProgram& spaceProgram,
 		const StorableResources& resources,
 		const ResearchTracker& researchTracker,
 		const PopulationModel& populationModel,
@@ -79,6 +81,7 @@ private:
 
 	const Terraforming* mTerraforming{nullptr};
 	const RebelColony* mRebels{nullptr};
+	const SpaceProgram* mSpaceProgram{nullptr};
 	const StorableResources* mResources{nullptr};
 	const ResearchTracker* mResearchTracker{nullptr};
 	const PopulationModel* mPopulationModel{nullptr};

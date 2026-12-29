@@ -1026,7 +1026,14 @@ void MapViewState::onLaunchOrbitalMirror()
 	if (!mTerraforming.canLaunchOrbitalMirror())
 	{
 		playSoundEffect(SoundEffect::InvalidAction);
-		mNotificationArea.push({"Network Complete", "Maximum orbital mirror/sunshade array already deployed.", {{-1, -1}, 0}, NotificationArea::NotificationType::Information});
+		if (mTerraforming.pendingMirrorTurns > 0)
+		{
+			mNotificationArea.push({"Mission In Transit", "A climate platform is already en route (" + std::to_string(mTerraforming.pendingMirrorTurns) + "t remaining).", {{-1, -1}, 0}, NotificationArea::NotificationType::Information});
+		}
+		else
+		{
+			mNotificationArea.push({"Network Complete", "Maximum orbital mirror/sunshade array already deployed.", {{-1, -1}, 0}, NotificationArea::NotificationType::Information});
+		}
 		return;
 	}
 	auto cost = Terraforming::orbitalMirrorCost();
@@ -1038,16 +1045,17 @@ void MapViewState::onLaunchOrbitalMirror()
 	}
 
 	removeRefinedResources(cost);
-	mTerraforming.recordOrbitalMirrorLaunch();
+	mTerraforming.startOrbitalMirrorMission();
 	updatePlayerResources();
 	updateStructuresAvailability();
 	syncPlanetaryVisuals();
 	playSoundEffect(SoundEffect::MassDriverLaunch);
+	const int chance = Terraforming::mirrorSuccessChancePct(mSpaceProgram.commSats, mSpaceProgram.surveySats, mResearchTracker.isCompleted(5069));
 	mNotificationArea.push({
 		std::string{Terraforming::mirrorLabel(mTerraforming.planet)} + " Launched",
-		"Planetary temperature control boosted (" + std::to_string(mTerraforming.orbitalMirrors) + "/" + std::to_string(Terraforming::MaxOrbitalMirrors) + ").",
+		"In transit — arrives in " + std::to_string(Terraforming::MirrorTransitTurns) + " turns (est. " + std::to_string(chance) + "% success).",
 		{{-1, -1}, 0},
-		NotificationArea::NotificationType::Success,
+		NotificationArea::NotificationType::Information,
 	});
 }
 
@@ -1069,7 +1077,14 @@ void MapViewState::onLaunchCometRedirect()
 	if (!mTerraforming.canLaunchCometRedirect())
 	{
 		playSoundEffect(SoundEffect::InvalidAction);
-		mNotificationArea.push({"Redirect Cap Reached", "Maximum cometary ice redirects already completed.", {{-1, -1}, 0}, NotificationArea::NotificationType::Information});
+		if (mTerraforming.pendingCometTurns > 0)
+		{
+			mNotificationArea.push({"Mission In Transit", "An ice comet redirect is already en route (" + std::to_string(mTerraforming.pendingCometTurns) + "t remaining).", {{-1, -1}, 0}, NotificationArea::NotificationType::Information});
+		}
+		else
+		{
+			mNotificationArea.push({"Redirect Cap Reached", "Maximum cometary ice redirects already completed.", {{-1, -1}, 0}, NotificationArea::NotificationType::Information});
+		}
 		return;
 	}
 	auto cost = Terraforming::cometRedirectCost();
@@ -1081,16 +1096,17 @@ void MapViewState::onLaunchCometRedirect()
 	}
 
 	removeRefinedResources(cost);
-	mTerraforming.recordCometRedirectLaunch();
+	mTerraforming.startCometRedirectMission();
 	updatePlayerResources();
 	updateStructuresAvailability();
 	syncPlanetaryVisuals();
 	playSoundEffect(SoundEffect::MassDriverLaunch);
+	const int chance = Terraforming::cometSuccessChancePct(mSpaceProgram.commSats, mSpaceProgram.surveySats, mResearchTracker.isCompleted(5069));
 	mNotificationArea.push({
-		"Cometary Ice Redirected",
-		"Ice delivery boosted hydrosphere & atmosphere (" + std::to_string(mTerraforming.cometRedirects) + "/" + std::to_string(Terraforming::MaxCometRedirects) + ").",
+		"Ice Comet Redirect Launched",
+		"In transit — impact window in " + std::to_string(Terraforming::CometTransitTurns) + " turns (est. " + std::to_string(chance) + "% success).",
 		{{-1, -1}, 0},
-		NotificationArea::NotificationType::Success,
+		NotificationArea::NotificationType::Information,
 	});
 }
 
