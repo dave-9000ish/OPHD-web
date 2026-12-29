@@ -138,9 +138,9 @@ PlanetaryHydrology::PlanetaryHydrology(const TileMap& tileMap) :
 			}
 
 			// Enclosed crater/basin depression score (makes real basins fill into cohesive lakes FIRST!)
-			const float basin = std::clamp((macroElev[i] - localElev[i]) * 2.6f, 0.0f, 1.0f);
+			const float basin = std::clamp((macroElev[i] - localElev[i]) * 2.8f, 0.0f, 1.0f);
 
-			// Domain-warped macro noise & meandering rivulet channels (wavelength ~36-48 tiles)
+			// Domain-warped macro noise & crisp meandering rivulet channels (1-3 tiles wide)
 			const float fx = static_cast<float>(x);
 			const float fy = static_cast<float>(y);
 			const float wx = fbm(fx / 42.0f, fy / 42.0f, 101u) * 18.0f;
@@ -148,30 +148,30 @@ PlanetaryHydrology::PlanetaryHydrology(const TileMap& tileMap) :
 
 			const float macroNoise = fbm(fx / 34.0f, fy / 34.0f, 307u) * 0.70f + fbm(fx / 17.0f, fy / 17.0f, 409u) * 0.30f;
 			const float riverSigned = fbm((fx + wx) / 48.0f, (fy + wy) / 48.0f, 521u) * 2.0f - 1.0f;
-			const float rivulet = std::pow(std::clamp(1.0f - std::abs(riverSigned), 0.0f, 1.0f), 7.5f);
+			const float rivulet = std::pow(std::clamp(1.0f - std::abs(riverSigned), 0.0f, 1.0f), 9.0f);
 
-			// Lower water threshold floods FIRST: crater basins -> meandering rivulets -> broad low plains
-			const float elevBase = (t == 2) ? 0.56f : 0.36f;
+			// Lower water priority floods FIRST: crater basins -> meandering rivulets -> broad low plains
+			const float elevBase = (t == 2) ? 0.62f : 0.40f;
 			float thr = elevBase + (macroNoise - 0.50f) * 0.62f;
-			thr -= basin * 0.52f;
-			thr -= rivulet * 0.44f;
-			rawWater[i] = std::clamp(thr, 0.04f, 0.98f);
+			thr -= basin * 0.62f;
+			thr -= rivulet * 0.56f;
+			rawWater[i] = std::clamp(thr, 0.01f, 1.50f);
 		}
 	}
 
-	// Smooth floodable threshold across Clear/Rough so lakes coalesce naturally with zero single-tile speckles
-	mWaterThreshold = rawWater;
+	// Smooth floodable score across Clear/Rough so lakes coalesce naturally with zero single-tile speckles
+	std::vector<float> smoothWater = rawWater;
 	std::vector<float> nextWater(count, 2.0f);
 	for (int pass = 0; pass < 2; ++pass)
 	{
-		nextWater = mWaterThreshold;
+		nextWater = smoothWater;
 		for (int y = 1; y < mHeight - 1; ++y)
 		{
 			for (int x = 1; x < mWidth - 1; ++x)
 			{
 				const std::size_t i = static_cast<std::size_t>(y * mWidth + x);
 				if (terrainIdx[i] >= 3) { continue; }
-				float sum = mWaterThreshold[i] * 2.0f;
+				float sum = smoothWater[i] * 2.0f;
 				float wt = 2.0f;
 				const int nb[4] = {-1, 1, -mWidth, mWidth};
 				for (const int d : nb)
@@ -179,17 +179,47 @@ PlanetaryHydrology::PlanetaryHydrology(const TileMap& tileMap) :
 					const std::size_t ni = static_cast<std::size_t>(static_cast<int>(i) + d);
 					if (terrainIdx[ni] < 3)
 					{
-						sum += mWaterThreshold[ni];
+						sum += smoothWater[ni];
 						wt += 1.0f;
 					}
 				}
 				nextWater[i] = sum / wt;
 			}
 		}
-		mWaterThreshold.swap(nextWater);
+		smoothWater.swap(nextWater);
 	}
 
-	// Fast BFS distance from natural basins/rivulets (waterThreshold <= 0.46) for riparian greenery
+	// Quantile-calibrate so 100% Hydrosphere = ~19% of total map (lakes & rivers, ~81% dry land!)
+	std::vector<float> waterVals;
+	waterVals.reserve(count);
+	for (std::size_t i = 0; i < count; ++i)
+	{
+		if (terrainIdx[i] < 3)
+		{
+			waterVals.push_back(smoothWater[i]);
+		}
+	}
+	if (!waterVals.empty())
+	{
+		std::sort(waterVals.begin(), waterVals.end());
+		const std::size_t targetWetCount = std::min(waterVals.size() - 1, static_cast<std::size_t>(static_cast<double>(count) * 0.19));
+		const float minVal = waterVals.front();
+		const float maxWetVal = waterVals[targetWetCount];
+		const float span = std::max(0.0001f, maxWetVal - minVal);
+		for (std::size_t i = 0; i < count; ++i)
+		{
+			if (terrainIdx[i] < 3 && smoothWater[i] <= maxWetVal)
+			{
+				mWaterThreshold[i] = std::clamp((smoothWater[i] - minVal) / span, 0.0f, 1.0f);
+			}
+			else
+			{
+				mWaterThreshold[i] = 2.0f;
+			}
+		}
+	}
+
+	// Fast BFS distance from all eventual water tiles (mWaterThreshold <= 1.0) for riparian greenery
 	std::vector<int> distToWater(count, 99);
 	std::queue<int> q;
 	for (int y = 0; y < mHeight; ++y)
@@ -197,7 +227,7 @@ PlanetaryHydrology::PlanetaryHydrology(const TileMap& tileMap) :
 		for (int x = 0; x < mWidth; ++x)
 		{
 			const int i = y * mWidth + x;
-			if (mWaterThreshold[static_cast<std::size_t>(i)] <= 0.46f)
+			if (mWaterThreshold[static_cast<std::size_t>(i)] <= 1.0f)
 			{
 				distToWater[static_cast<std::size_t>(i)] = 0;
 				q.push(i);
@@ -229,21 +259,45 @@ PlanetaryHydrology::PlanetaryHydrology(const TileMap& tileMap) :
 		}
 	}
 
+	// Quantile-calibrate flora so top 68% of dry non-impassable tiles green in (steep ridges stay rocky!)
+	std::vector<float> rawFlora(count, 2.0f);
+	std::vector<float> floraVals;
+	floraVals.reserve(count);
 	for (int y = 0; y < mHeight; ++y)
 	{
 		for (int x = 0; x < mWidth; ++x)
 		{
 			const std::size_t i = static_cast<std::size_t>(y * mWidth + x);
 			const int t = terrainIdx[i];
-			if (t >= 4)
+			if (t >= 4 || mWaterThreshold[i] <= 1.0f)
 			{
-				mFloraThreshold[i] = 2.0f;
 				continue;
 			}
 			const float dNorm = std::min(1.0f, static_cast<float>(distToWater[i]) / 12.0f);
 			const float floraNoise = fbm(static_cast<float>(x) / 28.0f, static_cast<float>(y) / 28.0f, 733u);
-			const float elevPen = (t == 3) ? 0.34f : ((t == 2) ? 0.14f : 0.0f);
-			mFloraThreshold[i] = std::clamp(0.06f + dNorm * 0.56f + (floraNoise - 0.5f) * 0.34f + elevPen, 0.04f, 0.99f);
+			const float elevPen = (t == 3) ? 0.42f : ((t == 2) ? 0.16f : 0.0f);
+			const float score = dNorm * 0.62f + (floraNoise - 0.5f) * 0.30f + elevPen;
+			rawFlora[i] = score;
+			floraVals.push_back(score);
+		}
+	}
+	if (!floraVals.empty())
+	{
+		std::sort(floraVals.begin(), floraVals.end());
+		const std::size_t targetGreenCount = std::min(floraVals.size() - 1, static_cast<std::size_t>(static_cast<double>(floraVals.size()) * 0.68));
+		const float minF = floraVals.front();
+		const float maxF = floraVals[targetGreenCount];
+		const float spanF = std::max(0.0001f, maxF - minF);
+		for (std::size_t i = 0; i < count; ++i)
+		{
+			if (terrainIdx[i] < 4 && mWaterThreshold[i] > 1.0f && rawFlora[i] <= maxF)
+			{
+				mFloraThreshold[i] = std::clamp((rawFlora[i] - minF) / spanF, 0.0f, 1.0f);
+			}
+			else
+			{
+				mFloraThreshold[i] = 2.0f;
+			}
 		}
 	}
 }
@@ -255,8 +309,7 @@ bool PlanetaryHydrology::isWet(int x, int y, float waterPct) const
 	{
 		return false;
 	}
-	// Map 8..100% waterPct onto a controlled 0.0..0.60 threshold so dry ridges and highlands stay land
-	const float level = ((waterPct - 8.0f) / 92.0f) * 0.60f;
+	const float level = (waterPct - 8.0f) / 92.0f;
 	return mWaterThreshold[static_cast<std::size_t>(index(x, y))] <= level;
 }
 
@@ -264,8 +317,8 @@ bool PlanetaryHydrology::isWet(int x, int y, float waterPct) const
 float PlanetaryHydrology::waterDepth(int x, int y, float waterPct) const
 {
 	if (!isWet(x, y, waterPct)) { return 0.0f; }
-	const float level = ((waterPct - 8.0f) / 92.0f) * 0.60f;
-	return std::clamp((level - mWaterThreshold[static_cast<std::size_t>(index(x, y))]) * 5.0f, 0.0f, 1.0f);
+	const float level = (waterPct - 8.0f) / 92.0f;
+	return std::clamp((level - mWaterThreshold[static_cast<std::size_t>(index(x, y))]) * 2.4f, 0.0f, 1.0f);
 }
 
 
@@ -275,7 +328,7 @@ bool PlanetaryHydrology::isGreen(int x, int y, float biomassPct) const
 	{
 		return false;
 	}
-	const float level = ((biomassPct - 5.0f) / 95.0f) * 0.88f;
+	const float level = (biomassPct - 5.0f) / 95.0f;
 	return mFloraThreshold[static_cast<std::size_t>(index(x, y))] <= level;
 }
 
@@ -283,6 +336,6 @@ bool PlanetaryHydrology::isGreen(int x, int y, float biomassPct) const
 float PlanetaryHydrology::floraDensity(int x, int y, float biomassPct) const
 {
 	if (!isGreen(x, y, biomassPct)) { return 0.0f; }
-	const float level = ((biomassPct - 5.0f) / 95.0f) * 0.88f;
-	return std::clamp((level - mFloraThreshold[static_cast<std::size_t>(index(x, y))]) * 3.8f, 0.0f, 1.0f);
+	const float level = (biomassPct - 5.0f) / 95.0f;
+	return std::clamp((level - mFloraThreshold[static_cast<std::size_t>(index(x, y))]) * 2.6f, 0.0f, 1.0f);
 }
