@@ -113,6 +113,7 @@ struct Terraforming
 	void recordCometRedirectLaunch();
 
 	TerraformingRates estimateRates(const TerraformingTurnInput& input) const;
+	int estimateTurnsToComplete(const TerraformingTurnInput& input) const;
 	TerraformingTurnOutcome evaluateTurn(const TerraformingTurnInput& input);
 
 	NAS2D::Xml::XmlElement* serialize() const;

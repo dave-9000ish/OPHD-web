@@ -348,6 +348,12 @@ void PlanetaryReport::drawTerraformingTab(NAS2D::Renderer& renderer) const
 	const NAS2D::Rectangle<int> hdrCard{{o.x + 20, o.y + 62}, {w - 40, 68}};
 	reportTheme::drawCard(renderer, hdrCard, NAS2D::Color{78, 224, 152});
 	renderer.drawText(fontBigBold, "Planetary Terraforming: " + std::to_string(pct) + "%  [" + std::string(mTerraforming->stageName()) + "]", NAS2D::Point<int>{o.x + 36, o.y + 72}, reportTheme::TextPrimary);
+	const int eta = mTerraforming->estimateTurnsToComplete({0, procCount, domeCount, ecoUnlocked});
+	const std::string etaText = (pct >= 100)
+		? "Complete!"
+		: (eta < 0 ? "ETA: Stalled (Build Atmosphere Processors)" : ("Est. ~" + std::to_string(eta) + "t  (More Processors = Faster)"));
+	const NAS2D::Color etaCol = (pct >= 100) ? reportTheme::StatusGood : (eta < 0 ? reportTheme::StatusWarn : reportTheme::TextSecondary);
+	renderer.drawText(font, etaText, NAS2D::Point<int>{hdrCard.endPoint().x - font.width(etaText) - 16, o.y + 78}, etaCol);
 	drawMeter(renderer, {{o.x + 36, o.y + 104}, {w - 72, 16}}, static_cast<float>(pct), NAS2D::Color{78, 224, 152});
 
 	// Left column: 4 climate metrics

@@ -266,19 +266,19 @@ TerraformingRates Terraforming::estimateRates(const TerraformingTurnInput& input
 	switch (planet)
 	{
 		case TerraformingPlanet::Mars:
-			atmoBase = 1.05f;
-			tempMirrorRate = 0.34f;
-			waterThawBonus = 0.25f;
+			atmoBase = 0.28f;
+			tempMirrorRate = 0.22f;
+			waterThawBonus = 0.12f;
 			break;
 		case TerraformingPlanet::Ganymede:
-			atmoBase = 0.90f;
-			tempMirrorRate = 0.38f;
-			waterThawBonus = 0.70f;
+			atmoBase = 0.24f;
+			tempMirrorRate = 0.25f;
+			waterThawBonus = 0.35f;
 			break;
 		case TerraformingPlanet::Mercury:
-			atmoBase = 0.80f;
-			tempMirrorRate = 0.30f;
-			waterThawBonus = 0.05f;
+			atmoBase = 0.22f;
+			tempMirrorRate = 0.20f;
+			waterThawBonus = 0.04f;
 			break;
 	}
 
@@ -289,26 +289,60 @@ TerraformingRates Terraforming::estimateRates(const TerraformingTurnInput& input
 
 	if (temperature < 100.0f)
 	{
-		const float greenhouse = atmosphere * 0.008f;
+		const float greenhouse = atmosphere * 0.005f;
 		const float mirrorGain = mirrors * tempMirrorRate;
-		const float procHeat = procs * 0.08f;
+		const float procHeat = procs * 0.06f;
 		rates.temperature = (mirrorGain + greenhouse + procHeat) * diminishingFactor(temperature);
 	}
 
 	if (water < 100.0f && atmosphere >= 20.0f && temperature >= 20.0f)
 	{
-		const float cometGain = comets * 0.30f;
-		const float procGain = procs * 0.24f;
+		const float cometGain = comets * 0.20f;
+		const float procGain = procs * 0.14f;
 		const float thaw = (temperature >= 25.0f) ? waterThawBonus : 0.0f;
 		rates.water = (cometGain + procGain + thaw) * diminishingFactor(water);
 	}
 
 	if (biomass < 100.0f && input.ecoSeedingUnlocked && water >= 20.0f && atmosphere >= 30.0f && temperature >= 25.0f)
 	{
-		rates.biomass = (procs * 0.36f + domes * 0.06f) * diminishingFactor(biomass);
+		rates.biomass = (procs * 0.20f + domes * 0.04f) * diminishingFactor(biomass);
 	}
 
 	return rates;
+}
+
+
+int Terraforming::estimateTurnsToComplete(const TerraformingTurnInput& input) const
+{
+	if (overallPercent() >= 100)
+	{
+		return 0;
+	}
+
+	Terraforming sim = *this;
+	sim.pendingMirrorTurns = 0;
+	sim.pendingCometTurns = 0;
+	TerraformingTurnInput stepInput = input;
+	stepInput.ecoSeedingUnlocked = true; // assume player unlocks Eco-Seeding during terraforming
+
+	for (int turn = 1; turn <= 999; ++turn)
+	{
+		const auto rates = sim.estimateRates(stepInput);
+		sim.atmosphere = clampPct(sim.atmosphere + rates.atmosphere);
+		sim.temperature = clampPct(sim.temperature + rates.temperature);
+		sim.water = clampPct(sim.water + rates.water);
+		sim.biomass = clampPct(sim.biomass + rates.biomass);
+		if (sim.overallPercent() >= 100)
+		{
+			return turn;
+		}
+		if (rates.atmosphere + rates.temperature + rates.water + rates.biomass <= 0.0001f)
+		{
+			return -1;
+		}
+	}
+
+	return -1;
 }
 
 

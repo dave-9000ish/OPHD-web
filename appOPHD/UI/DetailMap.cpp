@@ -274,9 +274,9 @@ namespace {
 			drawSoftGlow(renderer, {cx, cy - 48}, NAS2D::Color{76, 224, 255}, static_cast<uint8_t>(90.0 + breathe * 145.0));
 			break;
 		case StructureID::AtmosphereProcessor:
-			drawSoftGlow(renderer, {cx, cy - 68}, NAS2D::Color{96, 240, 248}, static_cast<uint8_t>(95.0 + breathe * 140.0));
-			drawSoftGlow(renderer, {cx - 22, cy - 40}, NAS2D::Color{72, 220, 232}, static_cast<uint8_t>(60.0 + breathe * 95.0));
-			drawSoftGlow(renderer, {cx + 22, cy - 38}, NAS2D::Color{72, 220, 232}, static_cast<uint8_t>(60.0 + breathe * 95.0));
+			drawSoftGlow(renderer, {cx, cy - 60}, NAS2D::Color{96, 240, 248}, static_cast<uint8_t>(95.0 + breathe * 140.0));
+			drawSoftGlow(renderer, {cx - 19, cy - 36}, NAS2D::Color{72, 220, 232}, static_cast<uint8_t>(60.0 + breathe * 95.0));
+			drawSoftGlow(renderer, {cx + 19, cy - 36}, NAS2D::Color{72, 220, 232}, static_cast<uint8_t>(60.0 + breathe * 95.0));
 			break;
 		case StructureID::FusionReactor:
 		case StructureID::HotLaboratory:

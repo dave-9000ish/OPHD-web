@@ -30,7 +30,7 @@ TEST(Terraforming, ProgressionAndMilestonesToVictory)
 	bool won = false;
 	for (int turn = 1; turn <= 300; ++turn)
 	{
-		const auto out = t.evaluateTurn({turn, 5, 4, true});
+		const auto out = t.evaluateTurn({turn, 6, 4, true});
 		if (out.crossedMilestone > 0) { ++milestonesHit; }
 		if (out.justAchievedVictory)
 		{
@@ -128,4 +128,22 @@ TEST(Terraforming, OrbitalMissionTransitRiskAndXml)
 	EXPECT_FALSE(missOut.missionSuccess);
 	EXPECT_EQ(loaded.cometRedirects, prevComets);
 	EXPECT_TRUE(loaded.canLaunchCometRedirect());
+}
+
+
+TEST(Terraforming, MoreProcessorsAccelerateTerraforming)
+{
+	Terraforming t;
+	t.resetForPlanet(TerraformingPlanet::Mars);
+	t.orbitalMirrors = 2;
+	t.cometRedirects = 2;
+
+	const int etaOne = t.estimateTurnsToComplete({0, 1, 2, true});
+	const int etaSix = t.estimateTurnsToComplete({0, 6, 2, true});
+	const int etaZero = t.estimateTurnsToComplete({0, 0, 0, false});
+
+	EXPECT_GT(etaOne, 200);
+	EXPECT_GT(etaSix, 0);
+	EXPECT_LT(etaSix, etaOne / 2);
+	EXPECT_EQ(etaZero, -1);
 }
