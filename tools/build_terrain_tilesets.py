@@ -341,47 +341,49 @@ PLANETS: Dict[str, Dict] = {
     },
     "mercury": {
         "seed": 202,
+        "geology": "mercury_craters",
+        # Matched directly to MESSENGER ray-crater minimap (data/maps/merc_01_b.png)
         "surface": {
-            "dozed_dark": (84.0, 94.0, 104.0),
-            "dozed_light": (126.0, 136.0, 148.0),
-            "clear_dark": (54.0, 62.0, 70.0),
-            "clear_mid": (88.0, 98.0, 108.0),
-            "clear_light": (128.0, 138.0, 150.0),
-            "rough_dark": (44.0, 50.0, 58.0),
-            "rough_mid": (92.0, 102.0, 114.0),
-            "rough_light": (140.0, 150.0, 162.0),
-            "diff_dark": (34.0, 40.0, 48.0),
-            "diff_mid": (86.0, 96.0, 108.0),
-            "diff_light": (148.0, 158.0, 170.0),
-            "imp_dark": (28.0, 32.0, 40.0),
-            "imp_mid": (82.0, 92.0, 104.0),
-            "imp_light": (158.0, 168.0, 180.0),
-            "strata_hi": (172.0, 182.0, 194.0),
-            "shadow_tint": (0.76, 0.80, 0.88),
-            "craters": 24,
+            "dozed_dark": (64.0, 62.0, 65.0),
+            "dozed_light": (106.0, 103.0, 108.0),
+            "clear_dark": (68.0, 65.0, 68.0),
+            "clear_mid": (88.0, 84.0, 86.0),
+            "clear_light": (118.0, 114.0, 118.0),
+            "rough_dark": (72.0, 70.0, 74.0),
+            "rough_mid": (106.0, 103.0, 107.0),
+            "rough_light": (146.0, 146.0, 152.0),
+            "diff_dark": (60.0, 60.0, 66.0),
+            "diff_mid": (122.0, 123.0, 130.0),
+            "diff_light": (166.0, 168.0, 178.0),
+            "imp_dark": (48.0, 48.0, 56.0),
+            "imp_mid": (132.0, 134.0, 144.0),
+            "imp_light": (184.0, 188.0, 200.0),
+            "strata_hi": (200.0, 204.0, 214.0),
+            "shadow_tint": (0.72, 0.72, 0.78),
+            "craters": 12,
             "grooves": 0.0,
             "channels": 0.0,
-            "ambient": 0.26,
+            "ambient": 0.28,
             "diffuse": 1.00,
-            "shadow_min": 0.20,
+            "shadow_min": 0.16,
         },
         "underground": {
-            "dozed_dark": (34.0, 40.0, 48.0),
-            "dozed_light": (78.0, 88.0, 100.0),
-            "clear_dark": (44.0, 52.0, 60.0),
-            "clear_mid": (68.0, 78.0, 88.0),
-            "clear_light": (92.0, 102.0, 114.0),
-            "rough_dark": (36.0, 42.0, 50.0),
-            "rough_mid": (74.0, 84.0, 96.0),
-            "rough_light": (106.0, 116.0, 128.0),
-            "diff_dark": (30.0, 36.0, 44.0),
-            "diff_mid": (70.0, 80.0, 92.0),
-            "diff_light": (114.0, 124.0, 136.0),
-            "imp_dark": (26.0, 30.0, 38.0),
-            "imp_mid": (66.0, 76.0, 88.0),
-            "imp_light": (122.0, 132.0, 144.0),
-            "strata_hi": (136.0, 146.0, 158.0),
-            "shadow_tint": (0.78, 0.82, 0.90),
+            "dozed_dark": (34.0, 34.0, 38.0),
+            "dozed_light": (78.0, 76.0, 82.0),
+            "clear_dark": (42.0, 42.0, 46.0),
+            "clear_mid": (66.0, 65.0, 70.0),
+            "clear_light": (92.0, 90.0, 96.0),
+            "rough_dark": (36.0, 36.0, 40.0),
+            "rough_mid": (74.0, 72.0, 78.0),
+            "rough_light": (108.0, 108.0, 114.0),
+            "diff_dark": (30.0, 30.0, 35.0),
+            "diff_mid": (70.0, 70.0, 76.0),
+            "diff_light": (116.0, 116.0, 124.0),
+            "imp_dark": (24.0, 24.0, 28.0),
+            "imp_mid": (66.0, 66.0, 72.0),
+            "imp_light": (122.0, 122.0, 130.0),
+            "strata_hi": (140.0, 140.0, 148.0),
+            "shadow_tint": (0.74, 0.74, 0.80),
             "craters": 0,
             "grooves": 0.15,
             "channels": 0.0,
@@ -392,53 +394,55 @@ PLANETS: Dict[str, Dict] = {
     },
     "ganymede": {
         "seed": 303,
+        "geology": "ganymede_sulci",
+        # Matched directly to Uruk Sulcus / Galileo Regio minimap (data/maps/ganymede_01_b.png)
         "surface": {
-            "dozed_dark": (78.0, 90.0, 86.0),
-            "dozed_light": (120.0, 136.0, 130.0),
-            "clear_dark": (50.0, 58.0, 56.0),
-            "clear_mid": (82.0, 96.0, 92.0),
-            "clear_light": (124.0, 144.0, 138.0),
-            "rough_dark": (42.0, 50.0, 48.0),
-            "rough_mid": (86.0, 100.0, 96.0),
-            "rough_light": (136.0, 160.0, 152.0),
-            "diff_dark": (34.0, 42.0, 40.0),
-            "diff_mid": (82.0, 96.0, 92.0),
-            "diff_light": (146.0, 170.0, 162.0),
-            "imp_dark": (26.0, 34.0, 32.0),
-            "imp_mid": (78.0, 92.0, 88.0),
-            "imp_light": (156.0, 182.0, 174.0),
-            "strata_hi": (174.0, 198.0, 190.0),
-            "shadow_tint": (0.74, 0.84, 0.84),
+            "dozed_dark": (84.0, 78.0, 74.0),
+            "dozed_light": (128.0, 121.0, 115.0),
+            "clear_dark": (102.0, 96.0, 90.0),
+            "clear_mid": (132.0, 125.0, 119.0),
+            "clear_light": (166.0, 158.0, 150.0),
+            "rough_dark": (48.0, 43.0, 44.0),
+            "rough_mid": (82.0, 76.0, 76.0),
+            "rough_light": (114.0, 106.0, 104.0),
+            "diff_dark": (34.0, 30.0, 32.0),
+            "diff_mid": (64.0, 58.0, 59.0),
+            "diff_light": (104.0, 96.0, 93.0),
+            "imp_dark": (24.0, 21.0, 23.0),
+            "imp_mid": (48.0, 44.0, 46.0),
+            "imp_light": (118.0, 112.0, 106.0),
+            "strata_hi": (146.0, 140.0, 132.0),
+            "shadow_tint": (0.80, 0.76, 0.80),
             "craters": 10,
             "grooves": 1.0,
             "channels": 0.0,
-            "ambient": 0.28,
-            "diffuse": 0.98,
+            "ambient": 0.30,
+            "diffuse": 0.94,
             "shadow_min": 0.22,
         },
         "underground": {
-            "dozed_dark": (34.0, 40.0, 38.0),
-            "dozed_light": (76.0, 88.0, 84.0),
-            "clear_dark": (44.0, 52.0, 50.0),
-            "clear_mid": (66.0, 76.0, 74.0),
-            "clear_light": (90.0, 104.0, 100.0),
-            "rough_dark": (36.0, 44.0, 42.0),
-            "rough_mid": (72.0, 86.0, 82.0),
-            "rough_light": (106.0, 124.0, 118.0),
-            "diff_dark": (30.0, 38.0, 36.0),
-            "diff_mid": (68.0, 82.0, 78.0),
-            "diff_light": (114.0, 132.0, 126.0),
-            "imp_dark": (26.0, 32.0, 30.0),
-            "imp_mid": (64.0, 78.0, 74.0),
-            "imp_light": (122.0, 142.0, 136.0),
-            "strata_hi": (136.0, 156.0, 150.0),
-            "shadow_tint": (0.76, 0.84, 0.84),
+            "dozed_dark": (32.0, 29.0, 30.0),
+            "dozed_light": (76.0, 70.0, 72.0),
+            "clear_dark": (40.0, 36.0, 38.0),
+            "clear_mid": (62.0, 57.0, 59.0),
+            "clear_light": (86.0, 80.0, 82.0),
+            "rough_dark": (32.0, 29.0, 31.0),
+            "rough_mid": (64.0, 58.0, 60.0),
+            "rough_light": (96.0, 90.0, 90.0),
+            "diff_dark": (26.0, 23.0, 25.0),
+            "diff_mid": (58.0, 52.0, 54.0),
+            "diff_light": (98.0, 92.0, 92.0),
+            "imp_dark": (20.0, 18.0, 20.0),
+            "imp_mid": (50.0, 46.0, 48.0),
+            "imp_light": (102.0, 96.0, 96.0),
+            "strata_hi": (124.0, 118.0, 116.0),
+            "shadow_tint": (0.80, 0.76, 0.82),
             "craters": 0,
-            "grooves": 0.35,
+            "grooves": 0.45,
             "channels": 0.0,
             "ambient": 0.28,
-            "diffuse": 0.94,
-            "shadow_min": 0.22,
+            "diffuse": 0.92,
+            "shadow_min": 0.24,
         },
     },
 }
@@ -603,6 +607,7 @@ def build_layer_textures(
     pal: Dict,
     seed: int,
     is_ug: bool,
+    geology: str = "iani_chaos",
 ) -> Tuple[
     List[List[Tuple[int, int, int, int]]],
     List[List[Tuple[int, int, int, int]]],
@@ -622,6 +627,10 @@ def build_layer_textures(
     pts_imp = periodic_worley_table(6, seed + 523)
 
     craters = make_crater_list(seed + 77, pal["craters"], domain, 0.14, 0.34, 0.18, 0.42) if pal["craters"] > 0 else []
+    # Additional crater populations for Ganymede ancient crust & Mercury ray-crater fields
+    craters_dense_sm = make_crater_list(seed + 601, 28, domain, 0.09, 0.24, 0.16, 0.36) if (not is_ug and geology in ("ganymede_sulci", "mercury_craters")) else []
+    craters_dense_md = make_crater_list(seed + 641, 18, domain, 0.22, 0.46, 0.26, 0.56) if (not is_ug and geology in ("ganymede_sulci", "mercury_craters")) else []
+    craters_tiny = make_crater_list(seed + 683, 28, domain, 0.06, 0.14, 0.12, 0.28) if (not is_ug and geology == "ganymede_sulci") else []
 
     h_doz = [[0.0] * n for _ in range(n)]
     h_clr = [[0.0] * n for _ in range(n)]
@@ -666,95 +675,184 @@ def build_layer_textures(
             h_doz[iy][ix] = hd
             c_doz[iy][ix] = dc
 
-            # ---- 1: Clear (broad plains, Ares Vallis braided channels, shallow craters) ----
-            hc = macro * 0.30 + mid * 0.24 + ridged * 0.14 + grit * 0.08 + micro * 0.05
-            chan = 0.0
-            if pal["channels"] > 0.0:
-                # Braided sinuous Ares Vallis outflow channels
-                c_noise = periodic_fbm(wu, wv, 4, 3, seed + 199, domain)
-                chan = 1.0 - abs(2.0 * c_noise - 1.0)
-                chan = smoothstep(0.68, 0.96, chan) * pal["channels"]
-                hc -= chan * 0.14
-            groove = 0.0
-            if pal["grooves"] > 0.0:
-                gp = ((u - v * 0.8) / domain) * 2.0 * math.pi * 2.0 + macro * 2.4
-                groove = 0.5 + 0.5 * math.sin(gp)
-                hc += (groove - 0.5) * 0.12 * pal["grooves"]
-            crater_rim = 0.0
-            if craters:
-                ch, crater_rim = periodic_craters(u, v, domain, craters)
-                hc += ch * 0.72
+            # ---- 1..4: Planet-specific surface & underground geology ----
+            if not is_ug and geology == "ganymede_sulci":
+                # === GANYMEDE: Uruk Sulcus (pale alabaster grooved ice) vs Galileo Regio (dark plum-charcoal ancient crust) ===
+                # Clear: Diagonal parallel tectonic sulci bands (organically warped & modulated) + crisp tiny micro-craters
+                gp1 = ((u + v) / domain) * 2.0 * math.pi * 6.0 + (macro - 0.5) * 2.8
+                gp2 = ((u + v) / domain) * 2.0 * math.pi * 12.0 + (mid - 0.5) * 2.0
+                sulci_amp = 0.45 + 0.55 * macro
+                sulci = 0.5 + 0.5 * math.sin(gp1) * sulci_amp
+                sulci_fine = 0.5 + 0.5 * math.sin(gp2) * (0.4 + 0.6 * mid)
+                hc = (sulci - 0.5) * 0.20 + (sulci_fine - 0.5) * 0.09 + (macro - 0.5) * 0.16 + grit * 0.07 + micro * 0.05
+                ct_h, ct_r = periodic_craters(u, v, domain, craters_tiny)
+                hc += ct_h * 0.90
+                tc = clamp(sulci * 0.48 + sulci_fine * 0.22 + macro * 0.18 + grit * 0.12)
+                cc = lerp_rgb(pal["clear_dark"], pal["clear_mid"], smoothstep(0.16, 0.58, tc))
+                cc = lerp_rgb(cc, pal["clear_light"], smoothstep(0.56, 0.92, tc))
+                # Bright frost streaks along ridge crests
+                cc = lerp_rgb(cc, (186.0, 178.0, 168.0), smoothstep(0.76, 0.96, sulci * 0.65 + sulci_fine * 0.35) * 0.32)
+                if ct_r > 0.0:
+                    cc = lerp_rgb(cc, (192.0, 184.0, 176.0), ct_r * 0.48)
+                cc = lerp_rgb(cc, pal["clear_dark"], smoothstep(0.76, 0.96, 1.0 - micro) * 0.14)
+                h_clr[iy][ix] = hc
+                c_clr[iy][ix] = cc
 
-            tc = clamp(macro * 0.42 + mid * 0.34 + grit * 0.24)
-            cc = lerp_rgb(pal["clear_dark"], pal["clear_mid"], smoothstep(0.16, 0.58, tc))
-            cc = lerp_rgb(cc, pal["clear_light"], smoothstep(0.54, 0.90, tc * 0.65 + ridged * 0.35))
-            if chan > 0.0:
-                cc = lerp_rgb(cc, pal["clear_light"], chan * 0.22)
-            if crater_rim > 0.0:
-                cc = lerp_rgb(cc, pal["clear_light"], crater_rim * 0.34)
-            if pal["grooves"] > 0.0:
-                cc = lerp_rgb(cc, pal["strata_hi"], (groove - 0.5) * 0.14 * pal["grooves"])
-            cc = lerp_rgb(cc, pal["clear_dark"], smoothstep(0.76, 0.96, 1.0 - micro) * 0.16)
-            h_clr[iy][ix] = hc
-            c_clr[iy][ix] = cc
+                # Rough: Dark plum-charcoal heavily cratered ancient crust (Galileo Regio) + dark tectonic furrows
+                c1_h, c1_r = periodic_craters(u, v, domain, craters_dense_sm)
+                c2_h, c2_r = periodic_craters(u, v, domain, craters_dense_md)
+                furrow = 0.5 + 0.5 * math.sin(((u + v) / domain) * 2.0 * math.pi * 8.0 + (mid - 0.5) * 2.2)
+                mesa_r = clamp(0.46 + (c1_h + c2_h * 0.65) * 0.85 + (furrow - 0.5) * 0.20 + (ridged - 0.5) * 0.22 + (grit - 0.5) * 0.14)
+                rc = lerp_rgb(pal["rough_dark"], pal["rough_mid"], smoothstep(0.14, 0.56, mesa_r))
+                rc = lerp_rgb(rc, pal["rough_light"], smoothstep(0.54, 0.92, mesa_r + (c1_r + c2_r) * 0.32))
+                h_rgh[iy][ix] = mesa_r
+                c_rgh[iy][ix] = rc
 
-            # ---- 2: Rough (Iani Chaos fractured apron: broken dusty knobs & talus, softer than Difficult canyons) ----
-            _, edge_r1 = periodic_worley(wu, wv, 10, pts_rough_lg, domain)
-            _, edge_r2 = periodic_worley(wu, wv, 18, pts_rough_sm, domain)
-            block1 = smoothstep(0.02, 0.36, edge_r1)
-            block2 = smoothstep(0.02, 0.32, edge_r2)
-            # Modulate density with macro noise so dusty channels wind naturally between broken knob fields
-            field_density = smoothstep(0.22, 0.72, macro * 0.70 + mid * 0.30)
-            mesa_r = clamp((block1 * 0.58 + block2 * 0.42) * (0.38 + 0.80 * field_density))
-            mesa_r = smoothstep(0.04, 0.72, mesa_r) * 0.76 + ridged * 0.16 + grit * 0.10
-            if is_ug:
-                mesa_r = block2 * 0.55 + grit * 0.30 + micro * 0.15
-            rc = lerp_rgb(pal["rough_dark"], pal["rough_mid"], smoothstep(0.08, 0.54, mesa_r))
-            rc = lerp_rgb(rc, pal["rough_light"], smoothstep(0.48, 0.90, mesa_r))
-            if not is_ug:
-                # Dusty terracotta infill between broken rocky knobs so Rough doesn't look like cracked mud
-                rc = lerp_rgb(pal["clear_mid"], rc, smoothstep(0.16, 0.62, mesa_r))
-            h_rgh[iy][ix] = mesa_r
-            c_rgh[iy][ix] = rc
+                # Difficult: Deep dark furrowed horst-and-graben tectonic ridges & steep ancient crater rims
+                ridge_band = 1.0 - abs(math.sin(((u + v) / domain) * 2.0 * math.pi * 5.0 + (macro - 0.5) * 1.8))
+                mesa_d = clamp(0.32 + ridge_band * 0.46 + c2_h * 0.90 + ridged * 0.26 + grit * 0.08)
+                dc2 = lerp_rgb(pal["diff_dark"], pal["diff_mid"], smoothstep(0.12, 0.52, mesa_d))
+                dc2 = lerp_rgb(dc2, pal["diff_light"], smoothstep(0.50, 0.90, mesa_d + c2_r * 0.28))
+                h_dif[iy][ix] = mesa_d
+                c_dif[iy][ix] = dc2
 
-            # ---- 3: Difficult (Deep Iani Chaos chaotic flat-topped stratified mesas & canyons) ----
-            _, edge_d1 = periodic_worley(wu, wv, 8, pts_diff_lg, domain)
-            _, edge_d2 = periodic_worley(wu, wv, 15, pts_diff_sm, domain)
-            # Sharp steep canyon walls dropping into narrow winding ravines
-            plateau1 = smoothstep(0.04, 0.24, edge_d1)
-            plateau2 = smoothstep(0.03, 0.20, edge_d2)
-            mesa_d = clamp(plateau1 * 0.72 + plateau2 * 0.28)
-            mesa_d = smoothstep(0.05, 0.52, mesa_d) * 0.88 + ridged * 0.18 + grit * 0.06
-            if is_ug:
-                # Stepped subterranean rock terraces & deep fissures
-                stepped = math.floor(mesa_d * 4.5) / 4.5 + (mesa_d * 4.5 - math.floor(mesa_d * 4.5)) ** 2.4 / 4.5
-                mesa_d = stepped * 0.88 + grit * 0.12
-            dc2 = lerp_rgb(pal["diff_dark"], pal["diff_mid"], smoothstep(0.06, 0.45, mesa_d))
-            dc2 = lerp_rgb(dc2, pal["diff_light"], smoothstep(0.42, 0.88, mesa_d))
-            # Subtle exposed horizontal sedimentary strata bands along canyon cliffs
-            if not is_ug:
-                strata = 0.5 + 0.5 * math.sin(mesa_d * 30.0 + mid * 2.5)
-                band = smoothstep(0.76, 0.96, strata) * smoothstep(0.18, 0.65, mesa_d) * (1.0 - smoothstep(0.72, 0.92, mesa_d))
-                dc2 = lerp_rgb(dc2, pal["strata_hi"], band * 0.45)
-            h_dif[iy][ix] = mesa_d
-            c_dif[iy][ix] = dc2
+                # Impassable: Stark dark obsidian-slate massifs with pale dusty-frost ridge highlights
+                _, edge_m = periodic_worley(wu, wv, 6, pts_imp, domain)
+                massif = smoothstep(0.05, 0.36, edge_m)
+                peak = clamp(massif * 0.58 + ridged * 0.48 + c2_r * 0.20 + mid * 0.12 + grit * 0.06)
+                ic = lerp_rgb(pal["imp_dark"], pal["imp_mid"], smoothstep(0.08, 0.48, peak))
+                ic = lerp_rgb(ic, pal["imp_light"], smoothstep(0.46, 0.88, peak))
+                ic = lerp_rgb(ic, pal["strata_hi"], smoothstep(0.76, 0.96, peak) * 0.42)
+                h_imp[iy][ix] = peak
+                c_imp[iy][ix] = ic
 
-            # ---- 4: Impassable (Monumental fractured volcanic/tectonic massifs & soaring peaks) ----
-            _, edge_m = periodic_worley(wu, wv, 6, pts_imp, domain)
-            massif = smoothstep(0.04, 0.34, edge_m)
-            peak = clamp(massif * 0.62 + ridged * 0.48 + mid * 0.14 + grit * 0.06)
-            if is_ug:
-                # Dense convoluted folded subterranean rock walls
-                folded = 1.0 - abs(math.sin((macro * 2.4 + mid * 1.6) * math.pi))
-                peak = clamp(folded * 0.55 + ridged * 0.35 + grit * 0.10)
-            ic = lerp_rgb(pal["imp_dark"], pal["imp_mid"], smoothstep(0.08, 0.44, peak))
-            ic = lerp_rgb(ic, pal["imp_light"], smoothstep(0.40, 0.86, peak))
-            if not is_ug:
-                strata_m = 0.5 + 0.5 * math.sin(peak * 34.0 + macro * 2.8)
-                band_m = smoothstep(0.74, 0.96, strata_m) * smoothstep(0.20, 0.72, peak)
-                ic = lerp_rgb(ic, pal["strata_hi"], band_m * 0.42)
-            h_imp[iy][ix] = peak
-            c_imp[iy][ix] = ic
+            elif not is_ug and geology == "mercury_craters":
+                # === MERCURY: MESSENGER smoky pewter plains -> silvery ejecta crater fields -> bright rim cliffs ===
+                # Clear: Smoky pewter intercrater plains with faint sweeping ejecta rays & sharp micro-craters
+                ray_phase = ((u * 0.7 - v * 1.0) / domain) * 2.0 * math.pi * 2.0 + (macro - 0.5) * 1.6
+                rays = smoothstep(0.56, 0.94, 0.5 + 0.5 * math.sin(ray_phase) * 0.65 + mid * 0.35)
+                hc = macro * 0.22 + mid * 0.20 + ridged * 0.12 + grit * 0.10 + micro * 0.06
+                ct_h, ct_r = periodic_craters(u, v, domain, craters)
+                hc += ct_h * 0.78
+                tc = clamp(macro * 0.36 + mid * 0.34 + grit * 0.30)
+                cc = lerp_rgb(pal["clear_dark"], pal["clear_mid"], smoothstep(0.18, 0.60, tc))
+                cc = lerp_rgb(cc, pal["clear_light"], smoothstep(0.55, 0.92, tc * 0.65 + rays * 0.55))
+                if ct_r > 0.0:
+                    cc = lerp_rgb(cc, (152.0, 152.0, 160.0), ct_r * 0.42)
+                cc = lerp_rgb(cc, pal["clear_dark"], smoothstep(0.76, 0.96, 1.0 - micro) * 0.16)
+                h_clr[iy][ix] = hc
+                c_clr[iy][ix] = cc
+
+                # Rough: Lighter silvery-pewter dense secondary crater field & wispy ray-ejecta blanket
+                c1_h, c1_r = periodic_craters(u, v, domain, craters_dense_sm)
+                c2_h, c2_r = periodic_craters(u, v, domain, craters_dense_md)
+                mesa_r = clamp(0.48 + (c1_h * 0.75 + c2_h * 0.65) + (rays - 0.3) * 0.18 + (ridged - 0.5) * 0.24 + (grit - 0.5) * 0.14)
+                rc = lerp_rgb(pal["rough_dark"], pal["rough_mid"], smoothstep(0.12, 0.54, mesa_r))
+                rc = lerp_rgb(rc, pal["rough_light"], smoothstep(0.50, 0.90, mesa_r + (c1_r + c2_r) * 0.38))
+                h_rgh[iy][ix] = mesa_r
+                c_rgh[iy][ix] = rc
+
+                # Difficult: Bright chalky-silver terraced crater walls & rugged lobate thrust scarps
+                scarp = periodic_ridged_fbm(wu, wv, 6, 4, seed + 443, domain)
+                mesa_d = clamp(0.38 + c2_h * 1.15 + scarp * 0.52 + grit * 0.10)
+                dc2 = lerp_rgb(pal["diff_dark"], pal["diff_mid"], smoothstep(0.10, 0.46, mesa_d))
+                dc2 = lerp_rgb(dc2, pal["diff_light"], smoothstep(0.44, 0.86, mesa_d + c2_r * 0.35))
+                # Bright sunlit terrace bands along crater ramparts
+                strata = 0.5 + 0.5 * math.sin(mesa_d * 26.0 + mid * 2.0)
+                dc2 = lerp_rgb(dc2, pal["strata_hi"], smoothstep(0.76, 0.96, strata) * 0.26)
+                h_dif[iy][ix] = mesa_d
+                c_dif[iy][ix] = dc2
+
+                # Impassable: Gleaming pale silver impact-crater rim cliffs & central-peak massifs
+                _, edge_m = periodic_worley(wu, wv, 6, pts_imp, domain)
+                massif = smoothstep(0.05, 0.34, edge_m)
+                peak = clamp(massif * 0.56 + ridged * 0.50 + c2_r * 0.26 + mid * 0.12 + grit * 0.06)
+                ic = lerp_rgb(pal["imp_dark"], pal["imp_mid"], smoothstep(0.08, 0.42, peak))
+                ic = lerp_rgb(ic, pal["imp_light"], smoothstep(0.38, 0.82, peak))
+                ic = lerp_rgb(ic, pal["strata_hi"], smoothstep(0.72, 0.94, peak) * 0.40)
+                h_imp[iy][ix] = peak
+                c_imp[iy][ix] = ic
+
+            else:
+                # === MARS (v65 Iani Chaos — UNTOUCHED) & Underground layers ===
+                hc = macro * 0.30 + mid * 0.24 + ridged * 0.14 + grit * 0.08 + micro * 0.05
+                chan = 0.0
+                if pal["channels"] > 0.0:
+                    c_noise = periodic_fbm(wu, wv, 4, 3, seed + 199, domain)
+                    chan = 1.0 - abs(2.0 * c_noise - 1.0)
+                    chan = smoothstep(0.68, 0.96, chan) * pal["channels"]
+                    hc -= chan * 0.14
+                groove = 0.0
+                if pal["grooves"] > 0.0:
+                    gp = ((u - v * 0.8) / domain) * 2.0 * math.pi * 2.0 + macro * 2.4
+                    groove = 0.5 + 0.5 * math.sin(gp)
+                    hc += (groove - 0.5) * 0.12 * pal["grooves"]
+                crater_rim = 0.0
+                if craters:
+                    ch, crater_rim = periodic_craters(u, v, domain, craters)
+                    hc += ch * 0.72
+
+                tc = clamp(macro * 0.42 + mid * 0.34 + grit * 0.24)
+                cc = lerp_rgb(pal["clear_dark"], pal["clear_mid"], smoothstep(0.16, 0.58, tc))
+                cc = lerp_rgb(cc, pal["clear_light"], smoothstep(0.54, 0.90, tc * 0.65 + ridged * 0.35))
+                if chan > 0.0:
+                    cc = lerp_rgb(cc, pal["clear_light"], chan * 0.22)
+                if crater_rim > 0.0:
+                    cc = lerp_rgb(cc, pal["clear_light"], crater_rim * 0.34)
+                if pal["grooves"] > 0.0:
+                    cc = lerp_rgb(cc, pal["strata_hi"], (groove - 0.5) * 0.14 * pal["grooves"])
+                cc = lerp_rgb(cc, pal["clear_dark"], smoothstep(0.76, 0.96, 1.0 - micro) * 0.16)
+                h_clr[iy][ix] = hc
+                c_clr[iy][ix] = cc
+
+                _, edge_r1 = periodic_worley(wu, wv, 10, pts_rough_lg, domain)
+                _, edge_r2 = periodic_worley(wu, wv, 18, pts_rough_sm, domain)
+                block1 = smoothstep(0.02, 0.36, edge_r1)
+                block2 = smoothstep(0.02, 0.32, edge_r2)
+                field_density = smoothstep(0.22, 0.72, macro * 0.70 + mid * 0.30)
+                mesa_r = clamp((block1 * 0.58 + block2 * 0.42) * (0.38 + 0.80 * field_density))
+                mesa_r = smoothstep(0.04, 0.72, mesa_r) * 0.76 + ridged * 0.16 + grit * 0.10
+                if is_ug:
+                    mesa_r = block2 * 0.55 + grit * 0.30 + micro * 0.15
+                rc = lerp_rgb(pal["rough_dark"], pal["rough_mid"], smoothstep(0.08, 0.54, mesa_r))
+                rc = lerp_rgb(rc, pal["rough_light"], smoothstep(0.48, 0.90, mesa_r))
+                if not is_ug:
+                    rc = lerp_rgb(pal["clear_mid"], rc, smoothstep(0.16, 0.62, mesa_r))
+                h_rgh[iy][ix] = mesa_r
+                c_rgh[iy][ix] = rc
+
+                _, edge_d1 = periodic_worley(wu, wv, 8, pts_diff_lg, domain)
+                _, edge_d2 = periodic_worley(wu, wv, 15, pts_diff_sm, domain)
+                plateau1 = smoothstep(0.04, 0.24, edge_d1)
+                plateau2 = smoothstep(0.03, 0.20, edge_d2)
+                mesa_d = clamp(plateau1 * 0.72 + plateau2 * 0.28)
+                mesa_d = smoothstep(0.05, 0.52, mesa_d) * 0.88 + ridged * 0.18 + grit * 0.06
+                if is_ug:
+                    stepped = math.floor(mesa_d * 4.5) / 4.5 + (mesa_d * 4.5 - math.floor(mesa_d * 4.5)) ** 2.4 / 4.5
+                    mesa_d = stepped * 0.88 + grit * 0.12
+                dc2 = lerp_rgb(pal["diff_dark"], pal["diff_mid"], smoothstep(0.06, 0.45, mesa_d))
+                dc2 = lerp_rgb(dc2, pal["diff_light"], smoothstep(0.42, 0.88, mesa_d))
+                if not is_ug:
+                    strata = 0.5 + 0.5 * math.sin(mesa_d * 30.0 + mid * 2.5)
+                    band = smoothstep(0.76, 0.96, strata) * smoothstep(0.18, 0.65, mesa_d) * (1.0 - smoothstep(0.72, 0.92, mesa_d))
+                    dc2 = lerp_rgb(dc2, pal["strata_hi"], band * 0.45)
+                h_dif[iy][ix] = mesa_d
+                c_dif[iy][ix] = dc2
+
+                _, edge_m = periodic_worley(wu, wv, 6, pts_imp, domain)
+                massif = smoothstep(0.04, 0.34, edge_m)
+                peak = clamp(massif * 0.62 + ridged * 0.48 + mid * 0.14 + grit * 0.06)
+                if is_ug:
+                    folded = 1.0 - abs(math.sin((macro * 2.4 + mid * 1.6) * math.pi))
+                    peak = clamp(folded * 0.55 + ridged * 0.35 + grit * 0.10)
+                ic = lerp_rgb(pal["imp_dark"], pal["imp_mid"], smoothstep(0.08, 0.44, peak))
+                ic = lerp_rgb(ic, pal["imp_light"], smoothstep(0.40, 0.86, peak))
+                if not is_ug:
+                    strata_m = 0.5 + 0.5 * math.sin(peak * 34.0 + macro * 2.8)
+                    band_m = smoothstep(0.74, 0.96, strata_m) * smoothstep(0.20, 0.72, peak)
+                    ic = lerp_rgb(ic, pal["strata_hi"], band_m * 0.42)
+                h_imp[iy][ix] = peak
+                c_imp[iy][ix] = ic
 
     def shade_grid(
         hgrid: List[List[float]],
@@ -805,7 +903,9 @@ def generate_planet(planet_name: str) -> str:
         blend_base = 10 + depth_idx * 3
         is_ug = depth_idx == 1
 
-        rgba_doz, rgba_clr, rgba_rgh, rgba_dif, rgba_imp, h_imp = build_layer_textures(pal, base_seed, is_ug)
+        rgba_doz, rgba_clr, rgba_rgh, rgba_dif, rgba_imp, h_imp = build_layer_textures(
+            pal, base_seed, is_ug, cfg.get("geology", "iani_chaos")
+        )
 
         # Rows 0..4 (or 5..9): full 4x4 toroidal base landscapes (zero repetition, zero seam creases!)
         slice_toroidal_row(sheet, row_base + 0, rgba_doz, 256, dmask)
@@ -826,14 +926,44 @@ def generate_planet(planet_name: str) -> str:
     return f"{planet_name}: {out_path} ({sheet.size[0]}x{sheet.size[1]}, {size_kb} KiB)"
 
 
-def render_preview_map(sheet_path: Path, is_ug: bool, title: str, show_hover: bool = True) -> Image.Image:
-    """Composite a 14x14 map with a big 6x6 Rough region using exact DetailMap.cpp rules."""
+def load_real_map_crop(map_a_path: Path, x0: int, y0: int, size: int = 14) -> List[List[int]]:
+    """Extract an actual terrain-type grid (1=Clear, 2=Rough, 3=Diff, 4=Imp) from an OPHD heightmap."""
+    im = Image.open(map_a_path).convert("RGB")
+    px = im.load()
+    grid = []
+    for y in range(size):
+        row = []
+        for x in range(size):
+            g = px[x0 + x, y0 + y][0]
+            if g < 75:
+                row.append(1)
+            elif g < 125:
+                row.append(2)
+            elif g < 175:
+                row.append(3)
+            else:
+                row.append(4)
+        grid.append(row)
+    # Stamp a small 3x3 Dozed colony pad to inspect Dozed contrast on each planet
+    for dy in range(5, 8):
+        for dx in range(5, 8):
+            grid[dy][dx] = 0
+    return grid
+
+
+def render_preview_map(
+    sheet_path: Path,
+    is_ug: bool,
+    title: str,
+    show_hover: bool = True,
+    custom_grid: List[List[int]] | None = None,
+) -> Image.Image:
+    """Composite a 14x14 map using exact DetailMap.cpp rules."""
     sheet = Image.open(sheet_path).convert("RGBA")
     row_base = 5 if is_ug else 0
     blend_base = 13 if is_ug else 10
 
-    # 0=Dozed, 1=Clear, 2=Rough (big patch to verify zero repetition!), 3=Difficult, 4=Impassable
-    grid = [
+    grid = custom_grid if custom_grid is not None else [
         [1, 1, 1, 2, 2, 2, 2, 3, 3, 4, 4, 3, 1, 1],
         [1, 1, 2, 2, 2, 2, 2, 3, 4, 4, 4, 3, 2, 1],
         [1, 1, 2, 2, 2, 2, 2, 3, 3, 3, 2, 2, 1, 1],
@@ -927,11 +1057,13 @@ def render_preview_map(sheet_path: Path, is_ug: bool, title: str, show_hover: bo
 
 
 def build_preview_grid(preview_path: Path) -> None:
+    gany_grid = load_real_map_crop(REPO_ROOT / "data" / "maps" / "ganymede_01_a.png", 122, 30, 14)
+    merc_grid = load_real_map_crop(REPO_ROOT / "data" / "maps" / "merc_01_a.png", 60, 76, 14)
     panels = [
-        render_preview_map(OUT_DIR / "mars.png", False, "Mars - Surface (v64 Iani Chaos 16x16 Toroidal + Edge Blends)"),
-        render_preview_map(OUT_DIR / "mars.png", True, "Mars - Underground"),
-        render_preview_map(OUT_DIR / "mercury.png", False, "Mercury - Surface"),
-        render_preview_map(OUT_DIR / "ganymede.png", False, "Ganymede - Surface"),
+        render_preview_map(OUT_DIR / "mars.png", False, "Mars - Surface (v65 Iani Chaos unchanged)"),
+        render_preview_map(OUT_DIR / "ganymede.png", False, "Ganymede - Real Map Crop (Uruk Sulcus / Galileo Regio)", custom_grid=gany_grid),
+        render_preview_map(OUT_DIR / "mercury.png", False, "Mercury - Real Map Crop (MESSENGER Ray Crater)", custom_grid=merc_grid),
+        render_preview_map(OUT_DIR / "ganymede.png", True, "Ganymede - Underground"),
     ]
     pw, ph = panels[0].size
     scale = 0.60
@@ -943,20 +1075,14 @@ def build_preview_grid(preview_path: Path) -> None:
     preview_path.parent.mkdir(parents=True, exist_ok=True)
     grid_img.save(preview_path, "PNG", optimize=True)
 
-    close_path = preview_path.with_name("v64_mars_close.png")
-    panels[0].save(close_path, "PNG", optimize=True)
-
-    # Simulate WebGL GL_LINEAR at 85% zoom over Dozed + Clear + Rough transitions
-    mars_85 = panels[0].resize((int(pw * 0.85), int(ph * 0.85)), Image.Resampling.BILINEAR)
-    cx, cy = mars_85.size[0] // 2 + 120, mars_85.size[1] // 2 - 140
-    crop = mars_85.crop((cx - 260, cy - 150, cx + 260, cy + 150))
-    zoom_check = crop.resize((1040, 600), Image.Resampling.NEAREST)
-    zoom_path = preview_path.with_name("v64_mars_zoom_check.png")
-    zoom_check.save(zoom_path, "PNG", optimize=True)
+    gany_path = preview_path.with_name("v66_ganymede_close.png")
+    panels[1].save(gany_path, "PNG", optimize=True)
+    merc_path = preview_path.with_name("v66_mercury_close.png")
+    panels[2].save(merc_path, "PNG", optimize=True)
 
     print(f"Preview saved: {preview_path} ({grid_img.size[0]}x{grid_img.size[1]})")
-    print(f"Close-up saved: {close_path} ({panels[0].size[0]}x{panels[0].size[1]})")
-    print(f"Zoom check saved: {zoom_path} ({zoom_check.size[0]}x{zoom_check.size[1]})")
+    print(f"Ganymede close-up saved: {gany_path} ({panels[1].size[0]}x{panels[1].size[1]})")
+    print(f"Mercury close-up saved: {merc_path} ({panels[2].size[0]}x{panels[2].size[1]})")
 
 
 def main() -> None:

@@ -380,11 +380,11 @@ void MapViewState::configureDetailMap()
 	NAS2D::Color dustTint{215, 165, 128};
 	if (mPlanetAttributes.tilesetPath.find("merc") != std::string::npos)
 	{
-		dustTint = NAS2D::Color{185, 185, 192};
+		dustTint = NAS2D::Color{192, 190, 194};
 	}
 	else if (mPlanetAttributes.tilesetPath.find("gany") != std::string::npos)
 	{
-		dustTint = NAS2D::Color{178, 206, 224};
+		dustTint = NAS2D::Color{210, 204, 196};
 	}
 	mDetailMap->surfaceDustTint(dustTint);
 }
