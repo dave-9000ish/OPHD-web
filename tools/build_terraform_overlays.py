@@ -562,16 +562,16 @@ def build_seawall_row(
                 cu, cv = clamp(u), clamp(v)
 
                 # Outer SE+SW corner bastion sampled directly from Ref Row 1 Col 0
-                if has_se_sw_corner and cu > 0.56 and cv > 0.56:
+                if has_se_sw_corner and cu > 0.60 and cv > 0.60:
                     du = 1.0 - cu
                     dv = 1.0 - cv
                     d_corner = min(du, dv)
-                    if d_corner < 0.42:
-                        su = clamp(0.64 - du * (0.37 / 0.42), 0.14, 0.72)
-                        sv = clamp(0.64 - dv * (0.37 / 0.42), 0.14, 0.72)
+                    if d_corner < 0.36:
+                        su = clamp(0.64 - du * (0.37 / 0.36), 0.14, 0.72)
+                        sv = clamp(0.64 - dv * (0.37 / 0.36), 0.14, 0.72)
                         r, g, b = _sample_seawall_uv(spx, sw, sh, 0, 1, su, sv)
                         if not _is_ref_water(r, g, b):
-                            af = 1.0 - smoothstep(0.32, 0.42, d_corner)
+                            af = 1.0 - smoothstep(0.28, 0.36, d_corner)
                             if af > 0.02:
                                 gr, gg, gb = grade_rgb(r, g, b, planet)
                                 cpx[px, py] = (int(gr), int(gg), int(gb), int(clamp(af * 255.0, 0.0, 255.0)))
@@ -585,49 +585,49 @@ def build_seawall_row(
                 # Camera-facing SE (+1,0 -> u=1): Ref Row 0 Col 1 (wall at u in [0.27, 0.64])
                 if mask & 1:
                     d = 1.0 - cu
-                    if d < 0.42 and d < best_d:
-                        su = 0.64 - d * (0.37 / 0.42)
+                    if d < 0.36 and d < best_d:
+                        su = 0.64 - d * (0.37 / 0.36)
                         sv = 0.08 + cv * 0.84
                         r, g, b = _sample_seawall_uv(spx, sw, sh, 1, 0, su, sv)
                         if not _is_ref_water(r, g, b):
                             best_rgb = (r, g, b)
-                            best_alpha = 1.0 - smoothstep(0.33, 0.42, d)
+                            best_alpha = 1.0 - smoothstep(0.29, 0.36, d)
                             best_d = d
 
                 # Camera-facing SW (0,+1 -> v=1): Ref Row 0 Col 0 (wall at v in [0.31, 0.67])
                 if mask & 4:
                     d = 1.0 - cv
-                    if d < 0.42 and d < best_d:
-                        sv = 0.67 - d * (0.36 / 0.42)
+                    if d < 0.36 and d < best_d:
+                        sv = 0.67 - d * (0.36 / 0.36)
                         su = 0.08 + cu * 0.84
                         r, g, b = _sample_seawall_uv(spx, sw, sh, 0, 0, su, sv)
                         if not _is_ref_water(r, g, b):
                             best_rgb = (r, g, b)
-                            best_alpha = 1.0 - smoothstep(0.33, 0.42, d)
+                            best_alpha = 1.0 - smoothstep(0.29, 0.36, d)
                             best_d = d
 
-                # Back-facing NW (-1,0 -> u=0): Ref Row 0 Col 2 (parapet at u in [0.33, 0.67])
+                # Back-facing NW (-1,0 -> u=0): flush low concrete curb/guardrail from Ref Row 2 Col 1
                 if mask & 2:
                     d = cu
-                    if d < 0.30 and d < best_d:
-                        su = 0.33 + d * (0.34 / 0.30)
+                    if d < 0.17 and d < best_d:
+                        su = 0.23 + d * (0.13 / 0.17)
                         sv = 0.08 + cv * 0.84
-                        r, g, b = _sample_seawall_uv(spx, sw, sh, 2, 0, su, sv)
+                        r, g, b = _sample_seawall_uv(spx, sw, sh, 1, 2, su, sv, mirror_h=False)
                         if not _is_ref_water(r, g, b):
                             best_rgb = (r, g, b)
-                            best_alpha = 1.0 - smoothstep(0.22, 0.30, d)
+                            best_alpha = 1.0 - smoothstep(0.12, 0.17, d)
                             best_d = d
 
-                # Back-facing NE (0,-1 -> v=0): mirrored Ref Row 0 Col 2
+                # Back-facing NE (0,-1 -> v=0): flush low concrete curb/guardrail from Ref Row 2 Col 0
                 if mask & 8:
                     d = cv
-                    if d < 0.30 and d < best_d:
-                        su = 0.33 + d * (0.34 / 0.30)
-                        sv = 0.08 + (1.0 - cu) * 0.84
-                        r, g, b = _sample_seawall_uv(spx, sw, sh, 2, 0, su, sv, mirror_h=True)
+                    if d < 0.17 and d < best_d:
+                        sv = 0.23 + d * (0.13 / 0.17)
+                        su = 0.08 + cu * 0.84
+                        r, g, b = _sample_seawall_uv(spx, sw, sh, 0, 2, su, sv, mirror_h=False)
                         if not _is_ref_water(r, g, b):
                             best_rgb = (r, g, b)
-                            best_alpha = 1.0 - smoothstep(0.22, 0.30, d)
+                            best_alpha = 1.0 - smoothstep(0.12, 0.17, d)
                             best_d = d
 
                 if best_rgb is not None and best_alpha > 0.02:
@@ -928,15 +928,15 @@ def render_preview(preview_path: Path) -> None:
     terrain = [
         [2, 2, 1, 1, 1, 1, 1, 1, 1, 2, 2, 3, 2, 1],
         [2, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 1, 1],
-        [1, 1, 0, 0, 0, 0, 0, 1, 1, 2, 2, 1, 1, 1],
+        [1, 1, 1, 0, 0, 0, 0, 1, 1, 2, 2, 1, 1, 1],
         [1, 1, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1],
-        [1, 1, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 2],
+        [1, 1, 1, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 2],
         [1, 1, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 2],
         [1, 1, 1, 1, 0, 0, 0, 1, 1, 1, 1, 1, 2, 2],
         [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
         [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
-        [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
-        [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+        [0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1],
+        [1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1],
         [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
         [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
         [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
@@ -944,15 +944,15 @@ def render_preview(preview_path: Path) -> None:
     wet = [
         [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
         [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-        [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-        [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-        [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-        [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        [1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        [1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        [1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        [1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
         [1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
         [1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0],
         [1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0],
-        [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0],
-        [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0],
+        [0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0],
+        [1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 0, 0, 0],
         [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0],
         [1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0],
         [1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0],
@@ -1016,26 +1016,26 @@ def render_preview(preview_path: Path) -> None:
             py = oy + (x + y) * TILE_H // 2
             cc = ((y & 3) * 4) + (x & 3)
 
-            blit_cell(base_sheet, cc, t, px, py)
-            if t != 1:
-                m = mask_for(x, y, lambda nx, ny: terrain[ny][nx] == 1)
-                if m:
-                    blit_cell(base_sheet, m, 10, px, py)
-            if t == 1:
-                m = mask_for(x, y, lambda nx, ny: terrain[ny][nx] >= 2)
-                if m:
-                    blit_cell(base_sheet, m, 11, px, py)
-
             if wet[y][x]:
                 blit_cell(tf_sheet, cc, 0, px, py)
                 dm = mask_for(x, y, lambda nx, ny: wet[ny][nx] == 0)
                 if dm:
                     blit_cell(tf_sheet, dm, 1, px, py)
-                elif buoys_sheet and (x, y) in ((3, 9), (6, 11), (1, 11)):
+                elif buoys_sheet and (x, y) in ((3, 11), (6, 11), (1, 11)):
                     slot = 0 if (x + y) % 2 == 0 else 1
                     sprite = buoys_sheet.crop((slot * 64, 0, (slot + 1) * 64, 64))
                     canvas.alpha_composite(sprite, (px + 32, py + 4))
             else:
+                blit_cell(base_sheet, cc, t, px, py)
+                if t != 1:
+                    m = mask_for(x, y, lambda nx, ny: terrain[ny][nx] == 1)
+                    if m:
+                        blit_cell(base_sheet, m, 10, px, py)
+                if t == 1:
+                    m = mask_for(x, y, lambda nx, ny: terrain[ny][nx] >= 2)
+                    if m:
+                        blit_cell(base_sheet, m, 11, px, py)
+
                 if green[y][x]:
                     a = 0.96 if t == 1 else (0.78 if t == 2 else 0.48)
                     blit_cell(tf_sheet, cc, 3, px, py, alpha_scale=a)
