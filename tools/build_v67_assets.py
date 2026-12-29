@@ -3,7 +3,7 @@
   1. assets/structures/atmosphere_processor.png (128x128 RGBA isometric building)
   2. assets/structures/atmosphere_processor.sprite (XML sprite definition)
   3. assets/ui/guide_structures/atmosphere_processor.png (256x256 guide plate)
-  4. Slot 26 in assets/ui/structures.png (64x64 picker icon)
+  4. Slot 26 in assets/ui/structures.png (46x46 picker icon, 11-col grid)
   5. Slots 61, 62, 63 in assets/ui/tech_topics.png & tech_topics_mini.png (4030, 4040, 4050)
   6. assets/ui/icons/planetary.png (32x32 RGBA Reports tab icon)
   7. assets/tsets_hd/terraform_{mars,mercury,ganymede}.png (2048x128 RGBA water + flora overlays)
@@ -317,16 +317,36 @@ def main() -> None:
     guide_out.parent.mkdir(parents=True, exist_ok=True)
     guide_im.save(guide_out, "PNG", optimize=True)
 
-    # Paste into structures.png slot 26 (8x8 grid of 64x64: col=2, row=3)
+    # Paste into structures.png slot 26 (IconGrid slices 512x512 into 46x46 cells: 11 columns)
     s_sheet_path = ASSETS / "ui" / "structures.png"
     s_sheet = Image.open(s_sheet_path).convert("RGBA")
-    icon_64 = ap_im.resize((64, 64), Image.Resampling.LANCZOS)
+    icon_size = 46
+    cols = s_sheet.width // icon_size  # 11
+    bbox = ap_im.getbbox()
+    if bbox:
+        pad = 2
+        cropped = ap_im.crop((
+            max(0, bbox[0] - pad),
+            max(0, bbox[1] - pad),
+            min(ap_im.width, bbox[2] + pad),
+            min(ap_im.height, bbox[3] + pad),
+        ))
+    else:
+        cropped = ap_im
+    # Fit inside 42x42 centered in a 46x46 transparent canvas so it matches neighbors
+    inner = 42
+    scale = min(inner / cropped.width, inner / cropped.height)
+    nw = max(1, int(round(cropped.width * scale)))
+    nh = max(1, int(round(cropped.height * scale)))
+    scaled = cropped.resize((nw, nh), Image.Resampling.LANCZOS)
+    icon_46 = Image.new("RGBA", (icon_size, icon_size), (0, 0, 0, 0))
+    icon_46.alpha_composite(scaled, ((icon_size - nw) // 2, (icon_size - nh) // 2))
     slot = 26
-    sx, sy = (slot % 8) * 64, (slot // 8) * 64
-    s_sheet.paste((0, 0, 0, 0), (sx, sy, sx + 64, sy + 64))
-    s_sheet.alpha_composite(icon_64, (sx, sy))
+    sx, sy = (slot % cols) * icon_size, (slot // cols) * icon_size
+    s_sheet.paste((0, 0, 0, 0), (sx, sy, sx + icon_size, sy + icon_size))
+    s_sheet.alpha_composite(icon_46, (sx, sy))
     s_sheet.save(s_sheet_path, "PNG", optimize=True)
-    print(f"Updated {s_sheet_path} slot {slot}")
+    print(f"Updated {s_sheet_path} slot {slot} at ({sx}, {sy})")
 
     # 2. Tech topic icons slots 61, 62, 63 (4030, 4040, 4050)
     t_path = ASSETS / "ui" / "tech_topics.png"
