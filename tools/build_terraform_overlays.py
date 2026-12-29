@@ -542,17 +542,139 @@ def build_seawall_row(
     dmask: List[List[bool]],
     seed: int,
 ) -> None:
-    """Row 5 (wetMask on Dozed tiles): photographic Nano Banana buttressed concrete seawalls."""
-    sw, sh = seawall_im.size
-    spx = seawall_im.load()
+    """Row 5 (wetMask on Dozed tiles): watertight, mitered 2:1 architectural seawalls.
+
+    Matches the island mockup geometry:
+      - One uniform concrete coping deck / walkway with thin iron guardrails around ALL 4 sides.
+      - Front edges (SE mask&1, SW mask&4): vertical buttressed concrete retaining wall + pipe ledge
+        + dark wet waterline footing & subtle foam ripple dropping below the coping deck.
+      - Back edges (NW mask&2, NE mask&8): crisp level concrete coping deck + iron guardrail posts
+        along the outer rim, flush with adjacent front walls at 90-degree mitered corners.
+    """
+    del seawall_im  # Concrete tones are matched directly to the reference sheet palette below
     y_off = row_idx * CELL_H
+
+    # Planet-matched desaturated weathered concrete tones (warm-gray on Mars, cool slate on Mercury/Ganymede)
+    if planet == "mars":
+        deck_hi = (146.0, 140.0, 130.0)
+        deck_mid = (124.0, 118.0, 108.0)
+        deck_seam = (62.0, 56.0, 50.0)
+        wall_se = (118.0, 112.0, 102.0)
+        wall_se_rib = (142.0, 134.0, 124.0)
+        wall_se_shd = (58.0, 54.0, 48.0)
+        wall_sw = (88.0, 86.0, 84.0)
+        wall_sw_rib = (108.0, 105.0, 100.0)
+        wall_sw_shd = (42.0, 42.0, 42.0)
+        pipe_col = (106.0, 102.0, 96.0)
+        foot_col = (34.0, 42.0, 46.0)
+        foam_col = (148.0, 170.0, 178.0)
+        rail_col = (34.0, 34.0, 36.0)
+        earth_lip = (74.0, 46.0, 30.0)
+    elif planet == "mercury":
+        deck_hi = (142.0, 144.0, 148.0)
+        deck_mid = (118.0, 120.0, 126.0)
+        deck_seam = (56.0, 58.0, 64.0)
+        wall_se = (114.0, 116.0, 122.0)
+        wall_se_rib = (138.0, 140.0, 146.0)
+        wall_se_shd = (52.0, 54.0, 60.0)
+        wall_sw = (82.0, 86.0, 94.0)
+        wall_sw_rib = (102.0, 106.0, 114.0)
+        wall_sw_shd = (38.0, 40.0, 48.0)
+        pipe_col = (102.0, 106.0, 114.0)
+        foot_col = (28.0, 36.0, 44.0)
+        foam_col = (152.0, 174.0, 186.0)
+        rail_col = (30.0, 32.0, 38.0)
+        earth_lip = (62.0, 60.0, 66.0)
+    else:
+        deck_hi = (148.0, 150.0, 154.0)
+        deck_mid = (122.0, 126.0, 132.0)
+        deck_seam = (56.0, 60.0, 68.0)
+        wall_se = (116.0, 120.0, 126.0)
+        wall_se_rib = (140.0, 144.0, 150.0)
+        wall_se_shd = (52.0, 56.0, 64.0)
+        wall_sw = (84.0, 88.0, 96.0)
+        wall_sw_rib = (104.0, 110.0, 118.0)
+        wall_sw_shd = (38.0, 42.0, 50.0)
+        pipe_col = (104.0, 110.0, 118.0)
+        foot_col = (28.0, 38.0, 48.0)
+        foam_col = (160.0, 186.0, 200.0)
+        rail_col = (30.0, 34.0, 40.0)
+        earth_lip = (68.0, 64.0, 62.0)
+
+    deck_w_front = 0.11  # Coping deck width behind the front retaining wall face
+    wall_h = 0.25        # Vertical retaining wall drop (d in [0.00, 0.25])
+    front_total = wall_h + deck_w_front  # 0.36
+    back_deck_w = 0.15   # Coping deck width along NW/NE back edges
+
+    def eval_deck(td: float, tangent: float, noise: float, is_outer_post: bool) -> Tuple[float, float, float, float]:
+        # td in [0, 1]: 0 = outer water-side edge, 1 = inner land-side edge
+        col = lerp_rgb(deck_hi, deck_mid, clamp(td * 0.72 + (noise - 0.5) * 0.28))
+        # Subtle concrete slab expansion joints every 0.25 along edge
+        joint = (tangent / 0.25) % 1.0
+        if joint < 0.045:
+            col = lerp_rgb(col, deck_seam, 0.58)
+        # Crisp outer bevel highlight & dark inner curb seam
+        if td < 0.16:
+            col = lerp_rgb(deck_hi, (166.0, 162.0, 154.0) if planet == "mars" else (164.0, 168.0, 174.0), 0.35)
+        elif td > 0.86:
+            col = lerp_rgb(col, deck_seam, 0.75)
+        # Thin iron guardrail + posts right along the outer rim
+        if is_outer_post and 0.14 <= td <= 0.34:
+            post = ((tangent / 0.1666) % 1.0) < 0.18
+            if post or (0.19 <= td <= 0.26):
+                col = lerp_rgb(col, rail_col, 0.78 if post else 0.52)
+        return (col[0], col[1], col[2], 255.0)
+
+    def eval_front_wall(d: float, tangent: float, is_se: bool, noise: float, grime: float) -> Tuple[float, float, float, float]:
+        base = wall_se if is_se else wall_sw
+        rib = wall_se_rib if is_se else wall_sw_rib
+        shd = wall_se_shd if is_se else wall_sw_shd
+
+        if d >= wall_h:
+            td = (d - wall_h) / deck_w_front
+            return eval_deck(td, tangent, noise, is_outer_post=True)
+
+        # Vertical wall face: d = 0 is waterline, d = wall_h is underside of coping deck
+        vh = d / wall_h  # 0 at waterline, 1 at top lip
+        if vh < 0.16:
+            # Dark wet waterline footing with sparse subtle foam fleck
+            t = vh / 0.16
+            col = lerp_rgb(foot_col, shd, t * 0.75)
+            if vh < 0.08 and noise > 0.58:
+                col = lerp_rgb(col, foam_col, (noise - 0.58) * 1.4)
+            return (col[0], col[1], col[2], 255.0)
+
+        # Regular buttress piers every 0.1666 along the wall (6 piers per tile)
+        rib_p = (tangent / 0.1666) % 1.0
+        if rib_p < 0.22:
+            # Raised sloped concrete buttress pier
+            if rib_p < 0.06:
+                col = lerp_rgb(rib, base, 0.25 if is_se else 0.55)
+            elif rib_p > 0.16:
+                col = lerp_rgb(shd, base, 0.35 if is_se else 0.15)
+            else:
+                col = lerp_rgb(rib, base, 0.22 + (1.0 - vh) * 0.25)
+        else:
+            # Recessed concrete wall bay with ambient shadow under coping overhang
+            col = lerp_rgb(shd, base, 0.35 + vh * 0.55)
+            if vh > 0.84:
+                col = lerp_rgb(col, shd, 0.65)
+            # Subtle vertical concrete grime / weathering
+            col = lerp_rgb(col, shd, clamp((grime - 0.45) * 0.42))
+            # Mid-height horizontal concrete utility pipe/ledge band
+            if 0.46 <= vh <= 0.58:
+                col = lerp_rgb(pipe_col, rib, 0.35 if vh > 0.52 else 0.05)
+                if vh < 0.49:
+                    col = lerp_rgb(col, shd, 0.65)
+        # Fine concrete grain
+        grain = 0.90 + noise * 0.20
+        return (clamp(col[0] * grain, 0.0, 255.0), clamp(col[1] * grain, 0.0, 255.0), clamp(col[2] * grain, 0.0, 255.0), 255.0)
 
     for mask in range(16):
         if mask == 0:
             continue
         cell = Image.new("RGBA", (CELL_W, CELL_H), (0, 0, 0, 0))
         cpx = cell.load()
-        has_se_sw_corner = (mask & 5) == 5
 
         for py in range(CELL_H):
             for px in range(CELL_W):
@@ -560,85 +682,73 @@ def build_seawall_row(
                     continue
                 u, v = screen_to_uv(px, py)
                 cu, cv = clamp(u), clamp(v)
+                noise = periodic_fbm(cu, cv, base_period=12, octaves=2, seed=seed + 911, domain_scale=1.0)
+                grime = periodic_fbm(cu, cv, base_period=6, octaves=2, seed=seed + 947, domain_scale=1.0)
 
-                # Outer SE+SW corner bastion sampled directly from Ref Row 1 Col 0
-                if has_se_sw_corner and cu > 0.60 and cv > 0.60:
-                    du = 1.0 - cu
-                    dv = 1.0 - cv
-                    d_corner = min(du, dv)
-                    if d_corner < 0.36:
-                        su = clamp(0.64 - du * (0.37 / 0.36), 0.14, 0.72)
-                        sv = clamp(0.64 - dv * (0.37 / 0.36), 0.14, 0.72)
-                        r, g, b = _sample_seawall_uv(spx, sw, sh, 0, 1, su, sv)
-                        if not _is_ref_water(r, g, b):
-                            af = 1.0 - smoothstep(0.28, 0.36, d_corner)
-                            if af > 0.02:
-                                gr, gg, gb = grade_rgb(r, g, b, planet)
-                                cpx[px, py] = (int(gr), int(gg), int(gb), int(clamp(af * 255.0, 0.0, 255.0)))
-                                continue
+                # Measure signed normalized distance into each active edge region
+                d_se = (1.0 - cu) if (mask & 1) else 9.0
+                d_nw = cu if (mask & 2) else 9.0
+                d_sw = (1.0 - cv) if (mask & 4) else 9.0
+                d_ne = cv if (mask & 8) else 9.0
 
-                # Pick closest masked waterfront edge to avoid muddy double-blending at corners
-                best_rgb = None
-                best_alpha = 0.0
-                best_d = 9.0
+                # Exact mitered corner cap where two adjacent walls meet:
+                # whichever edge is proportionally closest owns the pixel cleanly (45-deg miter seam!)
+                best_rgba = None
+                best_score = 9.0
 
-                # Camera-facing SE (+1,0 -> u=1): Ref Row 0 Col 1 (wall at u in [0.27, 0.64])
-                if mask & 1:
-                    d = 1.0 - cu
-                    if d < 0.36 and d < best_d:
-                        su = 0.64 - d * (0.37 / 0.36)
-                        sv = 0.08 + cv * 0.84
-                        r, g, b = _sample_seawall_uv(spx, sw, sh, 1, 0, su, sv)
-                        if not _is_ref_water(r, g, b):
-                            best_rgb = (r, g, b)
-                            best_alpha = 1.0 - smoothstep(0.29, 0.36, d)
-                            best_d = d
+                if d_se < front_total:
+                    score = d_se / front_total
+                    if score < best_score:
+                        best_score = score
+                        best_rgba = eval_front_wall(d_se, cv, True, noise, grime)
+                if d_sw < front_total:
+                    score = d_sw / front_total
+                    if score < best_score:
+                        best_score = score
+                        best_rgba = eval_front_wall(d_sw, cu, False, noise, grime)
+                if d_nw < back_deck_w:
+                    score = d_nw / back_deck_w
+                    if score < best_score:
+                        best_score = score
+                        td = d_nw / back_deck_w
+                        best_rgba = eval_deck(td, cv, noise, is_outer_post=True)
+                if d_ne < back_deck_w:
+                    score = d_ne / back_deck_w
+                    if score < best_score:
+                        best_score = score
+                        td = d_ne / back_deck_w
+                        best_rgba = eval_deck(td, cu, noise, is_outer_post=True)
 
-                # Camera-facing SW (0,+1 -> v=1): Ref Row 0 Col 0 (wall at v in [0.31, 0.67])
-                if mask & 4:
-                    d = 1.0 - cv
-                    if d < 0.36 and d < best_d:
-                        sv = 0.67 - d * (0.36 / 0.36)
-                        su = 0.08 + cu * 0.84
-                        r, g, b = _sample_seawall_uv(spx, sw, sh, 0, 0, su, sv)
-                        if not _is_ref_water(r, g, b):
-                            best_rgb = (r, g, b)
-                            best_alpha = 1.0 - smoothstep(0.29, 0.36, d)
-                            best_d = d
+                # Soft subtle earth contact shadow immediately inside the coping deck
+                if best_rgba is None:
+                    d_lip = min(
+                        (d_se - front_total) if (mask & 1) else 9.0,
+                        (d_sw - front_total) if (mask & 4) else 9.0,
+                        (d_nw - back_deck_w) if (mask & 2) else 9.0,
+                        (d_ne - back_deck_w) if (mask & 8) else 9.0,
+                    )
+                    if 0.0 <= d_lip < 0.06:
+                        af = (1.0 - d_lip / 0.06) * 115.0
+                        cpx[px, py] = (int(earth_lip[0] * 0.65), int(earth_lip[1] * 0.65), int(earth_lip[2] * 0.65), int(af))
+                    continue
 
-                # Back-facing NW (-1,0 -> u=0): flush low concrete curb/guardrail from Ref Row 2 Col 1
-                if mask & 2:
-                    d = cu
-                    if d < 0.17 and d < best_d:
-                        su = 0.23 + d * (0.13 / 0.17)
-                        sv = 0.08 + cv * 0.84
-                        r, g, b = _sample_seawall_uv(spx, sw, sh, 1, 2, su, sv, mirror_h=False)
-                        if not _is_ref_water(r, g, b):
-                            best_rgb = (r, g, b)
-                            best_alpha = 1.0 - smoothstep(0.12, 0.17, d)
-                            best_d = d
+                # Crisp vertical concrete corner pillar where SE & SW front walls meet
+                if (mask & 5) == 5 and d_se < wall_h and d_sw < wall_h:
+                    if abs(d_se - d_sw) < 0.032:
+                        c = lerp_rgb(wall_se_rib, wall_sw_rib, 0.5)
+                        best_rgba = (c[0], c[1], c[2], 255.0)
 
-                # Back-facing NE (0,-1 -> v=0): flush low concrete curb/guardrail from Ref Row 2 Col 0
-                if mask & 8:
-                    d = cv
-                    if d < 0.17 and d < best_d:
-                        sv = 0.23 + d * (0.13 / 0.17)
-                        su = 0.08 + cu * 0.84
-                        r, g, b = _sample_seawall_uv(spx, sw, sh, 0, 2, su, sv, mirror_h=False)
-                        if not _is_ref_water(r, g, b):
-                            best_rgb = (r, g, b)
-                            best_alpha = 1.0 - smoothstep(0.12, 0.17, d)
-                            best_d = d
+                # Solid mitered deck cap on any corner where two edges join inside their deck bands
+                in_se_deck = (mask & 1) and (wall_h <= d_se < front_total)
+                in_sw_deck = (mask & 4) and (wall_h <= d_sw < front_total)
+                in_nw_deck = (mask & 2) and (d_nw < back_deck_w)
+                in_ne_deck = (mask & 8) and (d_ne < back_deck_w)
+                if (in_se_deck and (in_sw_deck or in_nw_deck or in_ne_deck)) or (in_sw_deck and (in_nw_deck or in_ne_deck)) or (in_nw_deck and in_ne_deck):
+                    c = lerp_rgb(deck_hi, deck_mid, (noise - 0.5) * 0.25 + 0.20)
+                    best_rgba = (c[0], c[1], c[2], 255.0)
 
-                if best_rgb is not None and best_alpha > 0.02:
-                    gr, gg, gb = grade_rgb(best_rgb[0], best_rgb[1], best_rgb[2], planet)
-                    cpx[px, py] = (int(gr), int(gg), int(gb), int(clamp(best_alpha * 255.0, 0.0, 255.0)))
+                cpx[px, py] = (int(best_rgba[0]), int(best_rgba[1]), int(best_rgba[2]), int(best_rgba[3]))
 
-        # Crisp micro-sharpening preserving 90s pre-rendered concrete detail
-        rc, gc, bc, ac = cell.split()
-        rgb_s = Image.merge("RGB", (rc, gc, bc)).filter(ImageFilter.UnsharpMask(radius=0.6, percent=95, threshold=2))
-        r2, g2, b2 = rgb_s.split()
-        cell = Image.merge("RGBA", (r2, g2, b2, ac))
         sheet.paste(cell, (mask * CELL_W, y_off))
         apply_rgb_edge_bleed(sheet, mask, row_idx, radius=4)
 
