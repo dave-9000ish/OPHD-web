@@ -185,6 +185,7 @@ MapViewState::MapViewState(GameState& gameState, SavedGameFile& saveGameFile, Ev
 	mBtnTogglePoliceOverlay{Control::getImage("ui/icons/police.png"), {this, &MapViewState::onTogglePoliceOverlay}},
 	mBtnToggleIntegrityOverlay{Control::getImage("ui/icons/integrity.png"), {this, &MapViewState::onToggleIntegrityOverlay}},
 	mBtnToggleAnimations{Control::getImage("ui/icons/animations.png"), {this, &MapViewState::onToggleAnimations}},
+	mBtnToggleClassicTerrain{Control::getImage("ui/icons/terrain_style.png"), {this, &MapViewState::onToggleClassicTerrain}},
 	mCheatMenu{{this, &MapViewState::onCheatCodeEntry}},
 	mDiggerDirection{{this, &MapViewState::onDiggerSelectionDialog}},
 	mFileIoDialog{gameState.fileIoDialog()},
@@ -237,6 +238,7 @@ MapViewState::MapViewState(GameState& gameState, const PlanetAttributes& planetA
 	mBtnTogglePoliceOverlay{Control::getImage("ui/icons/police.png"), {this, &MapViewState::onTogglePoliceOverlay}},
 	mBtnToggleIntegrityOverlay{Control::getImage("ui/icons/integrity.png"), {this, &MapViewState::onToggleIntegrityOverlay}},
 	mBtnToggleAnimations{Control::getImage("ui/icons/animations.png"), {this, &MapViewState::onToggleAnimations}},
+	mBtnToggleClassicTerrain{Control::getImage("ui/icons/terrain_style.png"), {this, &MapViewState::onToggleClassicTerrain}},
 	mCheatMenu{{this, &MapViewState::onCheatCodeEntry}},
 	mDiggerDirection{{this, &MapViewState::onDiggerSelectionDialog}},
 	mFileIoDialog{gameState.fileIoDialog()},
@@ -369,6 +371,9 @@ void MapViewState::configureDetailMap()
 	const bool animationsEnabled = config["options"].get<bool>("ambient-effects", true);
 	mBtnToggleAnimations.toggle(!animationsEnabled);
 	mDetailMap->ambientEffects(animationsEnabled);
+	const bool classicTerrain = config["options"].get<bool>("classic-terrain", false);
+	mBtnToggleClassicTerrain.toggle(classicTerrain);
+	mDetailMap->classicTerrain(classicTerrain);
 	mDetailMap->showIntegrityBars(mBtnToggleIntegrityOverlay.isPressed());
 	mDetailMap->leggedRobots(mResearchTracker.isCompleted(5060));
 

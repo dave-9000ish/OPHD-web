@@ -8,6 +8,7 @@
 #include <NAS2D/Renderer/Color.h>
 #include <NAS2D/Resource/Image.h>
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -45,6 +46,8 @@ public:
 	bool showIntegrityBars() const { return mShowIntegrityBars; }
 	void leggedRobots(bool enabled) { mLeggedRobots = enabled; }
 	bool leggedRobots() const { return mLeggedRobots; }
+	void classicTerrain(bool classic) { mClassicTerrain = classic; }
+	bool classicTerrain() const { return mClassicTerrain; }
 	void surfaceDustTint(NAS2D::Color tint) { mSurfaceDustTint = tint; }
 	void highlightTile(const MapCoordinate& coord, uint64_t durationMs = 4500);
 	void clearHighlight();
@@ -70,7 +73,8 @@ protected:
 private:
 	MapView& mMapView;
 	TileMap& mTileMap;
-	const NAS2D::Image mTileset;
+	const NAS2D::Image mClassicTileset;
+	std::optional<NAS2D::Image> mSeamlessTileset;
 	const NAS2D::Image mMineBeacon;
 	const NAS2D::Image mOreTruck;
 	const NAS2D::Image mOreWalker;
@@ -82,6 +86,7 @@ private:
 	bool mAmbientEffects = true;
 	bool mShowIntegrityBars = false;
 	bool mLeggedRobots = false;
+	bool mClassicTerrain = false;
 	NAS2D::Color mSurfaceDustTint{215, 165, 128};
 	MapCoordinate mHighlightCoord{{-1, -1}, -1};
 	mutable NAS2D::Timer mHighlightTimer;

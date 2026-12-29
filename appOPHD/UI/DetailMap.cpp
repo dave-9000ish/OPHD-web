@@ -12,6 +12,7 @@
 
 #include <NAS2D/Timer.h>
 #include <NAS2D/Duration.h>
+#include <NAS2D/Filesystem.h>
 #include <NAS2D/Utility.h>
 #include <NAS2D/EventHandler.h>
 #include <NAS2D/Renderer/Color.h>
@@ -50,10 +51,35 @@ namespace {
 		{Tile::Overlay::Police, NAS2D::Color{100, 180, 230}}
 	};
 
-
-	const NAS2D::Color& overlayColor(Tile::Overlay overlay, bool isHighlighted)
+	const std::map<Tile::Overlay, NAS2D::Color> ClassicOverlayHighlightColors =
 	{
-		return (isHighlighted ? OverlayHighlightColors : OverlayColors).at(overlay);
+		{Tile::Overlay::None, NAS2D::Color{125, 200, 255}},
+		{Tile::Overlay::Communications, {100, 180, 230}},
+		{Tile::Overlay::Connectedness, NAS2D::Color{71, 224, 146}},
+		{Tile::Overlay::TruckingRoutes, NAS2D::Color{125, 200, 255}},
+		{Tile::Overlay::Police, NAS2D::Color{100, 180, 230}}
+	};
+
+
+	const NAS2D::Color& overlayColor(Tile::Overlay overlay, bool isHighlighted, bool useSeamless)
+	{
+		if (!isHighlighted) { return OverlayColors.at(overlay); }
+		return (useSeamless ? OverlayHighlightColors : ClassicOverlayHighlightColors).at(overlay);
+	}
+
+
+	std::string resolveSeamlessTilesetPath(const std::string& tilesetPath)
+	{
+		constexpr std::string_view prefix = "tsets/";
+		if (tilesetPath.rfind(prefix, 0) == 0)
+		{
+			const std::string hdPath = "tsets_hd/" + tilesetPath.substr(prefix.size());
+			if (NAS2D::Utility<NAS2D::Filesystem>::get().exists(NAS2D::VirtualPath{hdPath}))
+			{
+				return hdPath;
+			}
+		}
+		return {};
 	}
 
 
@@ -246,11 +272,15 @@ namespace {
 DetailMap::DetailMap(MapView& mapView, TileMap& tileMap, const std::string& tilesetPath) :
 	mMapView{mapView},
 	mTileMap{tileMap},
-	mTileset{tilesetPath},
+	mClassicTileset{tilesetPath},
 	mMineBeacon{"structures/mine_beacon.png"},
 	mOreTruck{"robots/ore_truck.png"},
 	mOreWalker{"robots/ore_walker.png"}
 {
+	if (const auto hdPath = resolveSeamlessTilesetPath(tilesetPath); !hdPath.empty())
+	{
+		mSeamlessTileset.emplace(hdPath);
+	}
 	size(NAS2D::Utility<NAS2D::Renderer>::get().size());
 
 	auto& eventHandler = NAS2D::Utility<NAS2D::EventHandler>::get();
@@ -423,8 +453,10 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 {
 	const double tSec = static_cast<double>(NAS2D::Timer::tick()) / 1000.0;
 	const int currentDepth = mMapView.currentDepth();
-	const bool isToroidalBlendSheet = (mTileset.size().x >= TileDrawSize.x * 16) && (mTileset.size().y >= TileDrawSize.y * 16);
-	const bool isSeamlessSheet = (mTileset.size().x >= TileDrawSize.x * 16) && (mTileset.size().y >= TileDrawSize.y * 10);
+	const bool useSeamless = !mClassicTerrain && mSeamlessTileset.has_value();
+	const NAS2D::Image& activeTileset = useSeamless ? *mSeamlessTileset : mClassicTileset;
+	const bool isToroidalBlendSheet = useSeamless && (activeTileset.size().x >= TileDrawSize.x * 16) && (activeTileset.size().y >= TileDrawSize.y * 16);
+	const bool isSeamlessSheet = useSeamless && (activeTileset.size().x >= TileDrawSize.x * 16) && (activeTileset.size().y >= TileDrawSize.y * 10);
 	const int legacyRowOffset = currentDepth > 0 ? TileDrawSize.y : 0;
 	const bool zoomed = std::abs(mZoom - 1.0f) > 0.001f;
 
@@ -452,7 +484,7 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 		if (!isSeamlessSheet)
 		{
 			const auto subImageRect = NAS2D::Rectangle{{static_cast<int>(tile.index()) * TileDrawSize.x, legacyRowOffset}, TileDrawSize};
-			renderer.drawSubImage(mTileset, position, subImageRect, tint);
+			renderer.drawSubImage(activeTileset, position, subImageRect, tint);
 			return;
 		}
 
@@ -482,14 +514,14 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 		{
 			// v64 16x16 atlas: every tier is its own 4x4 toroidal landscape + organic edge blends
 			const int blendBase = currentDepth > 0 ? 13 : 10;
-			renderer.drawSubImage(mTileset, position, NAS2D::Rectangle{{(ty * 4 + tx) * TileDrawSize.x, (rowBase + terrainIdx) * TileDrawSize.y}, TileDrawSize}, tint);
+			renderer.drawSubImage(activeTileset, position, NAS2D::Rectangle{{(ty * 4 + tx) * TileDrawSize.x, (rowBase + terrainIdx) * TileDrawSize.y}, TileDrawSize}, tint);
 
 			if (terrainIdx != 1)
 			{
 				const int maskClear = computeMask([](int idx) { return idx == 1; });
 				if (maskClear != 0)
 				{
-					renderer.drawSubImage(mTileset, position, NAS2D::Rectangle{{maskClear * TileDrawSize.x, (blendBase + 0) * TileDrawSize.y}, TileDrawSize}, tint);
+					renderer.drawSubImage(activeTileset, position, NAS2D::Rectangle{{maskClear * TileDrawSize.x, (blendBase + 0) * TileDrawSize.y}, TileDrawSize}, tint);
 				}
 			}
 			if (terrainIdx == 1)
@@ -497,7 +529,7 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 				const int maskRoughUp = computeMask([](int idx) { return idx >= 2; });
 				if (maskRoughUp != 0)
 				{
-					renderer.drawSubImage(mTileset, position, NAS2D::Rectangle{{maskRoughUp * TileDrawSize.x, (blendBase + 1) * TileDrawSize.y}, TileDrawSize}, tint);
+					renderer.drawSubImage(activeTileset, position, NAS2D::Rectangle{{maskRoughUp * TileDrawSize.x, (blendBase + 1) * TileDrawSize.y}, TileDrawSize}, tint);
 				}
 			}
 			if (terrainIdx >= 3)
@@ -505,7 +537,7 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 				const int maskRough = computeMask([](int idx) { return idx == 2; });
 				if (maskRough != 0)
 				{
-					renderer.drawSubImage(mTileset, position, NAS2D::Rectangle{{maskRough * TileDrawSize.x, (blendBase + 1) * TileDrawSize.y}, TileDrawSize}, tint);
+					renderer.drawSubImage(activeTileset, position, NAS2D::Rectangle{{maskRough * TileDrawSize.x, (blendBase + 1) * TileDrawSize.y}, TileDrawSize}, tint);
 				}
 			}
 			if (terrainIdx >= 1)
@@ -513,33 +545,33 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 				const int maskDozed = computeMask([](int idx) { return idx == 0; });
 				if (maskDozed != 0)
 				{
-					renderer.drawSubImage(mTileset, position, NAS2D::Rectangle{{maskDozed * TileDrawSize.x, (blendBase + 2) * TileDrawSize.y}, TileDrawSize}, tint);
+					renderer.drawSubImage(activeTileset, position, NAS2D::Rectangle{{maskDozed * TileDrawSize.x, (blendBase + 2) * TileDrawSize.y}, TileDrawSize}, tint);
 				}
 			}
 			return;
 		}
 
 		// Legacy v63 16x10 layered fallback
-		renderer.drawSubImage(mTileset, position, NAS2D::Rectangle{{(ty * 4 + tx) * TileDrawSize.x, (rowBase + 1) * TileDrawSize.y}, TileDrawSize}, tint);
+		renderer.drawSubImage(activeTileset, position, NAS2D::Rectangle{{(ty * 4 + tx) * TileDrawSize.x, (rowBase + 1) * TileDrawSize.y}, TileDrawSize}, tint);
 		if (terrainIdx == 0)
 		{
 			const int mask = computeMask([](int idx) { return idx == 0; });
-			renderer.drawSubImage(mTileset, position, NAS2D::Rectangle{{mask * TileDrawSize.x, (rowBase + 0) * TileDrawSize.y}, TileDrawSize}, tint);
+			renderer.drawSubImage(activeTileset, position, NAS2D::Rectangle{{mask * TileDrawSize.x, (rowBase + 0) * TileDrawSize.y}, TileDrawSize}, tint);
 		}
 		if (terrainIdx >= 2)
 		{
 			const int mask = computeMask([](int idx) { return idx >= 2; });
-			renderer.drawSubImage(mTileset, position, NAS2D::Rectangle{{mask * TileDrawSize.x, (rowBase + 2) * TileDrawSize.y}, TileDrawSize}, tint);
+			renderer.drawSubImage(activeTileset, position, NAS2D::Rectangle{{mask * TileDrawSize.x, (rowBase + 2) * TileDrawSize.y}, TileDrawSize}, tint);
 		}
 		if (terrainIdx >= 3)
 		{
 			const int mask = computeMask([](int idx) { return idx >= 3; });
-			renderer.drawSubImage(mTileset, position, NAS2D::Rectangle{{mask * TileDrawSize.x, (rowBase + 3) * TileDrawSize.y}, TileDrawSize}, tint);
+			renderer.drawSubImage(activeTileset, position, NAS2D::Rectangle{{mask * TileDrawSize.x, (rowBase + 3) * TileDrawSize.y}, TileDrawSize}, tint);
 		}
 		if (terrainIdx == 4)
 		{
 			const int mask = computeMask([](int idx) { return idx == 4; });
-			renderer.drawSubImage(mTileset, position, NAS2D::Rectangle{{mask * TileDrawSize.x, (rowBase + 4) * TileDrawSize.y}, TileDrawSize}, tint);
+			renderer.drawSubImage(activeTileset, position, NAS2D::Rectangle{{mask * TileDrawSize.x, (rowBase + 4) * TileDrawSize.y}, TileDrawSize}, tint);
 		}
 	};
 
@@ -554,7 +586,7 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 			const auto position = mOriginPixelPosition - TileDrawOffset + NAS2D::Vector{(offset.x - offset.y) * TileSize.x / 2, (offset.x + offset.y) * TileSize.y / 2};
 			const bool isTileHighlighted = tilePosition == mMouseTilePosition;
 
-			drawSeamlessTerrain(tilePosition, tile, position, overlayColor(tile.overlay(), isTileHighlighted));
+			drawSeamlessTerrain(tilePosition, tile, position, overlayColor(tile.overlay(), isTileHighlighted, useSeamless));
 
 			// Draw a beacon on an unoccupied tile with a mine
 			if (mTileMap.hasOreDeposit(tile.xyz()) && !tile.mapObject())
@@ -577,8 +609,8 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 		}
 	}
 
-	// Subtle Factorio-style hover diamond outline & soft neighbor grid ticks
-	if (isMouseOverTile() && mDragPreviewTiles.empty() && mTileMap.getTile(mouseTilePosition()).excavated())
+	// Subtle Factorio-style hover diamond outline & soft neighbor grid ticks (seamless mode only)
+	if (useSeamless && isMouseOverTile() && mDragPreviewTiles.empty() && mTileMap.getTile(mouseTilePosition()).excavated())
 	{
 		const auto off = mMouseTilePosition - viewRect.position;
 		const auto topPt = mOriginPixelPosition + NAS2D::Vector{(off.x - off.y) * TileSize.x / 2, (off.x + off.y) * TileSize.y / 2};

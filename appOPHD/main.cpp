@@ -218,7 +218,8 @@ int main(int argc, char *argv[])
 						{"skip-splash", true},
 						{"maximized", true},
 						{"autosave", true},
-						{"ambient-effects", true}
+						{"ambient-effects", true},
+						{"classic-terrain", false}
 					}}
 				}
 			}

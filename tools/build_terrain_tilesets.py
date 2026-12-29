@@ -40,7 +40,7 @@ from typing import Dict, List, Tuple
 from PIL import Image, ImageDraw
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-OUT_DIR = REPO_ROOT / "assets" / "tsets"
+OUT_DIR = REPO_ROOT / "assets" / "tsets_hd"
 
 CELL_W = 128
 CELL_H = 64
@@ -651,13 +651,18 @@ def build_layer_textures(
             grit = periodic_value_noise((u / domain) * 64.0, (v / domain) * 64.0, 64, 64, seed + 149)
             micro = periodic_value_noise((u / domain) * 128.0, (v / domain) * 128.0, 128, 128, seed + 173)
 
-            # ---- 0: Dozed (rich tactile compacted regolith pad) ----
-            patch = smoothstep(0.28, 0.72, macro * 0.62 + mid * 0.38)
-            tracks = 0.5 + 0.5 * math.sin(u * 2.0 * math.pi * 2.0 + (macro - 0.5) * 1.1)
-            hd = (patch - 0.5) * 0.06 + (grit - 0.5) * 0.11 + (micro - 0.5) * 0.06 + (tracks - 0.5) * 0.022
-            dc = lerp_rgb(pal["dozed_dark"], pal["dozed_light"], patch * 0.68)
-            dc = lerp_rgb(dc, pal["dozed_light"], smoothstep(0.68, 0.94, grit) * 0.22)
-            dc = lerp_rgb(dc, pal["dozed_dark"], smoothstep(0.68, 0.94, 1.0 - micro) * 0.20)
+            # ---- 0: Dozed (crisp textured compacted regolith with sharp dust/soil plates & fine gravel grit) ----
+            doz_p1 = periodic_fbm(wu, wv, 12, 3, seed + 151, domain)
+            doz_p2 = periodic_fbm(u, v, 24, 2, seed + 181, domain)
+            fine256 = periodic_value_noise((u / domain) * 256.0, (v / domain) * 256.0, 256, 256, seed + 227)
+            patch = smoothstep(0.42, 0.58, doz_p1 * 0.65 + doz_p2 * 0.35)
+            tracks = 0.5 + 0.5 * math.sin((u / domain) * 2.0 * math.pi * 10.0 + (macro - 0.5) * 0.4)
+            # Crisp compacted soil plates + pixel-scale gravel/dirt clod grit (zero blurry smudges!)
+            hd = (patch - 0.5) * 0.14 + (grit - 0.5) * 0.16 + (micro - 0.5) * 0.12 + (fine256 - 0.5) * 0.08 + (tracks - 0.5) * 0.032
+            dc = lerp_rgb(pal["dozed_dark"], pal["dozed_light"], patch * 0.78)
+            dc = lerp_rgb(dc, pal["dozed_light"], smoothstep(0.60, 0.90, grit * 0.5 + micro * 0.5) * 0.30)
+            dc = lerp_rgb(dc, pal["dozed_dark"], smoothstep(0.60, 0.90, 1.0 - (micro * 0.55 + fine256 * 0.45)) * 0.28)
+            dc = lerp_rgb(dc, (dc[0] * 1.06, dc[1] * 1.05, dc[2] * 1.03), tracks * 0.09)
             h_doz[iy][ix] = hd
             c_doz[iy][ix] = dc
 
@@ -779,7 +784,7 @@ def build_layer_textures(
                 out[iy][ix] = shade_pixel(cgrid[iy][ix], -gx, -gy, 1.0, p, cast_shadow=cs)
         return out
 
-    rgba_doz = shade_grid(h_doz, c_doz, strength=3.2 if is_ug else 4.0, steps=0, sun_slope=0.05, shadow_min=1.0, ambient_boost=0.14, diffuse_scale=0.80)
+    rgba_doz = shade_grid(h_doz, c_doz, strength=5.2 if is_ug else 7.2, steps=4, sun_slope=0.048, shadow_min=0.48, ambient_boost=0.04, diffuse_scale=0.95)
     rgba_clr = shade_grid(h_clr, c_clr, strength=4.2 if is_ug else 7.2, steps=6, sun_slope=0.044 if not is_ug else 0.055, shadow_min=0.38 if is_ug else 0.34)
     rgba_rgh = shade_grid(h_rgh, c_rgh, strength=7.0 if is_ug else 10.5, steps=8, sun_slope=0.042 if not is_ug else 0.048, shadow_min=0.34 if is_ug else 0.36)
     rgba_dif = shade_grid(h_dif, c_dif, strength=10.5 if is_ug else 18.5, steps=12, sun_slope=0.030 if not is_ug else 0.042, shadow_min=0.24 if is_ug else 0.20)
@@ -941,9 +946,9 @@ def build_preview_grid(preview_path: Path) -> None:
     close_path = preview_path.with_name("v64_mars_close.png")
     panels[0].save(close_path, "PNG", optimize=True)
 
-    # Simulate WebGL GL_LINEAR at 85% zoom over Clear <-> Rough <-> Difficult transitions
+    # Simulate WebGL GL_LINEAR at 85% zoom over Dozed + Clear + Rough transitions
     mars_85 = panels[0].resize((int(pw * 0.85), int(ph * 0.85)), Image.Resampling.BILINEAR)
-    cx, cy = mars_85.size[0] // 2 + 40, mars_85.size[1] // 2 - 120
+    cx, cy = mars_85.size[0] // 2 + 120, mars_85.size[1] // 2 - 140
     crop = mars_85.crop((cx - 260, cy - 150, cx + 260, cy + 150))
     zoom_check = crop.resize((1040, 600), Image.Resampling.NEAREST)
     zoom_path = preview_path.with_name("v64_mars_zoom_check.png")
