@@ -308,6 +308,9 @@ void MapViewState::initialize()
 	}
 	else
 	{
+		mStructureManager.spaceProgram(mSpaceProgram);
+		mStructureManager.researchEffects(mResearchEffects);
+		mStructureManager.updateEnergy();
 		recordColonySnapshot();
 	}
 

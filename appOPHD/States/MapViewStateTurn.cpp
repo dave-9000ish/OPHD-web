@@ -1230,6 +1230,24 @@ void MapViewState::checkSurvivalWarnings()
 	const int previousCm = mResourceBreakdownPanel.previousResources().resources[0];
 
 	if (mRareReserveAlertCooldown > 0) { --mRareReserveAlertCooldown; }
+	if (mChapIntegrityAlertCooldown > 0) { --mChapIntegrityAlertCooldown; }
+	if (mStructureManager.operationalCount(StructureID::Chap) == 1 && mChapIntegrityAlertCooldown == 0)
+	{
+		for (const auto* chap : mStructureManager.structureList(StructureID::Chap))
+		{
+			if (chap && chap->operational() && chap->integrity() <= 45)
+			{
+				mNotificationArea.push({
+					"Sole CHAP Integrity Low",
+					"Your only operational CHAP Facility is at " + std::to_string(chap->integrity()) + "% integrity. Build a Maintenance Facility or a backup CHAP before life support fails.",
+					chap->xyz(),
+					NotificationArea::NotificationType::Warning
+				});
+				mChapIntegrityAlertCooldown = 10;
+				break;
+			}
+		}
+	}
 	const int currentRm = mResourcesCount.resources[2];
 	const int previousRm = mResourceBreakdownPanel.previousResources().resources[2];
 	const int currentRn = mResourcesCount.resources[3];

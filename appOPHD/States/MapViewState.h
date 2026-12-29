@@ -357,6 +357,7 @@ private:
 	int mAgingWaveAlertCooldown{0};
 	int mRareReserveAlertCooldown{0};
 	int mChapAlertCooldown{0};
+	int mChapIntegrityAlertCooldown{0};
 	bool mChapOverloadedLastTurn{false};
 	ColonyHistory mColonyHistory;
 	std::size_t mAttentionCycleIndex{0};

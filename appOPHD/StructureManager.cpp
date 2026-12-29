@@ -199,6 +199,10 @@ void StructureManager::removeAllStructures()
 	}
 
 	mDeployedStructures.clear();
+	mTotalEnergyOutput = 0;
+	mTotalEnergyUsed = 0;
+	mSpaceProgram = {};
+	mResearchEffects = {};
 }
 
 

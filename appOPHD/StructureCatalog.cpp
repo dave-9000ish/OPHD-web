@@ -219,6 +219,7 @@ void StructureCatalog::init(const std::string& filename)
 	structureTypes[typeIndex(StructureID::SeedSmelter)].spritePath = "structures/seed_smelter.sprite";
 	structureTypes[typeIndex(StructureID::Chap)].operationalCost = {1, 0, 0, 0};
 	structureTypes[typeIndex(StructureID::MaintenanceFacility)].operationalCost = {0, 1, 0, 0};
+	structureTypes[typeIndex(StructureID::MaintenanceFacility)].isChapRequired = false;
 	structureTypes[typeIndex(StructureID::Laboratory)].operationalCost = {0, 1, 0, 0};
 	structureTypes[typeIndex(StructureID::HotLaboratory)].operationalCost = {0, 0, 1, 1};
 	structureTypes[typeIndex(StructureID::MedicalCenter)].operationalCost = {0, 0, 0, 1};
