@@ -657,6 +657,12 @@ void MapViewState::onDiggerSelectionDialog(Direction direction, Tile& tile)
 		return;
 	}
 
+	if (direction != Direction::Down && !mTileMap->isValidPosition(tile.xyz().translate(direction)))
+	{
+		doAlertMessage(constants::AlertInvalidRobotPlacement, "Cannot dig beyond the map boundary.");
+		return;
+	}
+
 	mRobotPool.deployDigger(tile, direction);
 	playSoundEffect(SoundEffect::DeployRobot);
 

@@ -1461,6 +1461,7 @@ void MapViewState::updateSurroundingTubeConnectorDir(const MapCoordinate& update
 	for (const auto& offset : DirectionClockwise4)
 	{
 		const auto adjacentTileLocation = updatedLocation.translate(offset);
+		if (!mTileMap->isValidPosition(adjacentTileLocation)) { continue; }
 		const auto& adjacentTile = mTileMap->getTile(adjacentTileLocation);
 		if (adjacentTile.hasStructure())
 		{

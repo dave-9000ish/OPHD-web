@@ -219,7 +219,11 @@ void MapViewState::onDiggerTaskComplete(Robot& robot)
 
 	for (const auto& offset : DirectionScan3x3)
 	{
-		mTileMap->getTile({newPosition.xy + offset, newPosition.z}).excavate();
+		const MapCoordinate checkPos{newPosition.xy + offset, newPosition.z};
+		if (mTileMap->isValidPosition(checkPos))
+		{
+			mTileMap->getTile(checkPos).excavate();
+		}
 	}
 
 	if (direction == Direction::Down)

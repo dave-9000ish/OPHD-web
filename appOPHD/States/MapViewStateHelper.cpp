@@ -58,7 +58,8 @@ bool isPointInRangeSameZ(MapCoordinate point1, MapCoordinate point2, int distanc
 bool validTubeConnection(TileMap& tilemap, MapCoordinate position)
 {
 	return std::any_of(AllDirections4.begin(), AllDirections4.end(), [&](Direction direction){
-		return tilemap.getTile(position.translate(direction)).hasStructure();
+		const auto nextPos = position.translate(direction);
+		return tilemap.isValidPosition(nextPos) && tilemap.getTile(nextPos).hasStructure();
 	});
 }
 
@@ -69,7 +70,9 @@ bool validTubeConnection(TileMap& tilemap, MapCoordinate position)
 bool validStructurePlacement(TileMap& tilemap, MapCoordinate position)
 {
 	return std::any_of(AllDirections4.begin(), AllDirections4.end(), [&](Direction direction){
-		const auto& tile = tilemap.getTile(position.translate(direction));
+		const auto nextPos = position.translate(direction);
+		if (!tilemap.isValidPosition(nextPos)) { return false; }
+		const auto& tile = tilemap.getTile(nextPos);
 		const auto* structure = tile.structure();
 		return tile.hasStructure() && structure->isConnector() && structure->connected();
 	});
@@ -117,7 +120,13 @@ bool landingSiteSuitable(TileMap& tilemap, NAS2D::Point<int> position)
 {
 	for (const auto& offset : DirectionScan3x3)
 	{
-		auto& tile = tilemap.getTile({position + offset, 0});
+		const MapCoordinate checkPos{position + offset, 0};
+		if (!tilemap.isValidPosition(checkPos))
+		{
+			doAlertMessage(constants::AlertLanderLocation, constants::AlertSeedTerrain);
+			return false;
+		}
+		auto& tile = tilemap.getTile(checkPos);
 
 		if (tile.isImpassable())
 		{
