@@ -408,7 +408,7 @@ void MapViewState::syncPlanetaryVisuals()
 {
 	if (mDetailMap)
 	{
-		mDetailMap->terraformingVisuals(mTerraforming.water, mTerraforming.biomass);
+		mDetailMap->terraformingVisuals(mTerraforming.atmosphere, mTerraforming.water, mTerraforming.biomass);
 	}
 	if (mMiniMap)
 	{
