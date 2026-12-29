@@ -86,6 +86,7 @@ private:
 	std::optional<NAS2D::Image> mTerraformOverlay;
 	std::optional<NAS2D::Image> mTerraformProps;
 	std::optional<NAS2D::Image> mTerraformBuoys;
+	std::optional<NAS2D::Image> mTerraformSeawallAccents;
 	PlanetaryHydrology mHydrology;
 	const NAS2D::Image mMineBeacon;
 	const NAS2D::Image mOreTruck;

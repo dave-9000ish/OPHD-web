@@ -118,6 +118,21 @@ namespace {
 	}
 
 
+	std::string resolveTerraformSeawallAccentsPath(const std::string& tilesetPath)
+	{
+		constexpr std::string_view prefix = "tsets/";
+		if (tilesetPath.rfind(prefix, 0) == 0)
+		{
+			const std::string path = "tsets_hd/terraform_seawall_accents_" + tilesetPath.substr(prefix.size());
+			if (NAS2D::Utility<NAS2D::Filesystem>::get().exists(NAS2D::VirtualPath{path}))
+			{
+				return path;
+			}
+		}
+		return {};
+	}
+
+
 	uint8_t glow()
 	{
 		static NAS2D::Timer throbTimer;
@@ -333,6 +348,10 @@ DetailMap::DetailMap(MapView& mapView, TileMap& tileMap, const std::string& tile
 	if (NAS2D::Utility<NAS2D::Filesystem>::get().exists(NAS2D::VirtualPath{"tsets_hd/terraform_buoys.png"}))
 	{
 		mTerraformBuoys.emplace("tsets_hd/terraform_buoys.png");
+	}
+	if (const auto accentsPath = resolveTerraformSeawallAccentsPath(tilesetPath); !accentsPath.empty())
+	{
+		mTerraformSeawallAccents.emplace(accentsPath);
 	}
 	size(NAS2D::Utility<NAS2D::Renderer>::get().size());
 
@@ -776,7 +795,7 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 					drawStructureEffects(renderer, *structure, position, tilePosition, tSec, mShowIntegrityBars, mAmbientEffects);
 				}
 			}
-			else if (useSeamless && currentDepth == 0 && (mTerraformProps.has_value() || mTerraformBuoys.has_value()) && !mTileMap.hasOreDeposit(tile.xyz()))
+			else if (useSeamless && currentDepth == 0 && (mTerraformProps.has_value() || mTerraformBuoys.has_value() || mTerraformSeawallAccents.has_value()) && !mTileMap.hasOreDeposit(tile.xyz()))
 			{
 				const int tIdx = static_cast<int>(tile.index());
 				const bool selfWet = (tIdx >= 1) && (mTerraformWaterPct > 8.0f) && mHydrology.isWet(tilePosition.x, tilePosition.y, mTerraformWaterPct);
@@ -810,6 +829,46 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 							{
 								const NAS2D::Color navColor = (slot == 0) ? NAS2D::Color{255, 168, 64, 210} : NAS2D::Color{96, 224, 248, 200};
 								renderer.drawBoxFilled(NAS2D::Rectangle<int>{{buoyPos.x + 31, buoyPos.y + 20}, {2, 2}}, navColor);
+							}
+						}
+					}
+				}
+				else if (tIdx == 0 && nearWater && mTerraformSeawallAccents.has_value() && mTerraformSeawallAccents->size().x >= 768)
+				{
+					// Sparse industrial harbor accents on unoccupied Dozed seawall tiles
+					int wetMask = 0;
+					if (wetNb(1, 0))  { wetMask |= 1; }
+					if (wetNb(-1, 0)) { wetMask |= 2; }
+					if (wetNb(0, 1))  { wetMask |= 4; }
+					if (wetNb(0, -1)) { wetMask |= 8; }
+
+					int accentSlot = -1;
+					if (wetMask == 5 && roll < 36u)
+					{
+						accentSlot = 5; // Harbor watchtower corner bastion
+					}
+					else if (wetMask == 1 && roll < 24u)
+					{
+						accentSlot = static_cast<int>(h % 3u); // Slots 0-2: sluice gate, culvert, foaming spillway
+					}
+					else if (wetMask == 4 && roll < 22u)
+					{
+						accentSlot = 3 + static_cast<int>(h & 1u); // Slots 3-4: pump house, pipeline + strobe
+					}
+
+					if (accentSlot >= 0)
+					{
+						const NAS2D::Point<int> accentPos{position.x, position.y - 16};
+						renderer.drawSubImage(*mTerraformSeawallAccents, accentPos, NAS2D::Rectangle<int>{{accentSlot * 128, 0}, {128, 80}});
+						if (mAmbientEffects && (accentSlot == 4 || accentSlot == 5))
+						{
+							const double blink = std::fmod(tSec * 0.9 + static_cast<double>(h & 31u) * 0.12, 2.0);
+							if (blink < 0.30)
+							{
+								const int lx = (accentSlot == 5) ? (accentPos.x + 63) : (accentPos.x + 41);
+								const int ly = (accentSlot == 5) ? (accentPos.y + 18) : (accentPos.y + 34);
+								const NAS2D::Color navColor = (accentSlot == 5) ? NAS2D::Color{96, 224, 248, 220} : NAS2D::Color{255, 168, 64, 220};
+								renderer.drawBoxFilled(NAS2D::Rectangle<int>{{lx, ly}, {2, 2}}, navColor);
 							}
 						}
 					}

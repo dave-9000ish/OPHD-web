@@ -55,6 +55,7 @@ from build_terrain_tilesets import (
 
 ASSETS = REPO_ROOT / "assets"
 REF_SHEET_PATH = REPO_ROOT / "tools" / "terraform_ref_sheet.jpg"
+SEAWALL_REF_PATH = REPO_ROOT / "tools" / "seawall_ref_sheet.jpg"
 
 COLS = 16
 ROWS = 6
@@ -509,131 +510,244 @@ def build_tundra_edge_row(
         apply_rgb_edge_bleed(sheet, mask, row_idx, radius=4)
 
 
-def _seawall_front_face(d: float, tangent: float, is_se: bool, pal: Dict, grime: float) -> Tuple[float, float, float, float] | None:
-    """Weathered buttressed concrete retaining wall along camera-facing edge (SE or SW)."""
-    if d >= 0.48:
-        return None
-    base_col = pal["wall_lit"] if is_se else pal["wall_shd"]
-    rib_col = pal["wall_lit_rib"] if is_se else pal["wall_shd_rib"]
-
-    rib_phase = (tangent / 0.16) % 1.0
-    is_rib = rib_phase < 0.28
-    is_rib_edge = (0.22 <= rib_phase < 0.28) if is_se else (0.0 <= rib_phase < 0.06)
-
-    if d < 0.06:
-        t = d / 0.06
-        col = lerp_rgb(pal["wall_foot"], rib_col, t * 0.65)
-        alpha = 252.0
-    elif d < 0.30:
-        vh = (d - 0.06) / 0.24
-        if is_rib:
-            col = lerp_rgb(rib_col, base_col, 0.32 if not is_rib_edge else 0.78)
-        else:
-            col = lerp_rgb(base_col, rib_col, (1.0 - vh) * 0.30)
-        if abs((tangent / 0.16 + 0.5) % 1.0 - 0.5) < 0.03:
-            col = (col[0] * 0.68, col[1] * 0.68, col[2] * 0.68)
-        col = lerp_rgb(col, pal["wall_rust"], clamp((grime - 0.40) * 0.68 * (1.0 - vh)))
-        alpha = 255.0
-    elif d < 0.38:
-        ct = (d - 0.30) / 0.08
-        if ct < 0.20 or ct > 0.84:
-            col = lerp_rgb(rib_col, pal["wall_foot"], 0.48)
-        else:
-            col = lerp_rgb(pal["wall_coping"], base_col, (grime - 0.32) * 0.35)
-        alpha = 255.0
-    else:
-        t = smoothstep(0.38, 0.48, d)
-        col = lerp_rgb(pal["wall_earth"], pal["wall_rust"], grime * 0.55)
-        alpha = (1.0 - t) * 200.0
-    return (col[0], col[1], col[2], alpha)
+def _sample_seawall_uv(
+    spx,
+    sw: int,
+    sh: int,
+    col: int,
+    row: int,
+    u: float,
+    v: float,
+    mirror_h: bool = False,
+) -> Tuple[float, float, float]:
+    cx, cy = ref_center(col, row)
+    a = (u - v)
+    b = (u + v - 1.0)
+    if mirror_h:
+        a = -a
+    sx = cx + a * REF_RX
+    sy = cy + b * REF_RY
+    return bilinear_rgb(spx, sw, sh, sx, sy)
 
 
-def _seawall_back_parapet(d: float, tangent: float, pal: Dict, grime: float) -> Tuple[float, float, float, float] | None:
-    """Narrow concrete coping parapet along back-facing edge (NW or NE)."""
-    if d >= 0.24:
-        return None
-    if d < 0.05:
-        col = lerp_rgb(pal["wall_foot"], pal["wall_shd_rib"], d / 0.05)
-        alpha = 250.0
-    elif d < 0.14:
-        ct = (d - 0.05) / 0.09
-        rib = 0.88 if ((tangent / 0.18) % 1.0 < 0.16) else 1.0
-        col = lerp_rgb(pal["wall_coping"], pal["wall_lit"], ct * 0.45 + (grime - 0.4) * 0.3)
-        col = (col[0] * rib, col[1] * rib, col[2] * rib)
-        alpha = 252.0
-    else:
-        t = smoothstep(0.14, 0.24, d)
-        col = lerp_rgb(pal["wall_earth"], pal["wall_shd_rib"], 0.35)
-        alpha = (1.0 - t) * 155.0
-    return (col[0], col[1], col[2], alpha)
+def _is_ref_water(r: float, g: float, b: float) -> bool:
+    return (b > r + 6.0) and (r < 92.0)
 
 
-def build_seawall_row(sheet: Image.Image, row_idx: int, pal: Dict, dmask: List[List[bool]], seed: int) -> None:
-    """Row 5 (wetMask on Dozed tiles): hard sci-fi buttressed concrete retaining seawall/levee."""
-    px_out = sheet.load()
+def build_seawall_row(
+    sheet: Image.Image,
+    row_idx: int,
+    seawall_im: Image.Image,
+    planet: str,
+    dmask: List[List[bool]],
+    seed: int,
+) -> None:
+    """Row 5 (wetMask on Dozed tiles): photographic Nano Banana buttressed concrete seawalls."""
+    sw, sh = seawall_im.size
+    spx = seawall_im.load()
     y_off = row_idx * CELL_H
 
     for mask in range(16):
         if mask == 0:
             continue
-        x_off = mask * CELL_W
+        cell = Image.new("RGBA", (CELL_W, CELL_H), (0, 0, 0, 0))
+        cpx = cell.load()
+        has_se_sw_corner = (mask & 5) == 5
+
         for py in range(CELL_H):
             for px in range(CELL_W):
                 if not dmask[py][px]:
                     continue
                 u, v = screen_to_uv(px, py)
                 cu, cv = clamp(u), clamp(v)
-                grime = periodic_fbm(cu, cv, base_period=10, octaves=2, seed=seed + 821, domain_scale=1.0)
 
-                best = None
+                # Outer SE+SW corner bastion sampled directly from Ref Row 1 Col 0
+                if has_se_sw_corner and cu > 0.56 and cv > 0.56:
+                    du = 1.0 - cu
+                    dv = 1.0 - cv
+                    d_corner = min(du, dv)
+                    if d_corner < 0.42:
+                        su = clamp(0.64 - du * (0.37 / 0.42), 0.14, 0.72)
+                        sv = clamp(0.64 - dv * (0.37 / 0.42), 0.14, 0.72)
+                        r, g, b = _sample_seawall_uv(spx, sw, sh, 0, 1, su, sv)
+                        if not _is_ref_water(r, g, b):
+                            af = 1.0 - smoothstep(0.32, 0.42, d_corner)
+                            if af > 0.02:
+                                gr, gg, gb = grade_rgb(r, g, b, planet)
+                                cpx[px, py] = (int(gr), int(gg), int(gb), int(clamp(af * 255.0, 0.0, 255.0)))
+                                continue
+
+                # Pick closest masked waterfront edge to avoid muddy double-blending at corners
+                best_rgb = None
+                best_alpha = 0.0
                 best_d = 9.0
+
+                # Camera-facing SE (+1,0 -> u=1): Ref Row 0 Col 1 (wall at u in [0.27, 0.64])
                 if mask & 1:
                     d = 1.0 - cu
-                    if d < best_d:
-                        sample = _seawall_front_face(d, cv, True, pal, grime)
-                        if sample is not None:
-                            best, best_d = sample, d
+                    if d < 0.42 and d < best_d:
+                        su = 0.64 - d * (0.37 / 0.42)
+                        sv = 0.08 + cv * 0.84
+                        r, g, b = _sample_seawall_uv(spx, sw, sh, 1, 0, su, sv)
+                        if not _is_ref_water(r, g, b):
+                            best_rgb = (r, g, b)
+                            best_alpha = 1.0 - smoothstep(0.33, 0.42, d)
+                            best_d = d
+
+                # Camera-facing SW (0,+1 -> v=1): Ref Row 0 Col 0 (wall at v in [0.31, 0.67])
                 if mask & 4:
                     d = 1.0 - cv
-                    if d < best_d:
-                        sample = _seawall_front_face(d, cu, False, pal, grime)
-                        if sample is not None:
-                            best, best_d = sample, d
+                    if d < 0.42 and d < best_d:
+                        sv = 0.67 - d * (0.36 / 0.42)
+                        su = 0.08 + cu * 0.84
+                        r, g, b = _sample_seawall_uv(spx, sw, sh, 0, 0, su, sv)
+                        if not _is_ref_water(r, g, b):
+                            best_rgb = (r, g, b)
+                            best_alpha = 1.0 - smoothstep(0.33, 0.42, d)
+                            best_d = d
+
+                # Back-facing NW (-1,0 -> u=0): Ref Row 0 Col 2 (parapet at u in [0.33, 0.67])
                 if mask & 2:
                     d = cu
-                    if d < best_d:
-                        sample = _seawall_back_parapet(d, cv, pal, grime)
-                        if sample is not None:
-                            best, best_d = sample, d
+                    if d < 0.30 and d < best_d:
+                        su = 0.33 + d * (0.34 / 0.30)
+                        sv = 0.08 + cv * 0.84
+                        r, g, b = _sample_seawall_uv(spx, sw, sh, 2, 0, su, sv)
+                        if not _is_ref_water(r, g, b):
+                            best_rgb = (r, g, b)
+                            best_alpha = 1.0 - smoothstep(0.22, 0.30, d)
+                            best_d = d
+
+                # Back-facing NE (0,-1 -> v=0): mirrored Ref Row 0 Col 2
                 if mask & 8:
                     d = cv
-                    if d < best_d:
-                        sample = _seawall_back_parapet(d, cu, pal, grime)
-                        if sample is not None:
-                            best, best_d = sample, d
+                    if d < 0.30 and d < best_d:
+                        su = 0.33 + d * (0.34 / 0.30)
+                        sv = 0.08 + (1.0 - cu) * 0.84
+                        r, g, b = _sample_seawall_uv(spx, sw, sh, 2, 0, su, sv, mirror_h=True)
+                        if not _is_ref_water(r, g, b):
+                            best_rgb = (r, g, b)
+                            best_alpha = 1.0 - smoothstep(0.22, 0.30, d)
+                            best_d = d
 
-                if best is None:
+                if best_rgb is not None and best_alpha > 0.02:
+                    gr, gg, gb = grade_rgb(best_rgb[0], best_rgb[1], best_rgb[2], planet)
+                    cpx[px, py] = (int(gr), int(gg), int(gb), int(clamp(best_alpha * 255.0, 0.0, 255.0)))
+
+        # Crisp micro-sharpening preserving 90s pre-rendered concrete detail
+        rc, gc, bc, ac = cell.split()
+        rgb_s = Image.merge("RGB", (rc, gc, bc)).filter(ImageFilter.UnsharpMask(radius=0.6, percent=95, threshold=2))
+        r2, g2, b2 = rgb_s.split()
+        cell = Image.merge("RGBA", (r2, g2, b2, ac))
+        sheet.paste(cell, (mask * CELL_W, y_off))
+        apply_rgb_edge_bleed(sheet, mask, row_idx, radius=4)
+
+
+def build_seawall_accents_sheet(seawall_im: Image.Image, planet: str, seed: int) -> Image.Image:
+    """Build 768x80 (6x1 of 128x80) industrial waterfront accents for empty Dozed seawall tiles.
+
+    Aligned with OPHD's 128x55 diamond at y in [25, 79] (drawn at position - {0, 16}):
+      Slot 0 (SE mask==1): Sluice / floodgate               (Ref Row 3 Col 0)
+      Slot 1 (SE mask==1): Drainage outfall culvert pipe    (Ref Row 3 Col 1)
+      Slot 2 (SE mask==1): Foaming spillway discharge pipe  (Ref Row 3 Col 2)
+      Slot 3 (SW mask==4): Waterfront pump house & pipe     (Ref Row 3 Col 5)
+      Slot 4 (SW mask==4): Industrial pipeline + strobe     (Ref Row 0 Col 5)
+      Slot 5 (SE+SW ==5):  Harbor watchtower corner bastion (Ref Row 5 Col 3)
+    """
+    sheet = Image.new("RGBA", (6 * 128, 80), (0, 0, 0, 0))
+    sw, sh = seawall_im.size
+    spx = seawall_im.load()
+    ss_w, ss_h = 256, 160
+
+    # (slot, ref_col, ref_row, shift_u, shift_v, keep_foam, edge_mode)
+    specs = [
+        (0, 0, 3, -0.34, 0.00, False, "se"),
+        (1, 1, 3, -0.28, 0.00, False, "se"),
+        (2, 2, 3, -0.20, 0.00, True,  "se"),
+        (3, 5, 3,  0.00, -0.34, False, "sw"),
+        (4, 5, 0,  0.00, -0.34, False, "sw"),
+        (5, 3, 5, -0.34, -0.34, False, "corner"),
+    ]
+
+    for slot, rcol, rrow, sh_u, sh_v, keep_foam, mode in specs:
+        cx_src, cy_src = ref_center(rcol, rrow)
+        hi = Image.new("RGBA", (ss_w, ss_h), (0, 0, 0, 0))
+        hpx = hi.load()
+
+        for dy in range(ss_h):
+            cy_d = (dy + 0.5) * 0.5
+            b_d = (cy_d - 52.0) / 27.5
+            for dx in range(ss_w):
+                cx_d = (dx + 0.5) * 0.5
+                a_d = (cx_d - 63.5) / 64.0
+                u_d = 0.5 + 0.5 * (a_d + b_d)
+                v_d = 0.5 + 0.5 * (b_d - a_d)
+
+                # Never protrude past the front water-facing borders (painter's order safe!)
+                if u_d > 1.005 or v_d > 1.005:
                     continue
 
-                adj_corners = [
-                    (mask & 5) == 5 and (1.0 - cu) < 0.28 and (1.0 - cv) < 0.28,
-                    (mask & 3) == 3 and (1.0 - cu) < 0.26 and cv < 0.16,
-                    (mask & 9) == 9 and (1.0 - cu) < 0.26 and cv < 0.16,
-                    (mask & 6) == 6 and cu < 0.16 and (1.0 - cv) < 0.26,
-                    (mask & 12) == 12 and cu < 0.16 and (1.0 - cv) < 0.26,
-                    (mask & 10) == 10 and cu < 0.16 and cv < 0.16,
-                ]
-                if any(adj_corners) and best_d > 0.08:
-                    c = lerp_rgb(pal["wall_coping"], pal["wall_lit"], grime * 0.35)
-                    best = (c[0], c[1], c[2], 255.0)
+                # Map destination (u_d, v_d) into source tile space shifted onto the outer edge
+                su = u_d + sh_u
+                sv = v_d + sh_v
+                # Allow vertical protrusion above the wall (negative su/sv near upper structure)
+                a_s = su - sv
+                b_s = su + sv - 1.0
+                sx = cx_src + a_s * REF_RX
+                sy = cy_src + b_s * REF_RY
+                if sx < cx_src - 164 or sx > cx_src + 164 or sy < cy_src - 108 or sy > cy_src + 84:
+                    continue
 
-                px_out[x_off + px, y_off + py] = (
-                    int(clamp(best[0], 0.0, 255.0)),
-                    int(clamp(best[1], 0.0, 255.0)),
-                    int(clamp(best[2], 0.0, 255.0)),
-                    int(clamp(best[3], 0.0, 255.0)),
-                )
-        apply_rgb_edge_bleed(sheet, mask, row_idx, radius=4)
+                r, g, b = bilinear_rgb(spx, sw, sh, sx, sy)
+                lum = max(r, g, b)
+                if lum <= 14.0:
+                    continue
+
+                # Exclude flat dark blue lake water (keep white foam on Slot 2 & cool steel shadows on Slot 3!)
+                is_foam = keep_foam and (min(r, g, b) > 125.0)
+                is_accent_water = (b > r + 12.0) and (b >= g - 2.0) and (r < 72.0)
+                if not is_foam and is_accent_water:
+                    continue
+
+                # Exclude flat warm red Martian earth / olive grass behind the wall so Dozed ground shows cleanly!
+                is_earth = (r > b + 30.0) and (b < 68.0) and not is_foam
+                is_grass = (g > b + 22.0) and (g > r - 6.0) and (b < 60.0)
+                if is_earth or is_grass:
+                    continue
+
+                # Keep the accent cleanly localized to the seawall apron + vertical landmark structure
+                af = 1.0
+                if mode == "se":
+                    af *= smoothstep(0.04, 0.14, v_d) * smoothstep(0.04, 0.14, 1.0 - v_d)
+                    af *= smoothstep(0.20, 0.42, u_d)
+                elif mode == "sw":
+                    af *= smoothstep(0.04, 0.14, u_d) * smoothstep(0.04, 0.14, 1.0 - u_d)
+                    af *= smoothstep(0.20, 0.42, v_d)
+                else:
+                    af *= smoothstep(0.04, 0.16, u_d) * smoothstep(0.04, 0.16, v_d)
+
+                # Soft black-defringe on tall vertical silhouettes (sluice arch, strobe post, watchtower)
+                if abs(a_s) + abs(b_s) > 0.98:
+                    fa = smoothstep(14.0, 34.0, lum)
+                    af *= fa
+                    if af > 0.05:
+                        inv = 1.0 / max(fa, 0.36)
+                        r = min(255.0, r * inv)
+                        g = min(255.0, g * inv)
+                        b = min(255.0, b * inv)
+
+                if af <= 0.02:
+                    continue
+                gr, gg, gb = grade_rgb(r, g, b, planet)
+                hpx[dx, dy] = (int(gr), int(gg), int(gb), int(clamp(af * 255.0, 0.0, 255.0)))
+
+        cell = hi.resize((128, 80), Image.Resampling.LANCZOS)
+        rc, gc, bc, ac = cell.split()
+        rgb_s = Image.merge("RGB", (rc, gc, bc)).filter(ImageFilter.UnsharpMask(radius=0.7, percent=95, threshold=2))
+        r2, g2, b2 = rgb_s.split()
+        sheet.alpha_composite(Image.merge("RGBA", (r2, g2, b2, ac)), (slot * 128, 0))
+
+    return sheet
 
 
 def build_canopy_props_sheet(ref_im: Image.Image, planet: str, seed: int) -> Image.Image:
@@ -770,7 +884,12 @@ def build_canopy_props_sheet(ref_im: Image.Image, planet: str, seed: int) -> Ima
     return sheet
 
 
-def build_planet_assets(ref_im: Image.Image, planet: str, seed: int) -> Tuple[Image.Image, Image.Image]:
+def build_planet_assets(
+    ref_im: Image.Image,
+    seawall_im: Image.Image,
+    planet: str,
+    seed: int,
+) -> Tuple[Image.Image, Image.Image, Image.Image]:
     pal = SEAWALL_PALS[planet]
     dmask = extract_diamond_mask()
     sheet = Image.new("RGBA", (COLS * CELL_W, ROWS * CELL_H), (0, 0, 0, 0))
@@ -790,10 +909,11 @@ def build_planet_assets(ref_im: Image.Image, planet: str, seed: int) -> Tuple[Im
     build_wet_shore_row(sheet, 2, shallow_rgba, beach_64, pal, dmask, seed)
     slice_toroidal_row(sheet, 3, tundra_rgba, GRID_N, dmask)
     build_tundra_edge_row(sheet, 4, tundra_rgba, dmask, seed)
-    build_seawall_row(sheet, 5, pal, dmask, seed)
+    build_seawall_row(sheet, 5, seawall_im, planet, dmask, seed)
 
     props_sheet = build_canopy_props_sheet(ref_im, planet, seed)
-    return sheet, props_sheet
+    accents_sheet = build_seawall_accents_sheet(seawall_im, planet, seed)
+    return sheet, props_sheet, accents_sheet
 
 
 def render_preview(preview_path: Path) -> None:
@@ -801,6 +921,7 @@ def render_preview(preview_path: Path) -> None:
     base_sheet = Image.open(ASSETS / "tsets_hd" / "mars.png").convert("RGBA")
     tf_sheet = Image.open(ASSETS / "tsets_hd" / "terraform_mars.png").convert("RGBA")
     props_sheet = Image.open(ASSETS / "tsets_hd" / "terraform_props_mars.png").convert("RGBA")
+    accents_sheet = Image.open(ASSETS / "tsets_hd" / "terraform_seawall_accents_mars.png").convert("RGBA")
     buoys_path = ASSETS / "tsets_hd" / "terraform_buoys.png"
     buoys_sheet = Image.open(buoys_path).convert("RGBA") if buoys_path.exists() else None
 
@@ -937,6 +1058,18 @@ def render_preview(preview_path: Path) -> None:
                     if st.width > 128:
                         st = st.crop((0, 0, 128, min(128, st.height)))
                     canvas.alpha_composite(st, (px, py - (st.height - 64)))
+                elif t == 0 and wm:
+                    # Showcase harbor accents on empty Dozed waterfront tiles
+                    accent = -1
+                    if wm == 5:
+                        accent = 5
+                    elif wm == 4 and (x, y) == (5, 6):
+                        accent = 4
+                    elif wm == 4 and (x, y) == (2, 5):
+                        accent = 3
+                    if accent >= 0:
+                        sp = accents_sheet.crop((accent * 128, 0, (accent + 1) * 128, 80))
+                        canvas.alpha_composite(sp, (px, py - 16))
                 elif t >= 1:
                     h = (x * 374761393 + y * 668265263) & 0xFFFFFFFF
                     roll = ((h ^ (h >> 13)) * 1274126177) % 100
@@ -966,15 +1099,19 @@ def main() -> None:
     args = parser.parse_args()
 
     ref_im = Image.open(REF_SHEET_PATH).convert("RGB")
+    seawall_im = Image.open(SEAWALL_REF_PATH).convert("RGB")
     for planet, seed in (("mars", 17), ("mercury", 31), ("ganymede", 47)):
-        atlas, props = build_planet_assets(ref_im, planet, seed)
+        atlas, props, accents = build_planet_assets(ref_im, seawall_im, planet, seed)
         out_a = ASSETS / "tsets_hd" / f"terraform_{planet}.png"
         out_p = ASSETS / "tsets_hd" / f"terraform_props_{planet}.png"
+        out_s = ASSETS / "tsets_hd" / f"terraform_seawall_accents_{planet}.png"
         atlas.save(out_a, "PNG", optimize=True)
         props.save(out_p, "PNG", optimize=True)
+        accents.save(out_s, "PNG", optimize=True)
         print(
             f"Saved {out_a.name} ({atlas.size}, {out_a.stat().st_size // 1024} KiB) + "
-            f"{out_p.name} ({props.size}, {out_p.stat().st_size // 1024} KiB)"
+            f"{out_p.name} ({props.size}, {out_p.stat().st_size // 1024} KiB) + "
+            f"{out_s.name} ({accents.size}, {out_s.stat().st_size // 1024} KiB)"
         )
 
     if args.preview is not None:
