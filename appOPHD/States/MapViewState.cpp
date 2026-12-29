@@ -2025,8 +2025,6 @@ void MapViewState::updateRobots()
 			}
 
 			if (mRobotInspector.focusedRobot() == &robot) { mRobotInspector.hide(); }
-
-			mRobotPool.erase(&robot);
 		}
 		else if (robot.idle())
 		{
@@ -2051,7 +2049,11 @@ void MapViewState::updateRobots()
 		}
 	}
 
-	std::erase_if(mDeployedRobots, [](const Robot* robot){ return robot->isDead() || robot->idle(); });
+	std::erase_if(mDeployedRobots, [this](Robot* robot) {
+		if (!robot->isDead()) { return robot->idle(); }
+		mRobotPool.erase(robot);
+		return true;
+	});
 
 	for (const auto* robot : mDeployedRobots)
 	{
