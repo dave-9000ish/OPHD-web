@@ -423,6 +423,7 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 {
 	const double tSec = static_cast<double>(NAS2D::Timer::tick()) / 1000.0;
 	const int currentDepth = mMapView.currentDepth();
+	const bool isToroidalBlendSheet = (mTileset.size().x >= TileDrawSize.x * 16) && (mTileset.size().y >= TileDrawSize.y * 16);
 	const bool isSeamlessSheet = (mTileset.size().x >= TileDrawSize.x * 16) && (mTileset.size().y >= TileDrawSize.y * 10);
 	const int legacyRowOffset = currentDepth > 0 ? TileDrawSize.y : 0;
 	const bool zoomed = std::abs(mZoom - 1.0f) > 0.001f;
@@ -457,11 +458,8 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 
 		const int rowBase = currentDepth > 0 ? 5 : 0;
 		const int terrainIdx = static_cast<int>(tile.index());
-
-		// Layer 1: Continuous 4x4 toroidal Clear planet ground everywhere
 		const int tx = ((tilePosition.x % 4) + 4) % 4;
 		const int ty = ((tilePosition.y % 4) + 4) % 4;
-		renderer.drawSubImage(mTileset, position, NAS2D::Rectangle{{(ty * 4 + tx) * TileDrawSize.x, (rowBase + 1) * TileDrawSize.y}, TileDrawSize}, tint);
 
 		const auto computeMask = [&](auto&& predicate) -> int
 		{
@@ -480,25 +478,64 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 			return mask;
 		};
 
-		// Layer 2a: Alpha-feathered compacted Dozed overlay
+		if (isToroidalBlendSheet)
+		{
+			// v64 16x16 atlas: every tier is its own 4x4 toroidal landscape + organic edge blends
+			const int blendBase = currentDepth > 0 ? 13 : 10;
+			renderer.drawSubImage(mTileset, position, NAS2D::Rectangle{{(ty * 4 + tx) * TileDrawSize.x, (rowBase + terrainIdx) * TileDrawSize.y}, TileDrawSize}, tint);
+
+			if (terrainIdx != 1)
+			{
+				const int maskClear = computeMask([](int idx) { return idx == 1; });
+				if (maskClear != 0)
+				{
+					renderer.drawSubImage(mTileset, position, NAS2D::Rectangle{{maskClear * TileDrawSize.x, (blendBase + 0) * TileDrawSize.y}, TileDrawSize}, tint);
+				}
+			}
+			if (terrainIdx == 1)
+			{
+				const int maskRoughUp = computeMask([](int idx) { return idx >= 2; });
+				if (maskRoughUp != 0)
+				{
+					renderer.drawSubImage(mTileset, position, NAS2D::Rectangle{{maskRoughUp * TileDrawSize.x, (blendBase + 1) * TileDrawSize.y}, TileDrawSize}, tint);
+				}
+			}
+			if (terrainIdx >= 3)
+			{
+				const int maskRough = computeMask([](int idx) { return idx == 2; });
+				if (maskRough != 0)
+				{
+					renderer.drawSubImage(mTileset, position, NAS2D::Rectangle{{maskRough * TileDrawSize.x, (blendBase + 1) * TileDrawSize.y}, TileDrawSize}, tint);
+				}
+			}
+			if (terrainIdx >= 1)
+			{
+				const int maskDozed = computeMask([](int idx) { return idx == 0; });
+				if (maskDozed != 0)
+				{
+					renderer.drawSubImage(mTileset, position, NAS2D::Rectangle{{maskDozed * TileDrawSize.x, (blendBase + 2) * TileDrawSize.y}, TileDrawSize}, tint);
+				}
+			}
+			return;
+		}
+
+		// Legacy v63 16x10 layered fallback
+		renderer.drawSubImage(mTileset, position, NAS2D::Rectangle{{(ty * 4 + tx) * TileDrawSize.x, (rowBase + 1) * TileDrawSize.y}, TileDrawSize}, tint);
 		if (terrainIdx == 0)
 		{
 			const int mask = computeMask([](int idx) { return idx == 0; });
 			renderer.drawSubImage(mTileset, position, NAS2D::Rectangle{{mask * TileDrawSize.x, (rowBase + 0) * TileDrawSize.y}, TileDrawSize}, tint);
 		}
-		// Layer 2b: Alpha-feathered rocky foothills overlay (>= Rough)
 		if (terrainIdx >= 2)
 		{
 			const int mask = computeMask([](int idx) { return idx >= 2; });
 			renderer.drawSubImage(mTileset, position, NAS2D::Rectangle{{mask * TileDrawSize.x, (rowBase + 2) * TileDrawSize.y}, TileDrawSize}, tint);
 		}
-		// Layer 2c: Alpha-feathered canyon ridges overlay (>= Difficult)
 		if (terrainIdx >= 3)
 		{
 			const int mask = computeMask([](int idx) { return idx >= 3; });
 			renderer.drawSubImage(mTileset, position, NAS2D::Rectangle{{mask * TileDrawSize.x, (rowBase + 3) * TileDrawSize.y}, TileDrawSize}, tint);
 		}
-		// Layer 2d: Alpha-feathered towering peaks overlay (== Impassable)
 		if (terrainIdx == 4)
 		{
 			const int mask = computeMask([](int idx) { return idx == 4; });

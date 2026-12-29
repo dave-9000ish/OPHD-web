@@ -1,21 +1,29 @@
 #!/usr/bin/env python3
-"""Generate Factorio-style layered seamless procedural terrain tilesets for OutpostHD (v63).
+"""Generate Factorio-style 2048x1024 (16x16) procedural terrain tilesets inspired by
+real ESA/DLR Mars HRSC Iani Chaos / Margaritifer Terra topographic maps (v64).
 
-Outputs seamless 2048x640 RGBA PNG sheets (16 cols x 10 rows of 128x64 isometric tiles):
-  Rows 0..4: Surface     (0=Dozed, 1=Clear, 2=Rough, 3=Difficult, 4=Impassable)
-  Rows 5..9: Underground (5=Dozed, 6=Clear, 7=Rough, 8=Difficult, 9=Impassable)
+Atlas Layout (2048 x 1024 RGBA, 16 cols x 16 rows of 128x64 isometric tiles):
+  Rows 0..4:   Surface 4x4 toroidal base landscapes (col = (y & 3) * 4 + (x & 3))
+                 0 = Dozed      (compacted sienna/slate pad with subtle gravel)
+                 1 = Clear      (wind-swept plains, braided channels, shallow craters)
+                 2 = Rough      (Iani Chaos fractured apron, cellular knobs, talus)
+                 3 = Difficult  (deep chaotic flat-topped stratified mesas & canyons)
+                 4 = Impassable (towering fractured massifs, seam-safe 20px interior lift)
+  Rows 5..9:   Underground 4x4 toroidal base landscapes (same 5 tiers)
+  Rows 10..12: Surface soft organic edge-blend overlays (16-bitmask cols 0..15)
+                 10 = Clear dust-drift tongues onto adjacent non-Clear tiles
+                 11 = Rough talus/scree apron spilling onto Clear & cliff skirts
+                 12 = Dozed compacted soil feathering onto neighboring terrain
+  Rows 13..15: Underground soft organic edge-blend overlays (same 3 blends)
 
-Layered Terrain Stack (drawn back-to-front per tile in DetailMap.cpp):
-  - Layer 1 (always): Clear (rows 1 / 6) -> 4x4 toroidal opaque continuous planet ground.
-  - Layer 2a (Dozed): row 0 / 5 -> 16-bitmask (neighbor == Dozed) alpha-feathered compacted regolith.
-  - Layer 2b (>= Rough): row 2 / 7 -> 16-bitmask (neighbor >= Rough) alpha-feathered rocky foothills.
-  - Layer 2c (>= Difficult): row 3 / 8 -> 16-bitmask (neighbor >= Difficult) alpha-feathered canyon ridges.
-  - Layer 2d (== Impassable): row 4 / 9 -> 16-bitmask (neighbor == Impassable) alpha-feathered towering peaks.
+Bitmask convention (SET bit = neighbor terrain we are blending FROM):
+  bit 0 (1): (+1, 0) shares u = 1 edge
+  bit 1 (2): (-1, 0) shares u = 0 edge
+  bit 2 (4): (0, +1) shares v = 1 edge
+  bit 3 (8): (0, -1) shares v = 0 edge
 
-Fixes over v62:
-  - 4px RGB edge-bleed ((r, g, b, 0)) outside every diamond eliminates WebGL/OpenGL GL_LINEAR dark halos.
-  - Mask-aware ray-marched cast shadows wrap ONLY across connected edges (zero wrap-around shadows).
-  - Seam-safe interior vertical lift keeps tile borders flush while ridges/peaks soar inside each tile.
+Every single one of the 256 cells gets a 4px RGB edge-bleed ((r, g, b, 0)) so
+OpenGL/WebGL GL_LINEAR filtering never creates dark diagonal halos.
 
 Pure Python + Pillow (no numpy required). Writes to assets/tsets/*.png so
 the data/ submodule remains completely untouched.
@@ -32,7 +40,6 @@ from typing import Dict, List, Tuple
 from PIL import Image, ImageDraw
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-REF_MARS = REPO_ROOT / "data" / "tsets" / "mars.png"
 OUT_DIR = REPO_ROOT / "assets" / "tsets"
 
 CELL_W = 128
@@ -40,10 +47,10 @@ CELL_H = 64
 TILE_W = 128
 TILE_H = 55
 COLS = 16
-ROWS = 10
+ROWS = 16
 
-# Normalized top-right sun vector matching original OPHD lighting
-_LX, _LY, _LZ = 0.72, -0.36, 0.59
+# Oblique HRSC-style top-right sun lighting for sharp 3D mesa/canyon relief
+_LX, _LY, _LZ = 0.74, -0.38, 0.55
 _LLEN = math.sqrt(_LX * _LX + _LY * _LY + _LZ * _LZ)
 SUN_X, SUN_Y, SUN_Z = _LX / _LLEN, _LY / _LLEN, _LZ / _LLEN
 
@@ -106,7 +113,7 @@ def periodic_value_noise(x: float, y: float, px: int, py: int, seed: int) -> flo
     return vx0 + (vx1 - vx0) * fy
 
 
-def periodic_fbm(u: float, v: float, base_period: int, octaves: int, seed: int, domain_scale: float = 1.0) -> float:
+def periodic_fbm(u: float, v: float, base_period: int, octaves: int, seed: int, domain_scale: float = 4.0) -> float:
     total = 0.0
     amp = 0.5
     norm = 0.0
@@ -120,7 +127,7 @@ def periodic_fbm(u: float, v: float, base_period: int, octaves: int, seed: int, 
     return total / norm
 
 
-def periodic_ridged_fbm(u: float, v: float, base_period: int, octaves: int, seed: int, domain_scale: float = 1.0) -> float:
+def periodic_ridged_fbm(u: float, v: float, base_period: int, octaves: int, seed: int, domain_scale: float = 4.0) -> float:
     total = 0.0
     amp = 0.55
     weight = 1.0
@@ -137,6 +144,43 @@ def periodic_ridged_fbm(u: float, v: float, base_period: int, octaves: int, seed
         norm += amp
         amp *= 0.5
     return clamp(total / max(norm, 1e-6))
+
+
+def periodic_worley_table(cells: int, seed: int) -> List[List[Tuple[float, float]]]:
+    """Precompute jittered feature points on a toroidal cells x cells grid."""
+    pts = [[(0.0, 0.0)] * cells for _ in range(cells)]
+    for cy in range(cells):
+        for cx in range(cells):
+            jx = 0.14 + 0.72 * hash2(cx, cy, seed + 17)
+            jy = 0.14 + 0.72 * hash2(cx, cy, seed + 53)
+            pts[cy][cx] = (cx + jx, cy + jy)
+    return pts
+
+
+def periodic_worley(u: float, v: float, cells: int, pts: List[List[Tuple[float, float]]], domain_scale: float = 4.0) -> Tuple[float, float]:
+    """Strictly toroidal Worley noise returning (F1, F2 - F1) in roughly [0, 1]."""
+    x = (u / domain_scale) * cells
+    y = (v / domain_scale) * cells
+    ix = math.floor(x)
+    iy = math.floor(y)
+    d1 = 99.0
+    d2 = 99.0
+    for oy in (-1, 0, 1):
+        ny = (iy + oy) % cells
+        wrap_y = (iy + oy) - ny
+        for ox in (-1, 0, 1):
+            nx = (ix + ox) % cells
+            wrap_x = (ix + ox) - nx
+            px, py = pts[ny][nx]
+            dx = (px + wrap_x) - x
+            dy = (py + wrap_y) - y
+            d = math.sqrt(dx * dx + dy * dy)
+            if d < d1:
+                d2 = d1
+                d1 = d
+            elif d < d2:
+                d2 = d
+    return d1, d2 - d1
 
 
 def periodic_craters(
@@ -166,14 +210,14 @@ def periodic_craters(
                 h += (t * t - 1.0) * depth
             elif d < 1.02:
                 t = (d - 0.80) / 0.22
-                rim = math.sin(t * math.pi * 0.5) * depth * 0.48
+                rim = math.sin(t * math.pi * 0.5) * depth * 0.46
                 h += rim
                 rim_out = max(rim_out, math.sin(t * math.pi * 0.5))
             else:
                 t = (d - 1.02) / 0.36
-                e = ((1.0 - t) ** 2) * depth * 0.48
+                e = ((1.0 - t) ** 2) * depth * 0.46
                 h += e
-                rim_out = max(rim_out, (1.0 - t) ** 2 * 0.72)
+                rim_out = max(rim_out, (1.0 - t) ** 2 * 0.70)
     return h, rim_out
 
 
@@ -209,10 +253,7 @@ def screen_to_uv(px: int, py: int) -> Tuple[float, float]:
 
 
 def apply_rgb_edge_bleed(sheet: Image.Image, col_idx: int, row_idx: int, radius: int = 4) -> None:
-    """Propagate RGB from opaque/alpha>0 edge pixels into transparent neighbors with alpha=0.
-
-    Eliminates dark halos caused by OpenGL/WebGL GL_LINEAR sampling (0, 0, 0, 0) outside diamonds.
-    """
+    """Propagate RGB from alpha>0 edge pixels into transparent neighbors with alpha=0."""
     px = sheet.load()
     x0 = col_idx * CELL_W
     y0 = row_idx * CELL_H
@@ -248,119 +289,156 @@ def apply_rgb_edge_bleed(sheet: Image.Image, col_idx: int, row_idx: int, radius:
 PLANETS: Dict[str, Dict] = {
     "mars": {
         "seed": 101,
+        # Authentic ESA/DLR HRSC Iani Chaos / Margaritifer Terra warm terracotta-apricot palette
         "surface": {
-            "dozed_dark": (84.0, 58.0, 42.0),
-            "dozed_light": (146.0, 114.0, 86.0),
-            "clear_dark": (68.0, 46.0, 30.0),
-            "clear_mid": (118.0, 86.0, 58.0),
-            "clear_light": (162.0, 130.0, 84.0),
-            "rock_dark": (66.0, 42.0, 26.0),
-            "rock_mid": (128.0, 96.0, 62.0),
-            "rock_light": (176.0, 152.0, 98.0),
-            "strata_hi": (192.0, 174.0, 122.0),
-            "shadow_tint": (0.85, 0.72, 0.62),
-            "craters": 5,
+            "dozed_dark": (86.0, 56.0, 40.0),
+            "dozed_light": (134.0, 96.0, 70.0),
+            "clear_dark": (96.0, 58.0, 38.0),
+            "clear_mid": (132.0, 84.0, 56.0),
+            "clear_light": (162.0, 108.0, 72.0),
+            "rough_dark": (92.0, 54.0, 36.0),
+            "rough_mid": (138.0, 88.0, 58.0),
+            "rough_light": (176.0, 120.0, 80.0),
+            "diff_dark": (56.0, 30.0, 20.0),
+            "diff_mid": (128.0, 80.0, 52.0),
+            "diff_light": (182.0, 126.0, 86.0),
+            "imp_dark": (48.0, 24.0, 16.0),
+            "imp_mid": (124.0, 76.0, 48.0),
+            "imp_light": (190.0, 134.0, 92.0),
+            "strata_hi": (204.0, 152.0, 108.0),
+            "shadow_tint": (0.86, 0.68, 0.56),
+            "craters": 6,
             "grooves": 0.0,
-            "dunes": 1.0,
-            "ambient": 0.28,
-            "diffuse": 0.96,
-            "shadow_min": 0.22,
+            "channels": 1.0,
+            "ambient": 0.30,
+            "diffuse": 0.94,
+            "shadow_min": 0.24,
         },
         "underground": {
             "dozed_dark": (36.0, 22.0, 16.0),
-            "dozed_light": (88.0, 58.0, 42.0),
+            "dozed_light": (82.0, 54.0, 38.0),
             "clear_dark": (48.0, 30.0, 20.0),
-            "clear_mid": (74.0, 48.0, 34.0),
-            "clear_light": (98.0, 66.0, 46.0),
-            "rock_dark": (44.0, 26.0, 18.0),
-            "rock_mid": (86.0, 56.0, 38.0),
-            "rock_light": (122.0, 84.0, 58.0),
-            "strata_hi": (136.0, 96.0, 68.0),
-            "shadow_tint": (0.82, 0.70, 0.64),
+            "clear_mid": (74.0, 46.0, 32.0),
+            "clear_light": (98.0, 64.0, 44.0),
+            "rough_dark": (40.0, 24.0, 16.0),
+            "rough_mid": (78.0, 50.0, 34.0),
+            "rough_light": (110.0, 72.0, 48.0),
+            "diff_dark": (34.0, 20.0, 14.0),
+            "diff_mid": (74.0, 46.0, 32.0),
+            "diff_light": (116.0, 76.0, 52.0),
+            "imp_dark": (28.0, 16.0, 12.0),
+            "imp_mid": (70.0, 44.0, 30.0),
+            "imp_light": (122.0, 82.0, 56.0),
+            "strata_hi": (138.0, 96.0, 66.0),
+            "shadow_tint": (0.82, 0.68, 0.62),
             "craters": 0,
             "grooves": 0.20,
-            "dunes": 0.0,
-            "ambient": 0.28,
-            "diffuse": 0.94,
-            "shadow_min": 0.22,
+            "channels": 0.0,
+            "ambient": 0.30,
+            "diffuse": 0.92,
+            "shadow_min": 0.24,
         },
     },
     "mercury": {
         "seed": 202,
         "surface": {
             "dozed_dark": (84.0, 94.0, 104.0),
-            "dozed_light": (128.0, 138.0, 150.0),
-            "clear_dark": (50.0, 58.0, 66.0),
-            "clear_mid": (86.0, 96.0, 106.0),
-            "clear_light": (132.0, 142.0, 154.0),
-            "rock_dark": (42.0, 48.0, 56.0),
-            "rock_mid": (92.0, 102.0, 114.0),
-            "rock_light": (148.0, 158.0, 170.0),
-            "strata_hi": (166.0, 176.0, 188.0),
+            "dozed_light": (126.0, 136.0, 148.0),
+            "clear_dark": (54.0, 62.0, 70.0),
+            "clear_mid": (88.0, 98.0, 108.0),
+            "clear_light": (128.0, 138.0, 150.0),
+            "rough_dark": (44.0, 50.0, 58.0),
+            "rough_mid": (92.0, 102.0, 114.0),
+            "rough_light": (140.0, 150.0, 162.0),
+            "diff_dark": (34.0, 40.0, 48.0),
+            "diff_mid": (86.0, 96.0, 108.0),
+            "diff_light": (148.0, 158.0, 170.0),
+            "imp_dark": (28.0, 32.0, 40.0),
+            "imp_mid": (82.0, 92.0, 104.0),
+            "imp_light": (158.0, 168.0, 180.0),
+            "strata_hi": (172.0, 182.0, 194.0),
             "shadow_tint": (0.76, 0.80, 0.88),
             "craters": 24,
             "grooves": 0.0,
-            "dunes": 0.0,
-            "ambient": 0.24,
-            "diffuse": 1.04,
-            "shadow_min": 0.18,
+            "channels": 0.0,
+            "ambient": 0.26,
+            "diffuse": 1.00,
+            "shadow_min": 0.20,
         },
         "underground": {
             "dozed_dark": (34.0, 40.0, 48.0),
-            "dozed_light": (82.0, 92.0, 104.0),
+            "dozed_light": (78.0, 88.0, 100.0),
             "clear_dark": (44.0, 52.0, 60.0),
             "clear_mid": (68.0, 78.0, 88.0),
             "clear_light": (92.0, 102.0, 114.0),
-            "rock_dark": (38.0, 44.0, 52.0),
-            "rock_mid": (78.0, 88.0, 100.0),
-            "rock_light": (118.0, 128.0, 140.0),
-            "strata_hi": (134.0, 144.0, 156.0),
+            "rough_dark": (36.0, 42.0, 50.0),
+            "rough_mid": (74.0, 84.0, 96.0),
+            "rough_light": (106.0, 116.0, 128.0),
+            "diff_dark": (30.0, 36.0, 44.0),
+            "diff_mid": (70.0, 80.0, 92.0),
+            "diff_light": (114.0, 124.0, 136.0),
+            "imp_dark": (26.0, 30.0, 38.0),
+            "imp_mid": (66.0, 76.0, 88.0),
+            "imp_light": (122.0, 132.0, 144.0),
+            "strata_hi": (136.0, 146.0, 158.0),
             "shadow_tint": (0.78, 0.82, 0.90),
             "craters": 0,
             "grooves": 0.15,
-            "dunes": 0.0,
-            "ambient": 0.26,
-            "diffuse": 0.96,
-            "shadow_min": 0.20,
+            "channels": 0.0,
+            "ambient": 0.28,
+            "diffuse": 0.94,
+            "shadow_min": 0.22,
         },
     },
     "ganymede": {
         "seed": 303,
         "surface": {
             "dozed_dark": (78.0, 90.0, 86.0),
-            "dozed_light": (122.0, 140.0, 134.0),
-            "clear_dark": (48.0, 56.0, 54.0),
+            "dozed_light": (120.0, 136.0, 130.0),
+            "clear_dark": (50.0, 58.0, 56.0),
             "clear_mid": (82.0, 96.0, 92.0),
-            "clear_light": (128.0, 148.0, 142.0),
-            "rock_dark": (40.0, 48.0, 46.0),
-            "rock_mid": (86.0, 100.0, 96.0),
-            "rock_light": (146.0, 170.0, 162.0),
-            "strata_hi": (168.0, 192.0, 184.0),
+            "clear_light": (124.0, 144.0, 138.0),
+            "rough_dark": (42.0, 50.0, 48.0),
+            "rough_mid": (86.0, 100.0, 96.0),
+            "rough_light": (136.0, 160.0, 152.0),
+            "diff_dark": (34.0, 42.0, 40.0),
+            "diff_mid": (82.0, 96.0, 92.0),
+            "diff_light": (146.0, 170.0, 162.0),
+            "imp_dark": (26.0, 34.0, 32.0),
+            "imp_mid": (78.0, 92.0, 88.0),
+            "imp_light": (156.0, 182.0, 174.0),
+            "strata_hi": (174.0, 198.0, 190.0),
             "shadow_tint": (0.74, 0.84, 0.84),
-            "craters": 12,
+            "craters": 10,
             "grooves": 1.0,
-            "dunes": 0.0,
-            "ambient": 0.26,
-            "diffuse": 1.00,
-            "shadow_min": 0.20,
+            "channels": 0.0,
+            "ambient": 0.28,
+            "diffuse": 0.98,
+            "shadow_min": 0.22,
         },
         "underground": {
             "dozed_dark": (34.0, 40.0, 38.0),
-            "dozed_light": (80.0, 92.0, 88.0),
+            "dozed_light": (76.0, 88.0, 84.0),
             "clear_dark": (44.0, 52.0, 50.0),
             "clear_mid": (66.0, 76.0, 74.0),
             "clear_light": (90.0, 104.0, 100.0),
-            "rock_dark": (36.0, 44.0, 42.0),
-            "rock_mid": (76.0, 90.0, 86.0),
-            "rock_light": (116.0, 134.0, 128.0),
-            "strata_hi": (132.0, 152.0, 146.0),
+            "rough_dark": (36.0, 44.0, 42.0),
+            "rough_mid": (72.0, 86.0, 82.0),
+            "rough_light": (106.0, 124.0, 118.0),
+            "diff_dark": (30.0, 38.0, 36.0),
+            "diff_mid": (68.0, 82.0, 78.0),
+            "diff_light": (114.0, 132.0, 126.0),
+            "imp_dark": (26.0, 32.0, 30.0),
+            "imp_mid": (64.0, 78.0, 74.0),
+            "imp_light": (122.0, 142.0, 136.0),
+            "strata_hi": (136.0, 156.0, 150.0),
             "shadow_tint": (0.76, 0.84, 0.84),
             "craters": 0,
             "grooves": 0.35,
-            "dunes": 0.0,
-            "ambient": 0.26,
-            "diffuse": 0.96,
-            "shadow_min": 0.20,
+            "channels": 0.0,
+            "ambient": 0.28,
+            "diffuse": 0.94,
+            "shadow_min": 0.22,
         },
     },
 }
@@ -384,8 +462,8 @@ def shade_pixel(
     lum = (pal["ambient"] + direct) * ao
     st = pal["shadow_tint"]
     sh = 1.0 - clamp(ndotl * cast_shadow)
-    r = int(clamp(rgb[0] * lum * (1.0 - sh * (1.0 - st[0])) + 14.0 * ndotl * cast_shadow, 0.0, 255.0))
-    g = int(clamp(rgb[1] * lum * (1.0 - sh * (1.0 - st[1])) + 10.0 * ndotl * cast_shadow, 0.0, 255.0))
+    r = int(clamp(rgb[0] * lum * (1.0 - sh * (1.0 - st[0])) + 12.0 * ndotl * cast_shadow, 0.0, 255.0))
+    g = int(clamp(rgb[1] * lum * (1.0 - sh * (1.0 - st[1])) + 7.0 * ndotl * cast_shadow, 0.0, 255.0))
     b = int(clamp(rgb[2] * lum * (1.0 - sh * (1.0 - st[2])), 0.0, 255.0))
     return (r, g, b, alpha)
 
@@ -409,159 +487,19 @@ def ray_shadow_toroidal(
         diff = hgrid[sy][sx] - (h0 + s * sun_slope)
         if diff > max_occ:
             max_occ = diff
-    occ = clamp(max_occ * 6.5, 0.0, 1.0)
+    occ = clamp(max_occ * 6.0, 0.0, 1.0)
     return 1.0 - occ * (1.0 - shadow_min)
 
 
-def ray_shadow_masked(
-    hgrid: List[List[float]],
-    ix: int,
-    iy: int,
-    n: int,
-    mask: int,
-    steps: int,
-    step_scale: float,
-    sun_slope: float,
-    shadow_min: float,
-) -> float:
-    """Wrap ray samples ONLY across connected edges (bit set); stop at unconnected edges."""
-    h0 = hgrid[iy][ix]
-    max_occ = 0.0
-    for s in range(1, steps + 1):
-        dist = s * step_scale
-        sx = ix + SUN_DU * dist
-        sy = iy + SUN_DV * dist
-        # Check X (u) boundaries
-        if sx >= n:
-            if not (mask & 1):
-                break
-            sx -= n
-        elif sx < 0:
-            if not (mask & 2):
-                break
-            sx += n
-        # Check Y (v) boundaries
-        if sy >= n:
-            if not (mask & 4):
-                break
-            sy -= n
-        elif sy < 0:
-            if not (mask & 8):
-                break
-            sy += n
-        isx = max(0, min(n - 1, int(sx)))
-        isy = max(0, min(n - 1, int(sy)))
-        diff = hgrid[isy][isx] - (h0 + s * sun_slope)
-        if diff > max_occ:
-            max_occ = diff
-    occ = clamp(max_occ * 6.5, 0.0, 1.0)
-    return 1.0 - occ * (1.0 - shadow_min)
-
-
-def connectivity_envelope(u: float, v: float, mask: int, edge_fade: float, perturb: float) -> float:
-    """Keep connected edges seamless (=1.0), taper unconnected edges with organic rounded corners."""
-    conn_dist = 1.0
-    if mask & 1:
-        conn_dist = min(conn_dist, 1.0 - u)
-    if mask & 2:
-        conn_dist = min(conn_dist, u)
-    if mask & 4:
-        conn_dist = min(conn_dist, 1.0 - v)
-    if mask & 8:
-        conn_dist = min(conn_dist, v)
-    p_weight = smoothstep(0.0, 0.24, conn_dist) if mask != 0 else 1.0
-    p = (perturb - 0.5) * 0.28 * p_weight
-
-    d_pos_u = (1.0 - u) if not (mask & 1) else 1.0
-    d_neg_u = u if not (mask & 2) else 1.0
-    d_pos_v = (1.0 - v) if not (mask & 4) else 1.0
-    d_neg_v = v if not (mask & 8) else 1.0
-
-    du = min(d_pos_u, d_neg_u)
-    dv = min(d_pos_v, d_neg_v)
-    if du < edge_fade and dv < edge_fade:
-        qx = (edge_fade - du) / edge_fade
-        qy = (edge_fade - dv) / edge_fade
-        dist = edge_fade * (1.0 - math.sqrt(qx * qx + qy * qy))
-    else:
-        dist = min(du, dv)
-    return smoothstep(0.0, edge_fade, dist + p)
-
-
-def build_clear_toroidal_row(
+def slice_toroidal_row(
     sheet: Image.Image,
     row_idx: int,
-    pal: Dict,
-    seed: int,
+    rgba_grid: List[List[Tuple[int, int, int, int]]],
+    n: int,
     dmask: List[List[bool]],
-    craters: List[Tuple[float, float, float, float]],
-    is_underground: bool,
+    hgrid: List[List[float]] | None = None,
+    max_lift: float = 0.0,
 ) -> None:
-    """Build 256x256 strictly toroidal continuous Clear planet ground (Layer 1)."""
-    n = 256
-    domain = 4.0
-    h_clear = [[0.0] * n for _ in range(n)]
-    c_clear = [[(0.0, 0.0, 0.0)] * n for _ in range(n)]
-
-    for iy in range(n):
-        v = (iy / n) * domain
-        for ix in range(n):
-            u = (ix / n) * domain
-            macro = periodic_fbm(u, v, base_period=4, octaves=3, seed=seed + 11, domain_scale=domain)
-            mid = periodic_fbm(u, v, base_period=12, octaves=3, seed=seed + 37, domain_scale=domain)
-            ridged = periodic_ridged_fbm(u, v, base_period=8, octaves=3, seed=seed + 59, domain_scale=domain)
-            grit = periodic_value_noise((u / domain) * 64.0, (v / domain) * 64.0, 64, 64, seed + 83)
-            micro = periodic_value_noise((u / domain) * 128.0, (v / domain) * 128.0, 128, 128, seed + 107)
-
-            h = macro * 0.34 + mid * 0.30 + ridged * 0.20 + grit * 0.10 + micro * 0.06
-            if pal["dunes"] > 0.0:
-                warp = periodic_fbm(u, v, base_period=4, octaves=2, seed=seed + 19, domain_scale=domain)
-                phase = ((u * 2.0 + v * 1.2) / domain) * 2.0 * math.pi * 4.0
-                dune = 0.5 + 0.5 * math.sin(phase + warp * 2.8)
-                h += (dune ** 1.25 - 0.5) * 0.22 * pal["dunes"]
-            groove_val = 0.0
-            if pal["grooves"] > 0.0:
-                gwarp = periodic_fbm(u, v, base_period=4, octaves=3, seed=seed + 53, domain_scale=domain)
-                phase = ((u * 1.0 - v * 1.0) / domain) * 2.0 * math.pi * 2.0
-                groove_val = 0.5 + 0.5 * math.sin(phase + gwarp * 3.2)
-                h += (groove_val - 0.5) * 0.12 * pal["grooves"]
-            crater_rim = 0.0
-            if craters:
-                ch, crater_rim = periodic_craters(u, v, domain, craters)
-                h += ch * 0.85
-
-            t_col = clamp(macro * 0.40 + mid * 0.35 + grit * 0.25)
-            col = lerp_rgb(pal["clear_dark"], pal["clear_mid"], smoothstep(0.18, 0.58, t_col))
-            col = lerp_rgb(col, pal["clear_light"], smoothstep(0.52, 0.88, ridged * 0.55 + t_col * 0.45))
-            if crater_rim > 0.0:
-                col = lerp_rgb(col, pal["clear_light"], crater_rim * 0.42)
-            if pal["grooves"] > 0.0:
-                col = lerp_rgb(col, pal["strata_hi"], (groove_val - 0.5) * 0.12 * pal["grooves"])
-            col = lerp_rgb(col, pal["clear_light"], smoothstep(0.76, 0.96, micro) * 0.22)
-            col = lerp_rgb(col, pal["clear_dark"], smoothstep(0.76, 0.96, 1.0 - micro) * 0.18)
-
-            h_clear[iy][ix] = h
-            c_clear[iy][ix] = col
-
-    rgba_clear = [[(0, 0, 0, 255)] * n for _ in range(n)]
-    clear_strength = 4.2 if is_underground else 7.8
-    for iy in range(n):
-        im1 = (iy - 1) % n
-        ip1 = (iy + 1) % n
-        for ix in range(n):
-            jm1 = (ix - 1) % n
-            jp1 = (ix + 1) % n
-            dhdu = (h_clear[iy][jp1] - h_clear[iy][jm1]) * 0.5 * clear_strength
-            dhdv = (h_clear[ip1][ix] - h_clear[im1][ix]) * 0.5 * clear_strength
-            gx = (dhdu - dhdv) * 0.7
-            gy = (dhdu + dhdv) * 0.7
-            cs = ray_shadow_toroidal(
-                h_clear, ix, iy, n,
-                steps=6, step_scale=1.6, sun_slope=0.042 if not is_underground else 0.055,
-                shadow_min=0.38 if is_underground else 0.32,
-            )
-            rgba_clear[iy][ix] = shade_pixel(c_clear[iy][ix], -gx, -gy, 1.0, pal, cast_shadow=cs)
-
     px_out = sheet.load()
     y_off = row_idx * CELL_H
     for ty in range(4):
@@ -575,76 +513,71 @@ def build_clear_toroidal_row(
                     u, v = screen_to_uv(px, py)
                     sx = int(((tx + u) % 4.0) / 4.0 * n) % n
                     sy = int(((ty + v) % 4.0) / 4.0 * n) % n
-                    px_out[x_off + px, y_off + py] = rgba_clear[sy][sx]
+                    rgba = rgba_grid[sy][sx]
+                    if max_lift > 0.0 and hgrid is not None:
+                        # Strictly seam-safe interior vertical lift (zero displacement on all tile edges)
+                        edge_dist = min(u, 1.0 - u, v, 1.0 - v)
+                        seam_safe = smoothstep(0.0, 0.22, edge_dist)
+                        lift = int(round(clamp(hgrid[sy][sx], 0.0, 1.1) * max_lift * seam_safe))
+                        top_y = max(0, py - lift)
+                        if lift <= 0:
+                            px_out[x_off + px, y_off + py] = rgba
+                        else:
+                            for fy in range(top_y, py + 1):
+                                if fy == top_y:
+                                    px_out[x_off + px, y_off + fy] = rgba
+                                else:
+                                    frac = (fy - top_y) / max(1, lift)
+                                    band = 0.94 + 0.06 * math.sin((fy + sx) * 0.55)
+                                    cliff_dim = (0.82 + 0.16 * (1.0 - frac)) * band
+                                    px_out[x_off + px, y_off + fy] = (
+                                        int(rgba[0] * cliff_dim),
+                                        int(rgba[1] * cliff_dim),
+                                        int(rgba[2] * cliff_dim),
+                                        255,
+                                    )
+                    else:
+                        px_out[x_off + px, y_off + py] = rgba
             apply_rgb_edge_bleed(sheet, col_idx, row_idx, radius=4)
 
 
-def build_dozed_bitmask_row(
+def edge_blend_alpha(u: float, v: float, mask: int, fade: float, warp: float) -> float:
+    """SET bit means blend FROM that neighboring terrain (alpha high on edge, fades inward)."""
+    if mask == 0:
+        return 0.0
+    d = 1.0
+    if mask & 1:
+        d = min(d, 1.0 - u)
+    if mask & 2:
+        d = min(d, u)
+    if mask & 4:
+        d = min(d, 1.0 - v)
+    if mask & 8:
+        d = min(d, v)
+    # Organic wind-blown tongue perturbation (kept gentle right on the edge so contact stays cohesive)
+    edge_w = smoothstep(0.0, 0.12, d)
+    shifted = d + (warp - 0.5) * 0.28 * edge_w
+    return 1.0 - smoothstep(0.02, fade, shifted)
+
+
+def build_blend_row(
     sheet: Image.Image,
     row_idx: int,
-    pal: Dict,
-    seed: int,
+    src_rgba: List[List[Tuple[int, int, int, int]]],
+    n: int,
     dmask: List[List[bool]],
-    is_underground: bool,
+    seed: int,
+    fade: float,
+    max_alpha: int,
 ) -> None:
-    """Build 16-bitmask alpha-feathered compacted regolith Dozed overlay (Layer 2a)."""
-    n = 96
+    """Build 16-bitmask soft organic edge-blend overlay sampling seamlessly from src_rgba."""
     px_out = sheet.load()
     y_off = row_idx * CELL_H
 
-    mottle_g = [[0.0] * n for _ in range(n)]
-    mid_g = [[0.0] * n for _ in range(n)]
-    grit_g = [[0.0] * n for _ in range(n)]
-    micro_g = [[0.0] * n for _ in range(n)]
-    h_g = [[0.0] * n for _ in range(n)]
-    c_g = [[(0.0, 0.0, 0.0)] * n for _ in range(n)]
-
-    for iy in range(n):
-        v = iy / n
-        for ix in range(n):
-            u = ix / n
-            mottle = periodic_fbm(u, v, base_period=2, octaves=3, seed=seed + 151, domain_scale=1.0)
-            mid = periodic_fbm(u, v, base_period=4, octaves=3, seed=seed + 37, domain_scale=1.0)
-            grit = periodic_value_noise(u * 16.0, v * 16.0, 16, 16, seed + 83)
-            micro = periodic_value_noise(u * 32.0, v * 32.0, 32, 32, seed + 107)
-            patch = smoothstep(0.26, 0.74, mottle * 0.65 + mid * 0.35)
-            tracks = 0.5 + 0.5 * math.sin(u * 2.0 * math.pi * 4.0 + (mottle - 0.5) * 0.8)
-
-            h = (patch - 0.5) * 0.05 + (grit - 0.5) * 0.10 + (micro - 0.5) * 0.06 + (tracks - 0.5) * 0.020
-            dcol = lerp_rgb(pal["dozed_dark"], pal["dozed_light"], patch * (0.48 if is_underground else 0.54))
-            dcol = lerp_rgb(dcol, pal["dozed_light"], smoothstep(0.66, 0.92, grit) * 0.24)
-            dcol = lerp_rgb(dcol, pal["dozed_dark"], smoothstep(0.68, 0.92, 1.0 - micro) * 0.22)
-            dcol = lerp_rgb(dcol, (dcol[0] * 1.06, dcol[1] * 1.04, dcol[2] * 1.02), tracks * 0.08)
-
-            mottle_g[iy][ix] = mottle
-            mid_g[iy][ix] = mid
-            grit_g[iy][ix] = grit
-            micro_g[iy][ix] = micro
-            h_g[iy][ix] = h
-            c_g[iy][ix] = dcol
-
-    dozed_pal = dict(pal)
-    dozed_pal["ambient"] = pal["ambient"] + 0.16
-    dozed_pal["diffuse"] = pal["diffuse"] * 0.78
-    strength = 3.2 if is_underground else 4.0
-
-    # Base shaded RGB grid (strictly 1-periodic so connected edges match identically)
-    rgb_g = [[(0, 0, 0)] * n for _ in range(n)]
-    for iy in range(n):
-        im1 = (iy - 1) % n
-        ip1 = (iy + 1) % n
-        for ix in range(n):
-            jm1 = (ix - 1) % n
-            jp1 = (ix + 1) % n
-            dhdu = (h_g[iy][jp1] - h_g[iy][jm1]) * 0.5 * strength
-            dhdv = (h_g[ip1][ix] - h_g[im1][ix]) * 0.5 * strength
-            gx = (dhdu - dhdv) * 0.7
-            gy = (dhdu + dhdv) * 0.7
-            r, g, b, _ = shade_pixel(c_g[iy][ix], -gx, -gy, 1.0, dozed_pal, cast_shadow=1.0)
-            rgb_g[iy][ix] = (r, g, b)
-
-    # Interior alpha ~218 lets subtle 4x4 toroidal Layer 1 variation breathe through
+    # Use a 1-periodic sub-tile region of src_rgba so blending feels crisp & detailed
     for mask in range(16):
+        if mask == 0:
+            continue
         x_off = mask * CELL_W
         for py in range(CELL_H):
             for px in range(CELL_W):
@@ -653,201 +586,206 @@ def build_dozed_bitmask_row(
                 u, v = screen_to_uv(px, py)
                 cu = clamp(u)
                 cv = clamp(v)
-                sx = min(n - 1, int(cu * (n - 1)))
-                sy = min(n - 1, int(cv * (n - 1)))
-                env = connectivity_envelope(cu, cv, mask, edge_fade=0.30, perturb=mid_g[sy][sx])
-                # Dusty feathering on unconnected edges -> zero knife-edge brown rectangles!
-                alpha = int(clamp(188.0 * smoothstep(0.0, 0.85, env), 0.0, 188.0))
-                if alpha > 0:
-                    r, g, b = rgb_g[sy][sx]
-                    px_out[x_off + px, y_off + py] = (r, g, b, alpha)
+                warp = periodic_fbm(cu, cv, base_period=3, octaves=3, seed=seed + mask * 13, domain_scale=1.0)
+                af = edge_blend_alpha(cu, cv, mask, fade=fade, warp=warp)
+                alpha = int(clamp(af * max_alpha, 0.0, 255.0))
+                if alpha <= 0:
+                    continue
+                # Sample crisp texel from the shared toroidal source landscape
+                sx = int(((mask & 3) + cu) / 4.0 * n) % n
+                sy = int((((mask >> 2) & 3) + cv) / 4.0 * n) % n
+                r, g, b, _ = src_rgba[sy][sx]
+                px_out[x_off + px, y_off + py] = (r, g, b, alpha)
         apply_rgb_edge_bleed(sheet, mask, row_idx, radius=4)
 
 
-def build_feature_bitmask_row(
-    sheet: Image.Image,
-    row_idx: int,
-    terrain_kind: str,
+def build_layer_textures(
     pal: Dict,
     seed: int,
-    dmask: List[List[bool]],
-    is_underground: bool,
-) -> None:
-    """Build 16-bitmask alpha-feathered Rough/Difficult/Impassable overlays (Layers 2b/2c/2d)."""
-    n = 96
-    px_out = sheet.load()
-    y_off = row_idx * CELL_H
+    is_ug: bool,
+) -> Tuple[
+    List[List[Tuple[int, int, int, int]]],
+    List[List[Tuple[int, int, int, int]]],
+    List[List[Tuple[int, int, int, int]]],
+    List[List[Tuple[int, int, int, int]]],
+    List[List[Tuple[int, int, int, int]]],
+    List[List[float]],
+]:
+    """Generate 256x256 strictly toroidal RGBA textures for all 5 tiers at once."""
+    n = 256
+    domain = 4.0
 
-    if is_underground:
-        if terrain_kind == "rough":
-            max_lift, strength, sun_slope = 2.0, 9.0, 0.045
-        elif terrain_kind == "difficult":
-            max_lift, strength, sun_slope = 5.0, 11.5, 0.052
-        else:
-            max_lift, strength, sun_slope = 8.0, 13.0, 0.058
-    else:
-        if terrain_kind == "rough":
-            max_lift, strength, sun_slope = 6.0, 12.0, 0.042
-        elif terrain_kind == "difficult":
-            max_lift, strength, sun_slope = 16.0, 16.0, 0.048
-        else:
-            max_lift, strength, sun_slope = 28.0, 19.0, 0.052
+    pts_rough_lg = periodic_worley_table(10, seed + 301)
+    pts_rough_sm = periodic_worley_table(18, seed + 353)
+    pts_diff_lg = periodic_worley_table(8, seed + 409)
+    pts_diff_sm = periodic_worley_table(15, seed + 467)
+    pts_imp = periodic_worley_table(6, seed + 523)
 
-    n_low_g = [[0.0] * n for _ in range(n)]
-    n_mid_g = [[0.0] * n for _ in range(n)]
-    n_ridge_g = [[0.0] * n for _ in range(n)]
-    n_grit_g = [[0.0] * n for _ in range(n)]
+    craters = make_crater_list(seed + 77, pal["craters"], domain, 0.14, 0.34, 0.18, 0.42) if pal["craters"] > 0 else []
+
+    h_doz = [[0.0] * n for _ in range(n)]
+    h_clr = [[0.0] * n for _ in range(n)]
+    h_rgh = [[0.0] * n for _ in range(n)]
+    h_dif = [[0.0] * n for _ in range(n)]
+    h_imp = [[0.0] * n for _ in range(n)]
+
+    c_doz = [[(0.0, 0.0, 0.0)] * n for _ in range(n)]
+    c_clr = [[(0.0, 0.0, 0.0)] * n for _ in range(n)]
+    c_rgh = [[(0.0, 0.0, 0.0)] * n for _ in range(n)]
+    c_dif = [[(0.0, 0.0, 0.0)] * n for _ in range(n)]
+    c_imp = [[(0.0, 0.0, 0.0)] * n for _ in range(n)]
 
     for iy in range(n):
-        v = iy / n
+        v = (iy / n) * domain
         for ix in range(n):
-            u = ix / n
-            n_low_g[iy][ix] = periodic_fbm(u, v, base_period=2, octaves=3, seed=seed + 201, domain_scale=1.0)
-            n_mid_g[iy][ix] = periodic_fbm(u, v, base_period=4, octaves=3, seed=seed + 307, domain_scale=1.0)
-            n_ridge_g[iy][ix] = periodic_ridged_fbm(u, v, base_period=2, octaves=4, seed=seed + 419, domain_scale=1.0)
-            n_grit_g[iy][ix] = periodic_value_noise(u * 24.0, v * 24.0, 24, 24, seed + 521)
+            u = (ix / n) * domain
 
-    for mask in range(16):
-        x_off = mask * CELL_W
-        hgrid = [[0.0] * n for _ in range(n)]
-        egrid = [[0.0] * n for _ in range(n)]
+            macro = periodic_fbm(u, v, 4, 3, seed + 11, domain)
+            mid = periodic_fbm(u, v, 8, 3, seed + 37, domain)
+            warp_u = (periodic_fbm(u, v, 4, 2, seed + 61, domain) - 0.5) * 0.42
+            warp_v = (periodic_fbm(u, v, 4, 2, seed + 89, domain) - 0.5) * 0.42
+            wu = (u + warp_u) % domain
+            wv = (v + warp_v) % domain
 
+            ridged = periodic_ridged_fbm(wu, wv, 8, 3, seed + 113, domain)
+            grit = periodic_value_noise((u / domain) * 64.0, (v / domain) * 64.0, 64, 64, seed + 149)
+            micro = periodic_value_noise((u / domain) * 128.0, (v / domain) * 128.0, 128, 128, seed + 173)
+
+            # ---- 0: Dozed (rich tactile compacted regolith pad) ----
+            patch = smoothstep(0.28, 0.72, macro * 0.62 + mid * 0.38)
+            tracks = 0.5 + 0.5 * math.sin(u * 2.0 * math.pi * 2.0 + (macro - 0.5) * 1.1)
+            hd = (patch - 0.5) * 0.06 + (grit - 0.5) * 0.11 + (micro - 0.5) * 0.06 + (tracks - 0.5) * 0.022
+            dc = lerp_rgb(pal["dozed_dark"], pal["dozed_light"], patch * 0.68)
+            dc = lerp_rgb(dc, pal["dozed_light"], smoothstep(0.68, 0.94, grit) * 0.22)
+            dc = lerp_rgb(dc, pal["dozed_dark"], smoothstep(0.68, 0.94, 1.0 - micro) * 0.20)
+            h_doz[iy][ix] = hd
+            c_doz[iy][ix] = dc
+
+            # ---- 1: Clear (broad plains, Ares Vallis braided channels, shallow craters) ----
+            hc = macro * 0.30 + mid * 0.24 + ridged * 0.14 + grit * 0.08 + micro * 0.05
+            chan = 0.0
+            if pal["channels"] > 0.0:
+                # Braided sinuous Ares Vallis outflow channels
+                c_noise = periodic_fbm(wu, wv, 4, 3, seed + 199, domain)
+                chan = 1.0 - abs(2.0 * c_noise - 1.0)
+                chan = smoothstep(0.68, 0.96, chan) * pal["channels"]
+                hc -= chan * 0.14
+            groove = 0.0
+            if pal["grooves"] > 0.0:
+                gp = ((u - v * 0.8) / domain) * 2.0 * math.pi * 2.0 + macro * 2.4
+                groove = 0.5 + 0.5 * math.sin(gp)
+                hc += (groove - 0.5) * 0.12 * pal["grooves"]
+            crater_rim = 0.0
+            if craters:
+                ch, crater_rim = periodic_craters(u, v, domain, craters)
+                hc += ch * 0.72
+
+            tc = clamp(macro * 0.42 + mid * 0.34 + grit * 0.24)
+            cc = lerp_rgb(pal["clear_dark"], pal["clear_mid"], smoothstep(0.16, 0.58, tc))
+            cc = lerp_rgb(cc, pal["clear_light"], smoothstep(0.54, 0.90, tc * 0.65 + ridged * 0.35))
+            if chan > 0.0:
+                cc = lerp_rgb(cc, pal["clear_light"], chan * 0.22)
+            if crater_rim > 0.0:
+                cc = lerp_rgb(cc, pal["clear_light"], crater_rim * 0.34)
+            if pal["grooves"] > 0.0:
+                cc = lerp_rgb(cc, pal["strata_hi"], (groove - 0.5) * 0.14 * pal["grooves"])
+            cc = lerp_rgb(cc, pal["clear_dark"], smoothstep(0.76, 0.96, 1.0 - micro) * 0.16)
+            h_clr[iy][ix] = hc
+            c_clr[iy][ix] = cc
+
+            # ---- 2: Rough (Iani Chaos fractured apron: broken dusty knobs & talus, softer than Difficult canyons) ----
+            _, edge_r1 = periodic_worley(wu, wv, 10, pts_rough_lg, domain)
+            _, edge_r2 = periodic_worley(wu, wv, 18, pts_rough_sm, domain)
+            block1 = smoothstep(0.02, 0.36, edge_r1)
+            block2 = smoothstep(0.02, 0.32, edge_r2)
+            # Modulate density with macro noise so dusty channels wind naturally between broken knob fields
+            field_density = smoothstep(0.22, 0.72, macro * 0.70 + mid * 0.30)
+            mesa_r = clamp((block1 * 0.58 + block2 * 0.42) * (0.38 + 0.80 * field_density))
+            mesa_r = smoothstep(0.04, 0.72, mesa_r) * 0.76 + ridged * 0.16 + grit * 0.10
+            if is_ug:
+                mesa_r = block2 * 0.55 + grit * 0.30 + micro * 0.15
+            rc = lerp_rgb(pal["rough_dark"], pal["rough_mid"], smoothstep(0.08, 0.54, mesa_r))
+            rc = lerp_rgb(rc, pal["rough_light"], smoothstep(0.48, 0.90, mesa_r))
+            if not is_ug:
+                # Dusty terracotta infill between broken rocky knobs so Rough doesn't look like cracked mud
+                rc = lerp_rgb(pal["clear_mid"], rc, smoothstep(0.16, 0.62, mesa_r))
+            h_rgh[iy][ix] = mesa_r
+            c_rgh[iy][ix] = rc
+
+            # ---- 3: Difficult (Deep Iani Chaos chaotic flat-topped stratified mesas & canyons) ----
+            _, edge_d1 = periodic_worley(wu, wv, 8, pts_diff_lg, domain)
+            _, edge_d2 = periodic_worley(wu, wv, 15, pts_diff_sm, domain)
+            # Sharp steep canyon walls dropping into narrow winding ravines
+            plateau1 = smoothstep(0.04, 0.24, edge_d1)
+            plateau2 = smoothstep(0.03, 0.20, edge_d2)
+            mesa_d = clamp(plateau1 * 0.72 + plateau2 * 0.28)
+            mesa_d = smoothstep(0.05, 0.52, mesa_d) * 0.88 + ridged * 0.18 + grit * 0.06
+            if is_ug:
+                # Stepped subterranean rock terraces & deep fissures
+                stepped = math.floor(mesa_d * 4.5) / 4.5 + (mesa_d * 4.5 - math.floor(mesa_d * 4.5)) ** 2.4 / 4.5
+                mesa_d = stepped * 0.88 + grit * 0.12
+            dc2 = lerp_rgb(pal["diff_dark"], pal["diff_mid"], smoothstep(0.06, 0.45, mesa_d))
+            dc2 = lerp_rgb(dc2, pal["diff_light"], smoothstep(0.42, 0.88, mesa_d))
+            # Subtle exposed horizontal sedimentary strata bands along canyon cliffs
+            if not is_ug:
+                strata = 0.5 + 0.5 * math.sin(mesa_d * 30.0 + mid * 2.5)
+                band = smoothstep(0.76, 0.96, strata) * smoothstep(0.18, 0.65, mesa_d) * (1.0 - smoothstep(0.72, 0.92, mesa_d))
+                dc2 = lerp_rgb(dc2, pal["strata_hi"], band * 0.45)
+            h_dif[iy][ix] = mesa_d
+            c_dif[iy][ix] = dc2
+
+            # ---- 4: Impassable (Monumental fractured volcanic/tectonic massifs & soaring peaks) ----
+            _, edge_m = periodic_worley(wu, wv, 6, pts_imp, domain)
+            massif = smoothstep(0.04, 0.34, edge_m)
+            peak = clamp(massif * 0.62 + ridged * 0.48 + mid * 0.14 + grit * 0.06)
+            if is_ug:
+                # Dense convoluted folded subterranean rock walls
+                folded = 1.0 - abs(math.sin((macro * 2.4 + mid * 1.6) * math.pi))
+                peak = clamp(folded * 0.55 + ridged * 0.35 + grit * 0.10)
+            ic = lerp_rgb(pal["imp_dark"], pal["imp_mid"], smoothstep(0.08, 0.44, peak))
+            ic = lerp_rgb(ic, pal["imp_light"], smoothstep(0.40, 0.86, peak))
+            if not is_ug:
+                strata_m = 0.5 + 0.5 * math.sin(peak * 34.0 + macro * 2.8)
+                band_m = smoothstep(0.74, 0.96, strata_m) * smoothstep(0.20, 0.72, peak)
+                ic = lerp_rgb(ic, pal["strata_hi"], band_m * 0.42)
+            h_imp[iy][ix] = peak
+            c_imp[iy][ix] = ic
+
+    def shade_grid(
+        hgrid: List[List[float]],
+        cgrid: List[List[Tuple[float, float, float]]],
+        strength: float,
+        steps: int,
+        sun_slope: float,
+        shadow_min: float,
+        ambient_boost: float = 0.0,
+        diffuse_scale: float = 1.0,
+    ) -> List[List[Tuple[int, int, int, int]]]:
+        out = [[(0, 0, 0, 255)] * n for _ in range(n)]
+        p = dict(pal)
+        p["ambient"] = pal["ambient"] + ambient_boost
+        p["diffuse"] = pal["diffuse"] * diffuse_scale
         for iy in range(n):
-            v = iy / (n - 1)
+            im1 = (iy - 1) % n
+            ip1 = (iy + 1) % n
             for ix in range(n):
-                u = ix / (n - 1)
-                nl = n_low_g[iy][ix]
-                nm = n_mid_g[iy][ix]
-                nr = n_ridge_g[iy][ix]
-                ng = n_grit_g[iy][ix]
-
-                # Only dip toward unconnected edges so connected seams NEVER form V-shaped dark trenches
-                d_u_open = min((1.0 - u) if not (mask & 1) else 1.0, u if not (mask & 2) else 1.0)
-                d_v_open = min((1.0 - v) if not (mask & 4) else 1.0, v if not (mask & 8) else 1.0)
-                interior = smoothstep(0.0, 0.36, min(d_u_open, d_v_open))
-
-                if is_underground:
-                    if terrain_kind == "rough":
-                        env = connectivity_envelope(u, v, mask, edge_fade=0.36, perturb=nm)
-                        h = env * (0.10 + ng * 0.42 + nm * 0.28 + nr * 0.20)
-                    elif terrain_kind == "difficult":
-                        env = connectivity_envelope(u, v, mask, edge_fade=0.40, perturb=nm)
-                        raw = nl * 0.55 + nr * 0.45
-                        stepped = math.floor(raw * 4.5) / 4.5 + (raw * 4.5 - math.floor(raw * 4.5)) ** 2.6 / 4.5
-                        h = (env ** 1.25) * (0.12 + stepped * 0.78 + ng * 0.14)
-                    else:
-                        env = connectivity_envelope(u, v, mask, edge_fade=0.42, perturb=nm)
-                        folded = 1.0 - abs(math.sin((nl * 2.2 + nm * 1.4) * math.pi))
-                        h = (env ** 1.35) * (0.18 + folded * 0.52 + nr * 0.26 + ng * 0.10)
-                else:
-                    if terrain_kind == "rough":
-                        env = connectivity_envelope(u, v, mask, edge_fade=0.40, perturb=nm)
-                        boulder = smoothstep(0.36, 0.84, nr * 0.65 + nm * 0.35)
-                        edge_h = 0.12 + nl * 0.20 + nr * 0.26 + ng * 0.12
-                        crest = interior * boulder * 0.46
-                        h = (env ** 1.20) * (edge_h + crest)
-                    elif terrain_kind == "difficult":
-                        env = connectivity_envelope(u, v, mask, edge_fade=0.44, perturb=nm)
-                        edge_h = 0.16 + (nr ** 1.25) * 0.42 + nl * 0.10 + ng * 0.08
-                        crest = interior * (nr ** 1.35) * 0.58
-                        h = (env ** 1.30) * (edge_h + crest)
-                    else:
-                        env = connectivity_envelope(u, v, mask, edge_fade=0.46, perturb=nm)
-                        edge_h = 0.20 + (nr ** 1.35) * 0.42 + nl * 0.08 + ng * 0.06
-                        crest = interior * (0.16 + (nr ** 1.30) * 0.84) * 0.74
-                        h = (env ** 1.40) * (edge_h + crest)
-
-                hgrid[iy][ix] = h
-                egrid[iy][ix] = env
-
-        # Shade every texel with MASK-AWARE ray-marched cast shadows and alpha feathering
-        cgrid = [[(0, 0, 0, 0)] * n for _ in range(n)]
-        for iy in range(n):
-            im1 = (iy - 1) % n if (mask & 8 or iy > 0) else 0
-            ip1 = (iy + 1) % n if (mask & 4 or iy < n - 1) else n - 1
-            for ix in range(n):
-                jm1 = (ix - 1) % n if (mask & 2 or ix > 0) else 0
-                jp1 = (ix + 1) % n if (mask & 1 or ix < n - 1) else n - 1
-                h = hgrid[iy][ix]
-                env = egrid[iy][ix]
-                nr = n_ridge_g[iy][ix]
-                ng = n_grit_g[iy][ix]
-
-                # Organic alpha feathering over underlying terrain layers
-                if terrain_kind == "rough" and not is_underground:
-                    alpha_f = smoothstep(0.06, 0.56, env * (0.72 + 0.55 * nr))
-                else:
-                    alpha_f = smoothstep(0.05, 0.48, env)
-                alpha = int(clamp(alpha_f * 255.0, 0.0, 255.0))
-                if alpha == 0:
-                    continue
-
+                jm1 = (ix - 1) % n
+                jp1 = (ix + 1) % n
                 dhdu = (hgrid[iy][jp1] - hgrid[iy][jm1]) * 0.5 * strength
                 dhdv = (hgrid[ip1][ix] - hgrid[im1][ix]) * 0.5 * strength
                 gx = (dhdu - dhdv) * 0.7
                 gy = (dhdu + dhdv) * 0.7
+                cs = ray_shadow_toroidal(hgrid, ix, iy, n, steps=steps, step_scale=1.6, sun_slope=sun_slope, shadow_min=shadow_min) if steps > 0 else 1.0
+                out[iy][ix] = shade_pixel(cgrid[iy][ix], -gx, -gy, 1.0, p, cast_shadow=cs)
+        return out
 
-                cs = ray_shadow_masked(
-                    hgrid, ix, iy, n, mask,
-                    steps=10, step_scale=1.6, sun_slope=sun_slope,
-                    shadow_min=pal["shadow_min"],
-                )
+    rgba_doz = shade_grid(h_doz, c_doz, strength=3.2 if is_ug else 4.0, steps=0, sun_slope=0.05, shadow_min=1.0, ambient_boost=0.14, diffuse_scale=0.80)
+    rgba_clr = shade_grid(h_clr, c_clr, strength=4.2 if is_ug else 7.2, steps=6, sun_slope=0.044 if not is_ug else 0.055, shadow_min=0.38 if is_ug else 0.34)
+    rgba_rgh = shade_grid(h_rgh, c_rgh, strength=7.0 if is_ug else 10.5, steps=8, sun_slope=0.042 if not is_ug else 0.048, shadow_min=0.34 if is_ug else 0.36)
+    rgba_dif = shade_grid(h_dif, c_dif, strength=10.5 if is_ug else 18.5, steps=12, sun_slope=0.030 if not is_ug else 0.042, shadow_min=0.24 if is_ug else 0.20)
+    rgba_imp = shade_grid(h_imp, c_imp, strength=12.5 if is_ug else 21.0, steps=14, sun_slope=0.028 if not is_ug else 0.040, shadow_min=0.22 if is_ug else 0.18)
 
-                t_hi = clamp(h * 0.95 + nr * 0.22 + ng * 0.08)
-                rock_col = lerp_rgb(pal["rock_dark"], pal["rock_mid"], smoothstep(0.08, 0.50, t_hi))
-                rock_col = lerp_rgb(rock_col, pal["rock_light"], smoothstep(0.42, 0.92, t_hi))
-
-                if not is_underground and terrain_kind in ("difficult", "impassable"):
-                    strata = 0.5 + 0.5 * math.sin(h * 34.0 + nr * 3.0)
-                    strata_band = smoothstep(0.76, 0.96, strata) * smoothstep(0.20, 0.65, h)
-                    rock_col = lerp_rgb(rock_col, pal["strata_hi"], strata_band * 0.44)
-
-                ao = 1.0 - smoothstep(0.05, 0.50, env) * (0.24 - 0.24 * clamp(h))
-                cgrid[iy][ix] = shade_pixel(rock_col, -gx, -gy, 1.0, pal, cast_shadow=cs, ao=ao, alpha=alpha)
-
-        # Back-to-front column projection with SEAM-SAFE interior vertical lift
-        for py in range(CELL_H):
-            for px in range(CELL_W):
-                if not dmask[py][px]:
-                    continue
-                u, v = screen_to_uv(px, py)
-                cu = clamp(u)
-                cv = clamp(v)
-                sx = min(n - 1, int(cu * (n - 1)))
-                sy = min(n - 1, int(cv * (n - 1)))
-                rgba = cgrid[sy][sx]
-                if rgba[3] == 0:
-                    continue
-
-                if max_lift > 0.0:
-                    # Dampen lift only at unconnected edges (or lightly inside corners) so connected ridges flow seamlessly
-                    seam_u = min((1.0 - cu) if not (mask & 1) else 1.0, cu if not (mask & 2) else 1.0)
-                    seam_v = min((1.0 - cv) if not (mask & 4) else 1.0, cv if not (mask & 8) else 1.0)
-                    seam_safe = smoothstep(0.0, 0.14, min(seam_u, seam_v))
-                    # Clamp connected-edge lift smoothly to avoid clipping across neighbors
-                    conn_clamp = smoothstep(0.0, 0.08, min(cu, 1.0 - cu, cv, 1.0 - cv))
-                    lift = int(round(clamp(hgrid[sy][sx], 0.0, 1.15) * max_lift * seam_safe * (0.35 + 0.65 * conn_clamp)))
-                    top_y = max(0, py - lift)
-                    if lift <= 0:
-                        px_out[x_off + px, y_off + py] = rgba
-                    else:
-                        for fy in range(top_y, py + 1):
-                            if fy == top_y:
-                                px_out[x_off + px, y_off + fy] = rgba
-                            else:
-                                frac = (fy - top_y) / max(1, lift)
-                                band = 0.94 + 0.06 * math.sin((fy + sx) * 0.55)
-                                cliff_dim = (0.82 + 0.16 * (1.0 - frac)) * band
-                                px_out[x_off + px, y_off + fy] = (
-                                    int(rgba[0] * cliff_dim),
-                                    int(rgba[1] * cliff_dim),
-                                    int(rgba[2] * cliff_dim),
-                                    rgba[3],
-                                )
-                else:
-                    px_out[x_off + px, y_off + py] = rgba
-
-        apply_rgb_edge_bleed(sheet, mask, row_idx, radius=4)
+    return rgba_doz, rgba_clr, rgba_rgh, rgba_dif, rgba_imp, h_imp
 
 
 def generate_planet(planet_name: str) -> str:
@@ -859,19 +797,22 @@ def generate_planet(planet_name: str) -> str:
         pal = cfg[layer_name]
         base_seed = cfg["seed"] + depth_idx * 1000
         row_base = depth_idx * 5
+        blend_base = 10 + depth_idx * 3
         is_ug = depth_idx == 1
 
-        craters_4 = (
-            make_crater_list(base_seed + 77, pal["craters"], 4.0, 0.14, 0.34, 0.20, 0.48)
-            if pal["craters"] > 0
-            else []
-        )
+        rgba_doz, rgba_clr, rgba_rgh, rgba_dif, rgba_imp, h_imp = build_layer_textures(pal, base_seed, is_ug)
 
-        build_dozed_bitmask_row(sheet, row_base + 0, pal, base_seed + 10, dmask, is_ug)
-        build_clear_toroidal_row(sheet, row_base + 1, pal, base_seed + 20, dmask, craters_4, is_ug)
-        build_feature_bitmask_row(sheet, row_base + 2, "rough", pal, base_seed + 30, dmask, is_ug)
-        build_feature_bitmask_row(sheet, row_base + 3, "difficult", pal, base_seed + 40, dmask, is_ug)
-        build_feature_bitmask_row(sheet, row_base + 4, "impassable", pal, base_seed + 50, dmask, is_ug)
+        # Rows 0..4 (or 5..9): full 4x4 toroidal base landscapes (zero repetition, zero seam creases!)
+        slice_toroidal_row(sheet, row_base + 0, rgba_doz, 256, dmask)
+        slice_toroidal_row(sheet, row_base + 1, rgba_clr, 256, dmask)
+        slice_toroidal_row(sheet, row_base + 2, rgba_rgh, 256, dmask)
+        slice_toroidal_row(sheet, row_base + 3, rgba_dif, 256, dmask)
+        slice_toroidal_row(sheet, row_base + 4, rgba_imp, 256, dmask, hgrid=h_imp, max_lift=6.0 if is_ug else 20.0)
+
+        # Rows 10..12 (or 13..15): soft organic 16-bitmask edge-blend overlays
+        build_blend_row(sheet, blend_base + 0, rgba_clr, 256, dmask, base_seed + 701, fade=0.44, max_alpha=232)
+        build_blend_row(sheet, blend_base + 1, rgba_rgh, 256, dmask, base_seed + 809, fade=0.42, max_alpha=215)
+        build_blend_row(sheet, blend_base + 2, rgba_doz, 256, dmask, base_seed + 907, fade=0.36, max_alpha=205)
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     out_path = OUT_DIR / f"{planet_name}.png"
@@ -880,22 +821,28 @@ def generate_planet(planet_name: str) -> str:
     return f"{planet_name}: {out_path} ({sheet.size[0]}x{sheet.size[1]}, {size_kb} KiB)"
 
 
-def render_preview_map(sheet_path: Path, depth_row_base: int, title: str, show_hover: bool = True) -> Image.Image:
-    """Composite a 12x12 mixed-terrain map using the EXACT same multi-layer stack as DetailMap.cpp."""
+def render_preview_map(sheet_path: Path, is_ug: bool, title: str, show_hover: bool = True) -> Image.Image:
+    """Composite a 14x14 map with a big 6x6 Rough region using exact DetailMap.cpp rules."""
     sheet = Image.open(sheet_path).convert("RGBA")
+    row_base = 5 if is_ug else 0
+    blend_base = 13 if is_ug else 10
+
+    # 0=Dozed, 1=Clear, 2=Rough (big patch to verify zero repetition!), 3=Difficult, 4=Impassable
     grid = [
-        [1, 1, 1, 2, 2, 3, 3, 4, 4, 3, 1, 1],
-        [1, 1, 2, 2, 3, 3, 4, 4, 4, 3, 2, 1],
-        [1, 1, 1, 2, 2, 3, 3, 3, 2, 2, 1, 1],
-        [1, 0, 0, 0, 1, 1, 2, 2, 1, 1, 1, 1],
-        [1, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 1],
-        [1, 0, 0, 0, 0, 1, 1, 1, 2, 3, 2, 1],
-        [1, 1, 0, 0, 1, 1, 1, 1, 2, 3, 3, 2],
-        [2, 1, 1, 1, 1, 2, 2, 1, 1, 2, 2, 1],
-        [3, 2, 1, 1, 2, 3, 2, 1, 1, 1, 1, 1],
-        [4, 3, 2, 1, 2, 3, 3, 2, 1, 1, 2, 1],
-        [4, 4, 3, 1, 1, 2, 2, 1, 1, 2, 3, 2],
-        [3, 3, 2, 1, 1, 1, 1, 1, 1, 2, 2, 1],
+        [1, 1, 1, 2, 2, 2, 2, 3, 3, 4, 4, 3, 1, 1],
+        [1, 1, 2, 2, 2, 2, 2, 3, 4, 4, 4, 3, 2, 1],
+        [1, 1, 2, 2, 2, 2, 2, 3, 3, 3, 2, 2, 1, 1],
+        [1, 0, 0, 0, 1, 2, 2, 2, 2, 2, 1, 1, 1, 1],
+        [1, 0, 0, 0, 0, 1, 2, 2, 2, 2, 2, 2, 1, 1],
+        [1, 0, 0, 0, 0, 1, 1, 2, 2, 2, 3, 2, 1, 1],
+        [1, 1, 0, 0, 1, 1, 1, 1, 2, 3, 3, 2, 1, 1],
+        [2, 1, 1, 1, 1, 2, 2, 1, 1, 2, 2, 1, 1, 1],
+        [3, 2, 1, 1, 2, 3, 2, 1, 1, 1, 1, 1, 2, 2],
+        [4, 3, 2, 1, 2, 3, 3, 2, 1, 1, 2, 2, 2, 2],
+        [4, 4, 3, 1, 1, 2, 2, 1, 1, 2, 2, 3, 2, 1],
+        [3, 3, 2, 1, 1, 1, 1, 1, 1, 2, 2, 2, 1, 1],
+        [1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 1, 1, 1, 1],
+        [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
     ]
     n = len(grid)
     w = n * TILE_W + 40
@@ -922,35 +869,36 @@ def render_preview_map(sheet_path: Path, depth_row_base: int, title: str, show_h
             px = ox + (x - y) * (TILE_W // 2)
             py = oy + (x + y) * TILE_H // 2
 
-            # Layer 1: Always continuous 4x4 toroidal Clear ground
+            # Base: tile's own 4x4 toroidal landscape
             c_col = ((y & 3) * 4) + (x & 3)
-            c_row = depth_row_base + 1
+            c_row = row_base + t
             canvas.alpha_composite(sheet.crop((c_col * CELL_W, c_row * CELL_H, (c_col + 1) * CELL_W, (c_row + 1) * CELL_H)), (px, py))
 
-            # Layer 2a: Dozed overlay
-            if t == 0:
-                m = calc_mask(x, y, lambda v: v == 0)
-                r = depth_row_base + 0
-                canvas.alpha_composite(sheet.crop((m * CELL_W, r * CELL_H, (m + 1) * CELL_W, (r + 1) * CELL_H)), (px, py))
-            # Layer 2b: >= Rough foothills overlay
-            if t >= 2:
+            # Organic edge-blend overlays matching DetailMap.cpp
+            if t != 1:
+                m = calc_mask(x, y, lambda v: v == 1)
+                if m:
+                    r = blend_base + 0
+                    canvas.alpha_composite(sheet.crop((m * CELL_W, r * CELL_H, (m + 1) * CELL_W, (r + 1) * CELL_H)), (px, py))
+            if t == 1:
                 m = calc_mask(x, y, lambda v: v >= 2)
-                r = depth_row_base + 2
-                canvas.alpha_composite(sheet.crop((m * CELL_W, r * CELL_H, (m + 1) * CELL_W, (r + 1) * CELL_H)), (px, py))
-            # Layer 2c: >= Difficult ridges overlay
+                if m:
+                    r = blend_base + 1
+                    canvas.alpha_composite(sheet.crop((m * CELL_W, r * CELL_H, (m + 1) * CELL_W, (r + 1) * CELL_H)), (px, py))
             if t >= 3:
-                m = calc_mask(x, y, lambda v: v >= 3)
-                r = depth_row_base + 3
-                canvas.alpha_composite(sheet.crop((m * CELL_W, r * CELL_H, (m + 1) * CELL_W, (r + 1) * CELL_H)), (px, py))
-            # Layer 2d: == Impassable peaks overlay
-            if t == 4:
-                m = calc_mask(x, y, lambda v: v == 4)
-                r = depth_row_base + 4
-                canvas.alpha_composite(sheet.crop((m * CELL_W, r * CELL_H, (m + 1) * CELL_W, (r + 1) * CELL_H)), (px, py))
+                m = calc_mask(x, y, lambda v: v == 2)
+                if m:
+                    r = blend_base + 1
+                    canvas.alpha_composite(sheet.crop((m * CELL_W, r * CELL_H, (m + 1) * CELL_W, (r + 1) * CELL_H)), (px, py))
+            if t >= 1:
+                m = calc_mask(x, y, lambda v: v == 0)
+                if m:
+                    r = blend_base + 2
+                    canvas.alpha_composite(sheet.crop((m * CELL_W, r * CELL_H, (m + 1) * CELL_W, (r + 1) * CELL_H)), (px, py))
 
     draw = ImageDraw.Draw(canvas, "RGBA")
     if show_hover:
-        hx, hy = 5, 5
+        hx, hy = 6, 4
         top_x = ox + (hx - hy) * (TILE_W // 2) + CELL_W // 2
         top_y = oy + (hx + hy) * TILE_H // 2 + (CELL_H - TILE_H)
         t_pt = (top_x, top_y)
@@ -975,13 +923,13 @@ def render_preview_map(sheet_path: Path, depth_row_base: int, title: str, show_h
 
 def build_preview_grid(preview_path: Path) -> None:
     panels = [
-        render_preview_map(OUT_DIR / "mars.png", 0, "Mars - Surface (v63 Layered Stack + RGB Edge-Bleed)"),
-        render_preview_map(OUT_DIR / "mars.png", 5, "Mars - Underground"),
-        render_preview_map(OUT_DIR / "mercury.png", 0, "Mercury - Surface"),
-        render_preview_map(OUT_DIR / "ganymede.png", 0, "Ganymede - Surface"),
+        render_preview_map(OUT_DIR / "mars.png", False, "Mars - Surface (v64 Iani Chaos 16x16 Toroidal + Edge Blends)"),
+        render_preview_map(OUT_DIR / "mars.png", True, "Mars - Underground"),
+        render_preview_map(OUT_DIR / "mercury.png", False, "Mercury - Surface"),
+        render_preview_map(OUT_DIR / "ganymede.png", False, "Ganymede - Surface"),
     ]
     pw, ph = panels[0].size
-    scale = 0.65
+    scale = 0.60
     sw, sh = int(pw * scale), int(ph * scale)
     grid_img = Image.new("RGBA", (sw * 2, sh * 2), (8, 10, 14, 255))
     for i, panel in enumerate(panels):
@@ -990,15 +938,15 @@ def build_preview_grid(preview_path: Path) -> None:
     preview_path.parent.mkdir(parents=True, exist_ok=True)
     grid_img.save(preview_path, "PNG", optimize=True)
 
-    close_path = preview_path.with_name("v63_mars_close.png")
+    close_path = preview_path.with_name("v64_mars_close.png")
     panels[0].save(close_path, "PNG", optimize=True)
 
-    # Simulate WebGL GL_LINEAR at 85% zoom then enlarge center 2x to verify zero dark halos
+    # Simulate WebGL GL_LINEAR at 85% zoom over Clear <-> Rough <-> Difficult transitions
     mars_85 = panels[0].resize((int(pw * 0.85), int(ph * 0.85)), Image.Resampling.BILINEAR)
-    cx, cy = mars_85.size[0] // 2, mars_85.size[1] // 2
-    crop = mars_85.crop((cx - 240, cy - 140, cx + 240, cy + 140))
-    zoom_check = crop.resize((960, 560), Image.Resampling.NEAREST)
-    zoom_path = preview_path.with_name("v63_mars_zoom_check.png")
+    cx, cy = mars_85.size[0] // 2 + 40, mars_85.size[1] // 2 - 120
+    crop = mars_85.crop((cx - 260, cy - 150, cx + 260, cy + 150))
+    zoom_check = crop.resize((1040, 600), Image.Resampling.NEAREST)
+    zoom_path = preview_path.with_name("v64_mars_zoom_check.png")
     zoom_check.save(zoom_path, "PNG", optimize=True)
 
     print(f"Preview saved: {preview_path} ({grid_img.size[0]}x{grid_img.size[1]})")
@@ -1007,12 +955,12 @@ def build_preview_grid(preview_path: Path) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Build Factorio-style layered seamless procedural terrain tilesets.")
+    parser = argparse.ArgumentParser(description="Build 2048x1024 Iani Chaos seamless terrain tilesets.")
     parser.add_argument(
         "--preview",
         type=Path,
         default=None,
-        help="Optional output path for rendered layered map previews.",
+        help="Optional output path for rendered map previews.",
     )
     args = parser.parse_args()
 
