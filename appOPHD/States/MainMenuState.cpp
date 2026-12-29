@@ -10,17 +10,23 @@
 
 #include "../UI/MessageBox.h"
 
+#include <libOPHD/EnumDifficulty.h>
+
 #include <NAS2D/Utility.h>
 #include <NAS2D/EnumKeyCode.h>
 #include <NAS2D/EventHandler.h>
 #include <NAS2D/Mixer/Mixer.h>
 #include <NAS2D/Renderer/Renderer.h>
 
+#include <algorithm>
+#include <stdexcept>
+
 
 MainMenuState::MainMenuState() :
 	mBgImage{"sys/mainmenu.png"},
 	buttons{{
 		{constants::MainMenuNewGame, {this, &MainMenuState::onNewGame}},
+		{constants::MainMenuTutorial, {this, &MainMenuState::onTutorial}},
 		{constants::MainMenuContinue, {this, &MainMenuState::onContinueGame}},
 		{constants::MainMenuHelp, {this, &MainMenuState::onHelp}},
 		{constants::MainMenuAbout, {this, &MainMenuState::onAbout}},
@@ -198,6 +204,28 @@ void MainMenuState::onNewGame()
 
 	mFade.fadeOut(constants::FadeSpeed);
 	NAS2D::Utility<NAS2D::Mixer>::get().fadeOutMusic(constants::FadeSpeed);
+}
+
+
+void MainMenuState::onTutorial()
+{
+	if (mFileIoDialog.visible() || mHelpDialog.visible()) { return; }
+
+	try
+	{
+		const auto planets = parsePlanetAttributes("planets/PlanetAttributes.xml");
+		const auto mars = std::ranges::find(planets, PlanetType::Mars, &PlanetAttributes::type);
+		if (mars == planets.end()) { throw std::runtime_error("Mars terrain is missing from the planet catalog."); }
+
+		mReturnState = new GameState(*mars, Difficulty::Beginner, GameMode::Tutorial);
+		disableButtons();
+		mFade.fadeOut(constants::FadeSpeed);
+		NAS2D::Utility<NAS2D::Mixer>::get().fadeOutMusic(constants::FadeSpeed);
+	}
+	catch (const std::exception& error)
+	{
+		doNonFatalErrorMessage("Tutorial unavailable", error.what());
+	}
 }
 
 

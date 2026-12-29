@@ -1185,25 +1185,25 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 		}
 	}
 
-	// Highlight target tile from "Take Me There" with pulsing red diamond border
-	if (mHighlightActive && mHighlightCoord.z == mMapView.currentDepth() && viewRect.contains(mHighlightCoord.xy))
+	const auto target = mTutorialTarget.value_or(mHighlightCoord);
+	if ((mTutorialTarget || mHighlightActive) && target.z == mMapView.currentDepth() && viewRect.contains(target.xy))
 	{
 		const auto elapsed = mHighlightTimer.elapsedTicks().milliseconds;
-		if (elapsed >= mHighlightDurationMs)
+		if (!mTutorialTarget && elapsed >= mHighlightDurationMs)
 		{
 			mHighlightActive = false;
 		}
 		else
 		{
-			const float fade = (elapsed > mHighlightDurationMs - 1000)
+			const float fade = (!mTutorialTarget && elapsed + 1000 > mHighlightDurationMs)
 				? (static_cast<float>(mHighlightDurationMs - elapsed) / 1000.0f)
 				: 1.0f;
 			const float pulse = 0.65f + 0.35f * static_cast<float>(std::sin(tSec * 7.0));
 			const uint8_t alpha = static_cast<uint8_t>(std::clamp(fade * pulse * 255.0f, 0.0f, 255.0f));
-			const NAS2D::Color redMain{255, 72, 72, alpha};
-			const NAS2D::Color redGlow{255, 120, 120, static_cast<uint8_t>(alpha / 2)};
+			const auto border = mTutorialTarget ? NAS2D::Color{255, 220, 92} : NAS2D::Color{255, 72, 72, alpha};
+			const auto outerBorder = mTutorialTarget ? NAS2D::Color{35, 24, 8} : NAS2D::Color{255, 120, 120, static_cast<uint8_t>(alpha / 2)};
 
-			const auto offset = mHighlightCoord.xy - viewRect.position;
+			const auto offset = target.xy - viewRect.position;
 			const auto topPt = mOriginPixelPosition + NAS2D::Vector{(offset.x - offset.y) * TileSize.x / 2, (offset.x + offset.y) * TileSize.y / 2};
 			const auto rightPt = topPt + NAS2D::Vector{TileSize.x / 2, TileSize.y / 2};
 			const auto bottomPt = topPt + NAS2D::Vector{0, TileSize.y};
@@ -1221,21 +1221,21 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 				renderer.drawLine(l, t, col);
 			};
 
-			drawDiamond({0, 0}, redMain);
-			drawDiamond({2, 1}, redMain);
-			drawDiamond({4, 2}, redGlow);
+			drawDiamond({0, 0}, border);
+			drawDiamond({2, 1}, border);
+			drawDiamond({4, 2}, outerBorder);
 
 			// Corner brackets framing the building footprint
 			const NAS2D::Rectangle<int> box{{topPt.x - 44, topPt.y - 26}, {88, 72}};
 			constexpr int arm = 12;
-			renderer.drawLine(box.position, box.position + NAS2D::Vector{arm, 0}, redMain);
-			renderer.drawLine(box.position, box.position + NAS2D::Vector{0, arm}, redMain);
-			renderer.drawLine(box.crossXPoint(), box.crossXPoint() + NAS2D::Vector{-arm, 0}, redMain);
-			renderer.drawLine(box.crossXPoint(), box.crossXPoint() + NAS2D::Vector{0, arm}, redMain);
-			renderer.drawLine(box.crossYPoint(), box.crossYPoint() + NAS2D::Vector{arm, 0}, redMain);
-			renderer.drawLine(box.crossYPoint(), box.crossYPoint() + NAS2D::Vector{0, -arm}, redMain);
-			renderer.drawLine(box.endPoint(), box.endPoint() + NAS2D::Vector{-arm, 0}, redMain);
-			renderer.drawLine(box.endPoint(), box.endPoint() + NAS2D::Vector{0, -arm}, redMain);
+			renderer.drawLine(box.position, box.position + NAS2D::Vector{arm, 0}, border);
+			renderer.drawLine(box.position, box.position + NAS2D::Vector{0, arm}, border);
+			renderer.drawLine(box.crossXPoint(), box.crossXPoint() + NAS2D::Vector{-arm, 0}, border);
+			renderer.drawLine(box.crossXPoint(), box.crossXPoint() + NAS2D::Vector{0, arm}, border);
+			renderer.drawLine(box.crossYPoint(), box.crossYPoint() + NAS2D::Vector{arm, 0}, border);
+			renderer.drawLine(box.crossYPoint(), box.crossYPoint() + NAS2D::Vector{0, -arm}, border);
+			renderer.drawLine(box.endPoint(), box.endPoint() + NAS2D::Vector{-arm, 0}, border);
+			renderer.drawLine(box.endPoint(), box.endPoint() + NAS2D::Vector{0, -arm}, border);
 		}
 	}
 

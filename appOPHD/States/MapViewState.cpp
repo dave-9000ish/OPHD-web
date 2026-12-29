@@ -59,6 +59,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 #include <sstream>
 #include <vector>
 
@@ -68,6 +69,8 @@ extern NAS2D::Point<int> MOUSE_COORDS;
 
 namespace
 {
+	constexpr uint32_t TutorialSeed = 2035;
+
 	// Relative proportion of Ore Deposits with yields {low, med, high}
 	const std::map<PlanetHostility, std::array<int, 3>> HostilityOreDepositYields =
 	{
@@ -210,10 +213,11 @@ MapViewState::MapViewState(GameState& gameState, SavedGameFile& saveGameFile, Ev
 }
 
 
-MapViewState::MapViewState(GameState& gameState, const PlanetAttributes& planetAttributes, Difficulty selectedDifficulty, EventDelegate quitHandler) :
+MapViewState::MapViewState(GameState& gameState, const PlanetAttributes& planetAttributes, Difficulty selectedDifficulty, GameMode mode, EventDelegate quitHandler) :
 	mGameState{gameState},
 	mDifficulty{selectedDifficulty},
-	mTileMap{std::make_unique<TileMap>(planetAttributes.mapImagePath, planetAttributes.maxDepth, planetAttributes.maxOreDeposits, HostilityOreDepositYields.at(planetAttributes.hostility), selectedDifficulty)},
+	mTileMap{std::make_unique<TileMap>(planetAttributes.mapImagePath, planetAttributes.maxDepth, planetAttributes.maxOreDeposits, HostilityOreDepositYields.at(planetAttributes.hostility), selectedDifficulty,
+		mode == GameMode::Tutorial ? std::optional{TutorialSeed} : std::nullopt)},
 	mStructureManager{gameState.structureManager()},
 	mCrimeRateUpdate{mStructureManager, mDifficulty},
 	mCrimeExecution{mDifficulty, {this, &MapViewState::onCrimeEvent}},
@@ -224,6 +228,7 @@ MapViewState::MapViewState(GameState& gameState, const PlanetAttributes& planetA
 	mRobotPool{mStructureManager},
 	mDeployedRobots{mRobotPool.deployedRobots()},
 	mOreHaulRoutes{std::make_unique<OreHaulRoutes>(*mTileMap, mStructureManager)},
+	mTutorialActive{mode == GameMode::Tutorial},
 	mReportsState{gameState.reportsState()},
 	mMapView{std::make_unique<MapView>(*mTileMap)},
 	mMapObjectPicker{mResourcesCount, {this, &MapViewState::onMapObjectSelectionChanged}},
@@ -326,6 +331,11 @@ void MapViewState::initialize()
 	mResourceInfoBar.ignoreGlow(mTurnCount == 0);
 
 	setupUiPositions(renderer.size());
+	if (mTutorialActive)
+	{
+		centerTutorial();
+		refreshTutorial();
+	}
 
 	mReportsState.injectOreHaulRoutes(*mOreHaulRoutes);
 	mReportsState.injectColonyHistory(mColonyHistory);
@@ -534,6 +544,7 @@ void MapViewState::onWindowResized(NAS2D::Vector<int> newSize)
 	mMapDragActive = false;
 	mMapDragMoved = false;
 	setupUiPositions(newSize);
+	if (mTutorialActive) { centerTutorial(); }
 }
 
 
@@ -632,8 +643,7 @@ void MapViewState::onKeyDown(NAS2D::KeyCode key, NAS2D::KeyModifier mod, bool /*
 			break;
 
 		case NAS2D::KeyCode::F2:
-			mFileIoDialog.showSave(constants::SaveGamePath);
-			updateModalActionButtons();
+			onOpenSaveGameDialog();
 			break;
 
 		case NAS2D::KeyCode::F3:
@@ -706,7 +716,7 @@ void MapViewState::onKeyDown(NAS2D::KeyCode key, NAS2D::KeyModifier mod, bool /*
 			break;
 
 		case NAS2D::KeyCode::Enter:
-			if (mBtnTurns.enabled()) { nextTurn(); }
+			if (!mModalWasVisible && mBtnTurns.enabled()) { nextTurn(); }
 			break;
 
 		default:
@@ -731,6 +741,7 @@ void MapViewState::onMouseDown(NAS2D::MouseButton button, NAS2D::Point<int> posi
 
 	if (button == NAS2D::MouseButton::Left)
 	{
+		if (mTutorialActive && onTutorialClick(position)) { return; }
 		if (mTooltipSystemButton.area().contains(position))
 		{
 			onSystemMenu();
@@ -1016,6 +1027,7 @@ void MapViewState::onMouseDoubleClick(NAS2D::MouseButton button, NAS2D::Point<in
 
 	if (button == NAS2D::MouseButton::Left)
 	{
+		if (modalUiElementDisplayed() || (mTutorialActive && mTutorialPanel.contains(position))) { return; }
 		if (mWindowStack.pointInWindow(position)) { return; }
 		mDetailMap->updateMousePosition(position);
 		if (!mDetailMap->isMouseOverTile()) { return; }
@@ -1040,6 +1052,7 @@ void MapViewState::onMapObjectSelectionChanged()
 
 bool MapViewState::isDragBuildMode() const
 {
+	if (mTutorialActive) { return false; }
 	return mMapObjectPicker.isInsertingTube() ||
 		(mMapObjectPicker.isInsertingStructure() && mMapObjectPicker.selectedStructureId() == StructureID::Road) ||
 		(mMapObjectPicker.isInsertingRobot() && mMapObjectPicker.selectedRobotIndex() == RobotTypeIndex::Dozer);
@@ -1344,7 +1357,7 @@ void MapViewState::onInspectStructure(Structure& structure, bool inspectModifier
 
 void MapViewState::onInspectRobot(Robot& robot)
 {
-	mRobotInspector.focusOnRobot(&robot);
+	mRobotInspector.focusOnRobot(&robot, !mTutorialActive);
 	mRobotInspector.show();
 	mWindowStack.bringToFront(mRobotInspector);
 }
@@ -1362,6 +1375,7 @@ void MapViewState::onClickMap()
 {
 	if (!mDetailMap->isMouseOverTile()) { return; }
 	Tile& tile = mDetailMap->mouseTile();
+	if (mTutorialActive && !tutorialAllowsPlacement(tile)) { return; }
 
 	if (mMapObjectPicker.isInsertingStructure())
 	{
@@ -1395,6 +1409,8 @@ void MapViewState::onClickMap()
 			changeViewDepth(goUp ? position.z - 1 : position.z + 1);
 		}
 	}
+
+	refreshTutorial();
 }
 
 
@@ -1419,6 +1435,7 @@ void MapViewState::onChangeDepth(int oldDepth, int newDepth) {
 	if (!mMapObjectPicker.isInsertingRobot()) { mMapObjectPicker.clearBuildMode(); }
 
 	populateStructureMenu();
+	refreshTutorial();
 }
 
 void MapViewState::moveView(MapOffset offset) {

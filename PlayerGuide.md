@@ -4,6 +4,10 @@ A brief guide to playing OutpostHD.
 
 ## Starting Out
 
+Choose **Tutorial** below **New Game** for a guided start on a Mars-like planet. Follow the gold outlines around the tools and map tiles. **Show tile** brings the target back into view. **End tutorial** lets you keep playing the same colony freely.
+
+Press **F2** to save at any point. Enter a name and click **Save**. To resume, choose **Continue** on the main menu, select your colony and click **Load**. A save made during a lesson resumes that lesson. Once the first crew is working and the smelter produces materials, the colony continues as a regular game. Browser saves stay in that browser, so use **Export Saves** to keep a backup.
+
 The first task is to choose a suitable landing spot to start a colony. It will need to be near an ore deposit. The closer the better. In fact, it may be wise to place the lander so the initial ore refinery is adjacent to the ore deposit. Certainly you'd want the lander to at least be placed within communications range of the ore deposit so you can deploy a robominer right away. For mines further from the smelter, make sure not to block the ore haul routes with obstructions, such as landers, tubes, or structures. Robots will also block ore haul routes, though their deployments are temporary.
 
 Avoid landing colonists before you can support them, or before you have a use for them, but not so late that they die in a colony ship de-orbit.

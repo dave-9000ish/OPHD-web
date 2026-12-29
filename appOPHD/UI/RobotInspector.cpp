@@ -70,11 +70,13 @@ RobotInspector::RobotInspector() :
 }
 
 
-void RobotInspector::focusOnRobot(Robot* robot)
+void RobotInspector::focusOnRobot(Robot* robot, bool allowOrders)
 {
 	if (!robot) { throw std::runtime_error("RobotInspector::focusOnRobot(): nullptr passed "); }
 
 	mRobot = robot;
+	btnCancelOrders.enabled(allowOrders);
+	btnSelfDestruct.enabled(allowOrders);
 	title(robot->name());
 }
 

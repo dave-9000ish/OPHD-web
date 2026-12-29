@@ -437,7 +437,7 @@ void MapViewState::drawUI()
 
 	mResourceInfoBar.update();
 	drawSystemButton();
-	drawPlacementBanner(renderer);
+	if (!mTutorialActive) { drawPlacementBanner(renderer); }
 
 	mNotificationArea.update();
 
@@ -454,6 +454,7 @@ void MapViewState::drawUI()
 
 	// Menus
 	mMapObjectPicker.update();
+	if (mTutorialActive && !modalUiElementDisplayed()) { drawTutorial(renderer); }
 
 	// Windows
 	mFileIoDialog.update();
@@ -689,7 +690,7 @@ void MapViewState::onDiggerSelectionDialog(Direction direction, Tile& tile)
 void MapViewState::onOpenSaveGameDialog()
 {
 	mGameOptionsDialog.hide();
-	mFileIoDialog.showSave(constants::SaveGamePath);
+	mFileIoDialog.showSave(constants::SaveGamePath, mTutorialActive);
 	updateModalActionButtons();
 }
 

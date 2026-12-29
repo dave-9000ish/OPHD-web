@@ -84,6 +84,7 @@ FileIo::~FileIo()
 void FileIo::showOpen(const std::string& directory)
 {
 	scanDirectory(directory);
+	mGuidedSave = false;
 	mMode = FileOperation::Load;
 	title(constants::WindowFileIoTitleLoad);
 	mFileOperation.text(constants::WindowFileIoLoad);
@@ -94,13 +95,15 @@ void FileIo::showOpen(const std::string& directory)
 }
 
 
-void FileIo::showSave(const std::string& directory)
+void FileIo::showSave(const std::string& directory, bool guided)
 {
 	scanDirectory(directory);
+	mGuidedSave = guided;
 	mMode = FileOperation::Save;
 	title(constants::WindowFileIoTitleSave);
 	mFileOperation.text(constants::WindowFileIoSave);
 	show();
+	if (guided) { mFileName.hasFocus(true); }
 #ifdef __EMSCRIPTEN__
 	mOpenSaveFolder.visible(false);
 #endif
@@ -269,6 +272,15 @@ void FileIo::drawClientArea(NAS2D::Renderer& renderer) const
 		NAS2D::Color{120, 136, 158}
 	);
 #endif
+
+	if (mGuidedSave)
+	{
+		const auto gold = NAS2D::Color{255, 220, 92};
+		const auto prompt = mFileName.isEmpty() ? "Enter a new colony name below the list." : "Click Save to keep this colony. Use Continue to load it later.";
+		renderer.drawText(font, prompt, position() + NAS2D::Vector{12, sWindowTitleBarHeight + 12}, gold);
+		const auto& target = mFileOperation.enabled() ? mFileOperation.area() : mFileName.area();
+		renderer.drawBox(target.inset(-2), gold);
+	}
 
 	if (mListBox.isEmpty())
 	{

@@ -62,6 +62,7 @@ public:
 	void clearSelection();
 	void setSelection(Index newSelection);
 	void setSelectionByMeta(int selectionMetaValue);
+	NAS2D::Rectangle<int> itemArea(int meta) const;
 
 	void headerTitle(std::string title);
 	const IconGridItem* highlightedItem() const;

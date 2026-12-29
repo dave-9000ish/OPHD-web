@@ -88,6 +88,7 @@ namespace constants
 	// = UI STRINGS
 	// =====================================
 	const std::string MainMenuNewGame = "New Game";
+	const std::string MainMenuTutorial = "Tutorial";
 	const std::string MainMenuContinue = "Continue";
 	const std::string MainMenuOptions = "Options";
 	const std::string MainMenuHelp = "Help";

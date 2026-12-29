@@ -1672,6 +1672,7 @@ void MapViewState::nextTurn()
 	mMorale.commitMoraleChanges();
 
 	mTurnCount++;
+	refreshTutorial();
 	recordColonySnapshot();
 
 	mResourceInfoBar.ignoreGlow(false);

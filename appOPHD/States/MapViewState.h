@@ -93,6 +93,9 @@ class ColonyShip;
 class SavedGameFile;
 
 
+enum class GameMode { Standard, Tutorial };
+
+
 class MapViewState : public Wrapper
 {
 public:
@@ -100,7 +103,7 @@ public:
 
 public:
 	MapViewState(GameState& gameState, SavedGameFile& saveGameFile, EventDelegate quitHandler);
-	MapViewState(GameState& gameState, const PlanetAttributes& planetAttributes, Difficulty selectedDifficulty, EventDelegate quitHandler);
+	MapViewState(GameState& gameState, const PlanetAttributes& planetAttributes, Difficulty selectedDifficulty, GameMode mode, EventDelegate quitHandler);
 	~MapViewState() override;
 
 	void mapChangedHandler(EventDelegate newMapChangedHandler) { mMapChangedHandler = newMapChangedHandler; }
@@ -122,6 +125,7 @@ public:
 	State* update() override;
 
 	void save(SavedGameFile&);
+	void onGameSaved();
 
 private:
 	void onDeactivate() override;
@@ -142,6 +146,14 @@ private:
 	void onInspectTile(Tile& tile);
 
 	void onClickMap();
+
+	void centerTutorial();
+	void refreshTutorial();
+	void drawTutorial(NAS2D::Renderer& renderer);
+	bool onTutorialClick(NAS2D::Point<int> position);
+	bool tutorialAllowsPlacement(const Tile& tile) const;
+	bool tutorialComplete() const;
+	void endTutorial();
 
 	void onSystemMenu();
 
@@ -354,6 +366,12 @@ private:
 
 	// ROUTING
 	std::unique_ptr<OreHaulRoutes> mOreHaulRoutes;
+
+	bool mTutorialActive = false;
+	bool mConfirmEndTutorial = false;
+	NAS2D::Rectangle<int> mTutorialPanel{};
+	NAS2D::Rectangle<int> mTutorialAction{};
+	NAS2D::Rectangle<int> mTutorialExit{};
 
 	bool mLoadingExisting = false;
 	SavedGameFile* mExistingToLoad = nullptr;

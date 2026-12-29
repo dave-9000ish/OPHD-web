@@ -12,7 +12,7 @@ class RobotInspector : public Window
 public:
 	RobotInspector();
 
-	void focusOnRobot(Robot* robot);
+	void focusOnRobot(Robot* robot, bool allowOrders);
 	const Robot* focusedRobot() const { return mRobot; }
 
 	void drawClientArea(NAS2D::Renderer& renderer) const override;

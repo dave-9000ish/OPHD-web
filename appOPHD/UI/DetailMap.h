@@ -59,6 +59,7 @@ public:
 	void surfaceDustTint(NAS2D::Color tint) { mSurfaceDustTint = tint; }
 	void highlightTile(const MapCoordinate& coord, uint64_t durationMs = 4500);
 	void clearHighlight();
+	void tutorialTarget(std::optional<MapCoordinate> target) { mTutorialTarget = target; }
 
 	struct DragPreviewTile
 	{
@@ -104,6 +105,7 @@ private:
 	float mTerraformWaterPct = 0.0f;
 	float mTerraformBiomassPct = 0.0f;
 	NAS2D::Color mSurfaceDustTint{215, 165, 128};
+	std::optional<MapCoordinate> mTutorialTarget;
 	MapCoordinate mHighlightCoord{{-1, -1}, -1};
 	mutable NAS2D::Timer mHighlightTimer;
 	uint64_t mHighlightDurationMs{0};

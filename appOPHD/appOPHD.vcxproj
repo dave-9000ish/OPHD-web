@@ -75,6 +75,7 @@
     <ClCompile Include="States\MapViewStateHelper.cpp" />
     <ClCompile Include="States\MapViewStateIO.cpp" />
     <ClCompile Include="States\MapViewStateTurn.cpp" />
+    <ClCompile Include="States\MapViewStateTutorial.cpp" />
     <ClCompile Include="States\MapViewStateUi.cpp" />
     <ClCompile Include="States\PlanetSelectState.cpp" />
     <ClCompile Include="States\ReportsState.cpp" />

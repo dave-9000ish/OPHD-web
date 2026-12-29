@@ -28,7 +28,7 @@ public:
 	~FileIo() override;
 
 	void showOpen(const std::string& directory);
-	void showSave(const std::string& directory);
+	void showSave(const std::string& directory, bool guided = false);
 
 protected:
 	enum class FileOperation
@@ -56,6 +56,7 @@ private:
 	FileSaveDelegate mFileSaveHandler;
 
 	FileOperation mMode;
+	bool mGuidedSave = false;
 
 	std::string mScanPath;
 
