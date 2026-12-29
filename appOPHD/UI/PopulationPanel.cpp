@@ -73,6 +73,8 @@ PopulationPanel::PopulationPanel(const PopulationModel& pop, const PopulationPoo
 	}
 
 	largestStringLength += edgeBuffer + mFont.width("999999");
+	largestStringLength = std::max(largestStringLength, mFont.width("Air Rationing (CHAP Overload)") + edgeBuffer + mFont.width("-999"));
+	largestStringLength = std::max(largestStringLength, mFont.width("CHAP Air: 9999 / 9999 [RATIONING]") + constants::Margin);
 
 	mPopulationPanelWidth = mFontBold.width(constants::PopulationBreakdown) + edgeBuffer;
 	const int windowWidth = largestStringLength + edgeBuffer + mPopulationPanelWidth;
@@ -169,7 +171,7 @@ void PopulationPanel::draw(NAS2D::Renderer& renderer) const
 	const bool chapOverloaded = (population.size() > mChapCapacity && mChapCapacity > 0);
 	const bool chapOffline = (mChapCapacity == 0 && population.size() > 0);
 	const std::string chapSuffix = chapOffline ? " [OFFLINE]" : (chapOverloaded ? " [RATIONING]" : "");
-	const auto chapText = "Life Support (CHAP): " + std::to_string(population.size()) + " / " + std::to_string(mChapCapacity) + chapSuffix;
+	const auto chapText = "CHAP Air: " + std::to_string(population.size()) + " / " + std::to_string(mChapCapacity) + chapSuffix;
 	const auto chapColor = (chapOverloaded || chapOffline) ? NAS2D::Color{238, 92, 92} : NAS2D::Color::White;
 	renderer.drawText(mFont, chapText, position, chapColor);
 
