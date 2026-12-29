@@ -578,7 +578,7 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 				}
 			}
 
-			// Live opaque biome & bathymetry terraforming (v74: 2-tier deep/shallow water + foam/beach + living meadow + shimmer)
+			// Live hard sci-fi biome, seawall & bathymetry terraforming (v76: 2048x384 16x6 atlas)
 			if (currentDepth == 0 && mTerraformOverlay.has_value() && terrainIdx <= 3)
 			{
 				const auto isTileWet = [&](int px, int py) -> bool
@@ -606,58 +606,62 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 				const auto buildHydroMask = [&](auto&& pred) -> int
 				{
 					int mask = 0;
-					if (pred(tilePosition.x, tilePosition.y - 1)) { mask |= 1; }
-					if (pred(tilePosition.x + 1, tilePosition.y)) { mask |= 2; }
+					if (pred(tilePosition.x + 1, tilePosition.y)) { mask |= 1; }
+					if (pred(tilePosition.x - 1, tilePosition.y)) { mask |= 2; }
 					if (pred(tilePosition.x, tilePosition.y + 1)) { mask |= 4; }
-					if (pred(tilePosition.x - 1, tilePosition.y)) { mask |= 8; }
+					if (pred(tilePosition.x, tilePosition.y - 1)) { mask |= 8; }
 					return mask;
 				};
 
 				const bool selfWet = (terrainIdx >= 1) && isTileWet(tilePosition.x, tilePosition.y);
 				if (selfWet)
 				{
-					// Always draw seamless opaque deep water so interior tiles have zero diamond seams!
+					// Always draw seamless opaque cold steel-slate deep water (zero diamond seams)
 					const int cellX = (ty * 4 + tx) * TileDrawSize.x;
 					renderer.drawSubImage(*mTerraformOverlay, position, NAS2D::Rectangle{{cellX, 0}, TileDrawSize}, tint);
 
-					// Soft shallow-water halo only on tiles bordering dry land (smooth depth gradient)
+					// Organic muted glacial-teal coastal shelf bitmask bordering dry land
 					const auto isDryNb = [&](int px, int py) -> bool { return !isTileWet(px, py); };
 					const int dryMask = buildHydroMask(isDryNb);
 					if (dryMask != 0)
 					{
-						const float d = mHydrology.waterDepth(tilePosition.x, tilePosition.y, mTerraformWaterPct);
-						const uint8_t shallowA = static_cast<uint8_t>(std::clamp(175.0f - d * 90.0f, 65.0f, 185.0f));
-						const NAS2D::Color stint{tint.red, tint.green, tint.blue, shallowA};
-						renderer.drawSubImage(*mTerraformOverlay, position, NAS2D::Rectangle{{cellX, TileDrawSize.y}, TileDrawSize}, stint);
+						renderer.drawSubImage(*mTerraformOverlay, position, NAS2D::Rectangle{{dryMask * TileDrawSize.x, TileDrawSize.y}, TileDrawSize}, tint);
 					}
 
-					// Subtle animated specular sun-glint ripples
+					// Subtle animated cool-slate sun-glint micro-sparkles on wave crests
 					if (mAmbientEffects)
 					{
 						const uint32_t ph = (static_cast<uint32_t>(tilePosition.x) * 73856093u) ^ (static_cast<uint32_t>(tilePosition.y) * 19349663u);
 						const double phase = static_cast<double>(ph & 255u) / 255.0 * 6.28318;
-						const double wave = std::sin(tSec * 1.45 + phase);
-						if (wave > 0.35)
+						const double wave = std::sin(tSec * 1.35 + phase);
+						if (wave > 0.45)
 						{
-							const uint8_t glintA = static_cast<uint8_t>((wave - 0.35) * 145.0);
-							const int gx = position.x + 36 + static_cast<int>((ph >> 8) % 52u) + static_cast<int>(std::sin(tSec * 0.7 + phase) * 5.0);
-							const int gy = position.y + 20 + static_cast<int>((ph >> 14) % 24u);
-							renderer.drawBoxFilled(NAS2D::Rectangle<int>{{gx, gy}, {5, 1}}, NAS2D::Color{210, 240, 252, glintA});
-							renderer.drawBoxFilled(NAS2D::Rectangle<int>{{gx + 1, gy + 1}, {2, 1}}, NAS2D::Color{235, 248, 255, static_cast<uint8_t>(glintA / 2)});
+							const uint8_t glintA = static_cast<uint8_t>(std::min(88.0, (wave - 0.45) * 145.0));
+							const int gx = position.x + 36 + static_cast<int>((ph >> 8) % 52u) + static_cast<int>(std::sin(tSec * 0.65 + phase) * 3.0);
+							const int gy = position.y + 20 + static_cast<int>((ph >> 14) % 28u);
+							renderer.drawBoxFilled(NAS2D::Rectangle<int>{{gx, gy}, {3, 1}}, NAS2D::Color{156, 186, 202, glintA});
 						}
 					}
 				}
 				else
 				{
-					// Living biome meadow replaces cracked rock on green non-dozed tiles
+					// Crisp rugged boreal tundra replaces bare rock on green non-dozed tiles
 					if (terrainIdx >= 1 && mTerraformBiomassPct > 5.0f)
 					{
 						const int cellX = (ty * 4 + tx) * TileDrawSize.x;
 						if (isTileGreen(tilePosition.x, tilePosition.y))
 						{
 							const float fd = mHydrology.floraDensity(tilePosition.x, tilePosition.y, mTerraformBiomassPct);
-							const float baseAlpha = (terrainIdx == 3) ? (135.0f + fd * 60.0f) : (185.0f + fd * 67.0f);
-							const NAS2D::Color btint{tint.red, tint.green, tint.blue, static_cast<uint8_t>(std::clamp(baseAlpha, 0.0f, 252.0f))};
+							float baseAlpha = 205.0f + fd * 50.0f;
+							if (terrainIdx == 2)
+							{
+								baseAlpha = 150.0f + fd * 62.0f;
+							}
+							else if (terrainIdx == 3)
+							{
+								baseAlpha = 85.0f + fd * 55.0f;
+							}
+							const NAS2D::Color btint{tint.red, tint.green, tint.blue, static_cast<uint8_t>(std::clamp(baseAlpha, 0.0f, 255.0f))};
 							renderer.drawSubImage(*mTerraformOverlay, position, NAS2D::Rectangle{{cellX, 3 * TileDrawSize.y}, TileDrawSize}, btint);
 						}
 						else
@@ -665,20 +669,27 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 							const int greenMask = buildHydroMask(isTileGreen);
 							if (greenMask != 0)
 							{
-								const NAS2D::Color btint{tint.red, tint.green, tint.blue, 225};
+								const NAS2D::Color btint{tint.red, tint.green, tint.blue, 232};
 								renderer.drawSubImage(*mTerraformOverlay, position, NAS2D::Rectangle{{greenMask * TileDrawSize.x, 4 * TileDrawSize.y}, TileDrawSize}, btint);
 							}
 						}
+
+						// Re-apply Dozed dirt feather over adjacent tundra edges so colony pads blend naturally
+						const int maskDozedOver = computeMask([](int idx) { return idx == 0; });
+						if (maskDozedOver != 0)
+						{
+							renderer.drawSubImage(activeTileset, position, NAS2D::Rectangle{{maskDozedOver * TileDrawSize.x, (blendBase + 2) * TileDrawSize.y}, TileDrawSize}, tint);
+						}
 					}
 
-					// Organic shoreline + wave foam + wet silt + sandy/pebble beach (even on Dozed lakeside edges!)
+					// Waterfront edges: concrete retaining seawall on Dozed colony pads, dark wet rock on wilderness
 					if (mTerraformWaterPct > 8.0f)
 					{
 						const int wetMask = buildHydroMask(isTileWet);
 						if (wetMask != 0)
 						{
-							const NAS2D::Color wtint{tint.red, tint.green, tint.blue, 245};
-							renderer.drawSubImage(*mTerraformOverlay, position, NAS2D::Rectangle{{wetMask * TileDrawSize.x, 2 * TileDrawSize.y}, TileDrawSize}, wtint);
+							const int shoreRow = (terrainIdx == 0 && mTerraformOverlay->size().y >= TileDrawSize.y * 6) ? 5 : 2;
+							renderer.drawSubImage(*mTerraformOverlay, position, NAS2D::Rectangle{{wetMask * TileDrawSize.x, shoreRow * TileDrawSize.y}, TileDrawSize}, tint);
 						}
 					}
 				}
@@ -741,49 +752,82 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 					drawStructureEffects(renderer, *structure, position, tilePosition, tSec, mShowIntegrityBars, mAmbientEffects);
 				}
 			}
-			else if (useSeamless && currentDepth == 0 && mTerraformProps.has_value() && mTerraformBiomassPct >= 18.0f && !mTileMap.hasOreDeposit(tile.xyz()))
+			else if (useSeamless && currentDepth == 0 && mTerraformProps.has_value() && !mTileMap.hasOreDeposit(tile.xyz()))
 			{
 				const int tIdx = static_cast<int>(tile.index());
-				const bool selfWet = (mTerraformWaterPct > 8.0f) && mHydrology.isWet(tilePosition.x, tilePosition.y, mTerraformWaterPct);
-				if (tIdx >= 1 && tIdx <= 3 && !selfWet)
+				const bool selfWet = (tIdx >= 1) && (mTerraformWaterPct > 8.0f) && mHydrology.isWet(tilePosition.x, tilePosition.y, mTerraformWaterPct);
+				const auto wetNb = [&](int dx, int dy) -> bool
 				{
-					const auto wetNb = [&](int dx, int dy) -> bool
+					if (mTerraformWaterPct <= 8.0f) { return false; }
+					const MapCoordinate nc{{tilePosition.x + dx, tilePosition.y + dy}, 0};
+					if (!mTileMap.isValidPosition(nc)) { return false; }
+					const auto& nt = mTileMap.getTile(nc);
+					return static_cast<int>(nt.index()) >= 1 && !nt.hasMapObject() && !nt.hasOreDeposit() && mHydrology.isWet(nc.xy.x, nc.xy.y, mTerraformWaterPct);
+				};
+				const bool nearWater = wetNb(1, 0) || wetNb(-1, 0) || wetNb(0, 1) || wetNb(0, -1);
+				const uint32_t h = (static_cast<uint32_t>(tilePosition.x) * 374761393u + static_cast<uint32_t>(tilePosition.y) * 668265263u) ^ 0x9E3779B9u;
+				const uint32_t roll = ((h ^ (h >> 13u)) * 1274126177u) % 100u;
+
+				if (selfWet)
+				{
+					// Sparse industrial floating ocean hydro-telemetry buoys in open deep water
+					const bool allWet = wetNb(1, 0) && wetNb(-1, 0) && wetNb(0, 1) && wetNb(0, -1);
+					if (allWet && mTerraformProps->size().x >= 640 && roll < 2u)
 					{
-						if (mTerraformWaterPct <= 8.0f) { return false; }
-						const MapCoordinate nc{{tilePosition.x + dx, tilePosition.y + dy}, 0};
-						if (!mTileMap.isValidPosition(nc)) { return false; }
-						const auto& nt = mTileMap.getTile(nc);
-						return static_cast<int>(nt.index()) >= 1 && !nt.hasMapObject() && !nt.hasOreDeposit() && mHydrology.isWet(nc.xy.x, nc.xy.y, mTerraformWaterPct);
-					};
-					const bool nearWater = wetNb(1, 0) || wetNb(-1, 0) || wetNb(0, 1) || wetNb(0, -1);
+						const int slot = 8 + static_cast<int>(h & 1u);
+						const int jx = static_cast<int>((h >> 4u) % 11u) - 5;
+						const int jy = static_cast<int>((h >> 9u) % 5u) - 2;
+						const NAS2D::Point<int> buoyPos{position.x + 32 + jx, position.y + 4 + jy};
+						renderer.drawSubImage(*mTerraformProps, buoyPos, NAS2D::Rectangle<int>{{slot * 64, 0}, {64, 64}});
+						if (mAmbientEffects)
+						{
+							const double blink = std::fmod(tSec * 0.8 + static_cast<double>(h & 63u) * 0.1, 2.0);
+							if (blink < 0.28)
+							{
+								const NAS2D::Color navColor = (slot == 8) ? NAS2D::Color{255, 168, 64, 210} : NAS2D::Color{96, 224, 248, 200};
+								renderer.drawBoxFilled(NAS2D::Rectangle<int>{{buoyPos.x + 31, buoyPos.y + 20}, {2, 2}}, navColor);
+							}
+						}
+					}
+				}
+				else if (mTerraformBiomassPct >= 18.0f && tIdx >= 1 && tIdx <= 3)
+				{
 					const bool isGreen = mHydrology.isGreen(tilePosition.x, tilePosition.y, mTerraformBiomassPct);
 					const float fd = isGreen ? mHydrology.floraDensity(tilePosition.x, tilePosition.y, mTerraformBiomassPct) : 0.0f;
 
-					const uint32_t h = (static_cast<uint32_t>(tilePosition.x) * 374761393u + static_cast<uint32_t>(tilePosition.y) * 668265263u) ^ 0x9E3779B9u;
-					const uint32_t roll = ((h ^ (h >> 13u)) * 1274126177u) % 100u;
+					// Coarse 3x3 grove clustering so pine stands group organically instead of polka dots
+					const uint32_t gx = static_cast<uint32_t>(tilePosition.x >= 0 ? tilePosition.x / 3 : (tilePosition.x - 2) / 3);
+					const uint32_t gy = static_cast<uint32_t>(tilePosition.y >= 0 ? tilePosition.y / 3 : (tilePosition.y - 2) / 3);
+					const uint32_t groveHash = ((gx * 73856093u) ^ (gy * 19349663u)) % 100u;
+					const bool inGrove = (groveHash < 52u);
+
 					int propSlot = -1;
-					if (nearWater && roll < 38u)
+					if (nearWater && roll < 42u)
 					{
-						propSlot = static_cast<int>(h & 1u); // Slots 0-1: shoreline reeds
+						propSlot = static_cast<int>(h & 1u); // Slots 0-1: shoreline sedge & wet basalt
 					}
-					else if (isGreen && mTerraformBiomassPct >= 70.0f && fd > 0.55f && tIdx <= 2 && roll < 28u)
+					else if (isGreen && tIdx == 3 && mTerraformBiomassPct >= 25.0f && roll < 26u)
 					{
-						propSlot = 6 + static_cast<int>(h & 1u); // Slots 6-7: mature mixed woodland
+						propSlot = 2 + static_cast<int>(h & 1u); // Slots 2-3: canyon basalt outcrops & lichen only
 					}
-					else if (isGreen && mTerraformBiomassPct >= 45.0f && fd > 0.35f && tIdx <= 2 && roll < 26u)
+					else if (isGreen && mTerraformBiomassPct >= 65.0f && fd > 0.48f && tIdx <= 2 && inGrove && roll < 44u)
 					{
-						propSlot = 4 + static_cast<int>(h & 1u); // Slots 4-5: young pine copse
+						propSlot = 6 + static_cast<int>(h & 1u); // Slots 6-7: dense mature taiga stand
+					}
+					else if (isGreen && mTerraformBiomassPct >= 40.0f && fd > 0.30f && tIdx <= 2 && (inGrove ? roll < 48u : roll < 14u))
+					{
+						propSlot = 4 + static_cast<int>(h & 1u); // Slots 4-5: stunted boreal pine shelterbelt
 					}
 					else if (isGreen && mTerraformBiomassPct >= 25.0f && roll < 22u)
 					{
-						propSlot = 2 + static_cast<int>(h & 1u); // Slots 2-3: scrub / mossy boulders
+						propSlot = 2 + static_cast<int>(h & 1u); // Slots 2-3: Mars basalt outcrops & lichen
 					}
 
 					if (propSlot >= 0)
 					{
 						const int jx = static_cast<int>((h >> 4u) % 21u) - 10;
-						const int jy = static_cast<int>((h >> 9u) % 11u) - 5;
-						const NAS2D::Point<int> propPos{position.x + 32 + jx, position.y - 14 + jy};
+						const int jy = static_cast<int>((h >> 9u) % 9u) - 4;
+						const NAS2D::Point<int> propPos{position.x + 32 + jx, position.y + 4 + jy};
 						renderer.drawSubImage(*mTerraformProps, propPos, NAS2D::Rectangle<int>{{propSlot * 64, 0}, {64, 64}});
 					}
 				}
