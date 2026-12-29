@@ -62,9 +62,11 @@ namespace
 		std::string{"Recycling Facility"},
 		std::string{"Maintenance Facility"},
 		std::string{"Mass Driver"},
+		std::string{"Atmosphere Processor"},
 	};
 
 	constexpr auto structureIdCount = static_cast<std::size_t>(StructureID::Count);
+	static_assert(StructureNameTable.size() == structureIdCount, "StructureNameTable must match StructureID::Count");
 
 	/**	Currently set at 90% but this should probably be
 	 *	lowered for actual gameplay with modifiers to improve efficiency. */
@@ -212,6 +214,36 @@ void StructureCatalog::init(const std::string& filename)
 		false, // IsSelfSustained
 		true, // IsRepairable
 		true, // IsChapRequired
+		true, // IsCrimeTarget
+	});
+	structureTypes.push_back({
+		"Atmosphere Processor",
+		"LifeSupport",
+		"structures/atmosphere_processor.sprite",
+		std::string{},
+		{55, 45, 30, 20}, // BuildCost
+		{1, 2, 0, 1}, // OperationalCost
+		{2, 1}, // Workers, Scientists
+		6, // TurnsToBuild
+		1500, // MaxAge
+		1800, // Priority
+		30, // EnergyRequired
+		0, // EnergyProduced
+		0, // SolarEnergyProduced
+		0, // RawOreStorageCapacity
+		0, // OreStorageCapacity
+		0, // FoodProduced
+		0, // FoodStorageCapacity
+		0, // ResidentialCapacity
+		0, // BioWasteStorageCapacity
+		0, // BioWasteProcessingCapacity
+		0, // RobotCommandCapacity
+		0, // CommRange
+		0, // PoliceRange
+		1, // IntegrityDecayRate
+		false, // IsSelfSustained
+		true, // IsRepairable
+		false, // IsChapRequired
 		true, // IsCrimeTarget
 	});
 	verifyStructureTypeOrder();
@@ -372,6 +404,7 @@ Structure* StructureCatalog::create(StructureID structureId, Tile& tile)
 		case StructureID::Commercial:
 		case StructureID::FusionReactor:
 		case StructureID::MassDriver:
+		case StructureID::AtmosphereProcessor:
 		case StructureID::MedicalCenter:
 		case StructureID::Nursery:
 		case StructureID::Park:

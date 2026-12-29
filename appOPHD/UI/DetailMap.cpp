@@ -83,6 +83,21 @@ namespace {
 	}
 
 
+	std::string resolveTerraformOverlayPath(const std::string& tilesetPath)
+	{
+		constexpr std::string_view prefix = "tsets/";
+		if (tilesetPath.rfind(prefix, 0) == 0)
+		{
+			const std::string path = "tsets_hd/terraform_" + tilesetPath.substr(prefix.size());
+			if (NAS2D::Utility<NAS2D::Filesystem>::get().exists(NAS2D::VirtualPath{path}))
+			{
+				return path;
+			}
+		}
+		return {};
+	}
+
+
 	uint8_t glow()
 	{
 		static NAS2D::Timer throbTimer;
@@ -258,6 +273,11 @@ namespace {
 		case StructureID::MassDriver:
 			drawSoftGlow(renderer, {cx, cy - 48}, NAS2D::Color{76, 224, 255}, static_cast<uint8_t>(90.0 + breathe * 145.0));
 			break;
+		case StructureID::AtmosphereProcessor:
+			drawSoftGlow(renderer, {cx, cy - 52}, NAS2D::Color{96, 240, 248}, static_cast<uint8_t>(95.0 + breathe * 140.0));
+			drawSoftGlow(renderer, {cx - 18, cy - 30}, NAS2D::Color{72, 220, 232}, static_cast<uint8_t>(60.0 + breathe * 95.0));
+			drawSoftGlow(renderer, {cx + 18, cy - 30}, NAS2D::Color{72, 220, 232}, static_cast<uint8_t>(60.0 + breathe * 95.0));
+			break;
 		case StructureID::FusionReactor:
 		case StructureID::HotLaboratory:
 			drawSoftGlow(renderer, {cx, cy - 12}, NAS2D::Color{96, 214, 255}, static_cast<uint8_t>(65.0 + breathe * 115.0));
@@ -280,6 +300,10 @@ DetailMap::DetailMap(MapView& mapView, TileMap& tileMap, const std::string& tile
 	if (const auto hdPath = resolveSeamlessTilesetPath(tilesetPath); !hdPath.empty())
 	{
 		mSeamlessTileset.emplace(hdPath);
+	}
+	if (const auto tfPath = resolveTerraformOverlayPath(tilesetPath); !tfPath.empty())
+	{
+		mTerraformOverlay.emplace(tfPath);
 	}
 	size(NAS2D::Utility<NAS2D::Renderer>::get().size());
 
@@ -546,6 +570,23 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 				if (maskDozed != 0)
 				{
 					renderer.drawSubImage(activeTileset, position, NAS2D::Rectangle{{maskDozed * TileDrawSize.x, (blendBase + 2) * TileDrawSize.y}, TileDrawSize}, tint);
+				}
+			}
+
+			// Live visual terraforming overlays (surface only, never floods Dozed pads)
+			if (currentDepth == 0 && mTerraformOverlay.has_value() && terrainIdx >= 1 && terrainIdx <= 3)
+			{
+				if (mTerraformWaterPct > 5.0f)
+				{
+					const float wf = std::clamp((mTerraformWaterPct - 5.0f) / 90.0f, 0.0f, 1.0f);
+					const NAS2D::Color wtint{tint.red, tint.green, tint.blue, static_cast<uint8_t>(wf * 225.0f)};
+					renderer.drawSubImage(*mTerraformOverlay, position, NAS2D::Rectangle{{(ty * 4 + tx) * TileDrawSize.x, 0}, TileDrawSize}, wtint);
+				}
+				if (mTerraformBiomassPct > 5.0f)
+				{
+					const float bf = std::clamp((mTerraformBiomassPct - 5.0f) / 90.0f, 0.0f, 1.0f);
+					const NAS2D::Color btint{tint.red, tint.green, tint.blue, static_cast<uint8_t>(bf * 230.0f)};
+					renderer.drawSubImage(*mTerraformOverlay, position, NAS2D::Rectangle{{(ty * 4 + tx) * TileDrawSize.x, TileDrawSize.y}, TileDrawSize}, btint);
 				}
 			}
 			return;

@@ -58,6 +58,7 @@ namespace
 		case StructureID::FusionReactor: return "High-output endgame power plant";
 		case StructureID::SolarPlant: return "Receiver for orbital Solar PowerSats";
 		case StructureID::MassDriver: return "Launches satellites & colony payload";
+		case StructureID::AtmosphereProcessor: return "Thickens atmosphere & terraforms world";
 		case StructureID::Residence: return "Underground housing for 50 colonists";
 		case StructureID::UndergroundFactory: return "Makes Clothing, Medicine & Parts";
 		case StructureID::Park: return "Steady passive morale boost";

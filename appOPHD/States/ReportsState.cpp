@@ -10,6 +10,7 @@
 
 #include "../UI/Reports/FactoryReport.h"
 #include "../UI/Reports/MineReport.h"
+#include "../UI/Reports/PlanetaryReport.h"
 #include "../UI/Reports/ResearchReport.h"
 #include "../UI/Reports/SatellitesReport.h"
 #include "../UI/Reports/SpaceportsReport.h"
@@ -39,6 +40,7 @@ namespace
 		Mines,
 		Satellites,
 		Spaceports,
+		Planetary,
 		Exit
 	};
 
@@ -47,6 +49,7 @@ namespace
 	constexpr auto MinePanelIndex = static_cast<size_t>(NavigationPanel::Mines);
 	constexpr auto SatellitesPanelIndex = static_cast<size_t>(NavigationPanel::Satellites);
 	constexpr auto SpaceportsPanelIndex = static_cast<size_t>(NavigationPanel::Spaceports);
+	constexpr auto PlanetaryPanelIndex = static_cast<size_t>(NavigationPanel::Planetary);
 	constexpr auto ExitPanelIndex = static_cast<size_t>(NavigationPanel::Exit);
 
 
@@ -107,20 +110,21 @@ namespace
 	};
 
 
-	static std::array<Panel, 8> panels;
+	static std::array<Panel, 9> panels;
 
 
 	void initializePanels(const StructureManager& structureManager, ReportsState::TakeMeThereDelegate takeMeThereHandler)
 	{
 		/* NOTE: Matches the order in enum NavigationPanel */
-		panels = std::array<Panel, 8>{
+		panels = std::array<Panel, 9>{
 			Panel{new ResearchReport(structureManager, takeMeThereHandler), "Research", &getImage("ui/icons/research.png")},
 			Panel{new TelemetryReport(structureManager, takeMeThereHandler), "Telemetry", &getImage("ui/icons/telemetry.png")},
 			Panel{new FactoryReport(structureManager, takeMeThereHandler), "Factories", &getImage("ui/icons/production.png")},
 			Panel{new WarehouseReport(structureManager, takeMeThereHandler), "Warehouses", &getImage("ui/icons/warehouse.png")},
 			Panel{new MineReport(structureManager, takeMeThereHandler), "Mines", &getImage("ui/icons/mine.png")},
 			Panel{new SatellitesReport(structureManager, takeMeThereHandler), "Satellites", &getImage("ui/icons/satellite.png")},
-			Panel{new SpaceportsReport(structureManager, takeMeThereHandler), "Space Ports", &getImage("ui/icons/spaceport.png")},
+			Panel{new SpaceportsReport(structureManager, takeMeThereHandler), "Spaceports", &getImage("ui/icons/spaceport.png")},
+			Panel{new PlanetaryReport(structureManager, takeMeThereHandler), "Planetary", &getImage("ui/icons/planetary.png")},
 			Panel{nullptr, "", &getImage("ui/icons/exit.png")}
 		};
 
@@ -156,8 +160,12 @@ namespace
 				: panelSize.x;
 			const auto thisSize = NAS2D::Vector{thisWidth, 48};
 			panel.tabArea = NAS2D::Rectangle{panelPosition, thisSize};
-			panel.textPosition = panelPosition + (thisSize - font.size(panel.name)) / 2 + NAS2D::Vector{20, 0};
-			panel.iconPosition = {panel.textPosition.x - 40, 8};
+			constexpr int iconDrawSize = 24;
+			constexpr int iconGap = 6;
+			const int totalContentW = iconDrawSize + iconGap + font.width(panel.name);
+			const int startX = panelPosition.x + (thisSize.x - totalContentW) / 2;
+			panel.iconPosition = {startX, (48 - iconDrawSize) / 2};
+			panel.textPosition = {startX + iconDrawSize + iconGap, (48 - font.height()) / 2};
 			panelPosition.x += thisWidth;
 		}
 	}
@@ -198,13 +206,13 @@ namespace
 		}
 
 		renderer.drawText(font, panel.name, panel.textPosition, drawColor);
-		renderer.drawImage(*panel.icon, panel.iconPosition, 1.0f, drawColor);
+		renderer.drawImage(*panel.icon, panel.iconPosition.to<float>(), 0.75f, drawColor);
 	}
 }
 
 
 ReportsState::ReportsState(const StructureManager& structureManager, TakeMeThereDelegate takeMeThereHandler, ShowReportsDelegate showReportsHandler, HideReportsDelegate hideReportsHandler) :
-	fontMain{getFontBold(16)},
+	fontMain{getFontBold(14)},
 	mStructureManager{structureManager},
 	mTakeMeThereHandler{takeMeThereHandler},
 	mShowReportsHandler{showReportsHandler},
@@ -455,6 +463,19 @@ void ReportsState::showResearchReport()
 }
 
 
+void ReportsState::showPlanetaryDiplomacyTab()
+{
+	deselectAllPanels();
+
+	auto& planetaryPanel = panels[PlanetaryPanelIndex];
+	planetaryPanel.selected(true);
+	planetaryPanel.report->visible(true);
+	dynamic_cast<PlanetaryReport&>(*planetaryPanel.report).showDiplomacyTab();
+
+	showReport();
+}
+
+
 void ReportsState::injectOreHaulRoutes(const OreHaulRoutes& oreHaulRoutes)
 {
 	auto* minePanel = panels[MinePanelIndex].report;
@@ -517,6 +538,31 @@ void ReportsState::injectSpaceProgram(
 		launchSatelliteHandler,
 		launchPayloadHandler,
 		{this, &ReportsState::onExit}
+	);
+}
+
+
+void ReportsState::injectPlanetary(
+	const Terraforming& terraforming,
+	const RebelColony& rebels,
+	const StorableResources& resources,
+	const ResearchTracker& researchTracker,
+	const PopulationModel& populationModel,
+	LaunchMissionDelegate launchMirrorHandler,
+	LaunchMissionDelegate launchCometHandler,
+	RebelActionDelegate rebelActionHandler
+)
+{
+	auto* planetaryPanel = panels[PlanetaryPanelIndex].report;
+	dynamic_cast<PlanetaryReport&>(*planetaryPanel).injectState(
+		terraforming,
+		rebels,
+		resources,
+		researchTracker,
+		populationModel,
+		launchMirrorHandler,
+		launchCometHandler,
+		rebelActionHandler
 	);
 }
 

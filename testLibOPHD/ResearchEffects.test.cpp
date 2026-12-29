@@ -395,7 +395,7 @@ TEST(TechTreeOverhaul, FullCatalogIntegrityAndVictoryClosure)
 	}
 
 	EXPECT_EQ(categoryCount, 6u);
-	EXPECT_EQ(byId.size(), 61u);
+	EXPECT_EQ(byId.size(), 64u);
 
 	// Topological sort to prove DAG has no missing prereqs and no cycles
 	std::map<int, int> indegree;

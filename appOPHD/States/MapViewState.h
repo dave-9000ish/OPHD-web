@@ -32,8 +32,10 @@
 
 #include <libOPHD/ColonyEvents.h>
 #include <libOPHD/PlanetAttributes.h>
+#include <libOPHD/RebelColony.h>
 #include <libOPHD/SpaceProgram.h>
 #include <libOPHD/StorableResources.h>
+#include <libOPHD/Terraforming.h>
 
 #include <libOPHD/Map/MapCoordinate.h>
 
@@ -292,6 +294,12 @@ private:
 	void onVictoryContinue();
 	void onLaunchSatellite(SatelliteType type);
 	void onLaunchOrbitalColonyPayload();
+	void onLaunchOrbitalMirror();
+	void onLaunchCometRedirect();
+	void onRebelAction(int actionId);
+	void syncPlanetaryVisuals();
+	void updateTerraforming();
+	void updateRebelColony();
 
 	void onMapObjectSelectionChanged();
 	bool isDragBuildMode() const;
@@ -317,6 +325,8 @@ private:
 	ResearchEffects mResearchEffects{};
 	ColonyEvents mColonyEvents{};
 	SpaceProgram mSpaceProgram{};
+	Terraforming mTerraforming{};
+	RebelColony mRebelColony{};
 	TechnologyCatalog mTechnologyReader;
 	bool mResearchLabsIdleNotified = false;
 

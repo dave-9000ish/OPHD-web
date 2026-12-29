@@ -414,6 +414,51 @@ namespace
 					{Unl{UnlType::Structure, "DeepCoreMining"}}
 				});
 			}
+
+			if (!findTech(categories, 4030))
+			{
+				planetaryScience->technologies.push_back(Technology{
+					"Atmospheric Engineering",
+					"Industrial gas processors extract subsurface volatiles and emit controlled greenhouse compounds to thicken planetary atmospheric pressure over time.",
+					4030,
+					LabType::Hot,
+					150,
+					2,
+					{4010, 3050},
+					{},
+					{Unl{UnlType::Structure, "AtmosphereProcessor"}}
+				});
+			}
+
+			if (!findTech(categories, 4040))
+			{
+				planetaryScience->technologies.push_back(Technology{
+					"Orbital Climate Control",
+					"Uses the Mass Driver to deploy Orbital Solar Mirrors or Sunshades and redirect icy comets to raise temperature and stabilize liquid water.",
+					4040,
+					LabType::Hot,
+					190,
+					2,
+					{4030, 6130},
+					{},
+					{Unl{UnlType::Satellite, "OrbitalClimateMissions"}}
+				});
+			}
+
+			if (!findTech(categories, 4050))
+			{
+				planetaryScience->technologies.push_back(Technology{
+					"Planetary Eco-Seeding",
+					"Engineered extremophile cyanobacteria and pioneer flora turn warmed wet basins into an oxygen-rich living biosphere, enabling a breathable world.",
+					4050,
+					LabType::Hot,
+					210,
+					2,
+					{4030, 3055, 7020},
+					{},
+					{Unl{UnlType::Structure, "PlanetaryEcoSeeding"}}
+				});
+			}
 		}
 
 		// Computer Science & Engineering

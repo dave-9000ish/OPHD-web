@@ -317,6 +317,8 @@ void MapViewState::save(SavedGameFile& savedGameFile)
 	}
 	root->linkEndChild(moraleChangeReasons);
 	root->linkEndChild(mColonyHistory.serialize());
+	root->linkEndChild(mTerraforming.serialize());
+	root->linkEndChild(mRebelColony.serialize());
 }
 
 
@@ -435,6 +437,10 @@ void MapViewState::load(SavedGameFile& savedGameFile)
 	}
 
 	mColonyHistory.deserialize(root->firstChildElement("colony_history"));
+	mTerraforming.resetForPlanet(Terraforming::planetFromTilesetPath(mPlanetAttributes.tilesetPath));
+	mTerraforming.deserialize(root->firstChildElement("terraforming"));
+	mRebelColony.reset();
+	mRebelColony.deserialize(root->firstChildElement("rebels"));
 	configureDetailMap();
 
 	mResourceBreakdownPanel.previousResources() = readResources(*root, "prev_resources");

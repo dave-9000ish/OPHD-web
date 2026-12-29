@@ -27,6 +27,11 @@ struct ObjectiveSnapshot
 	bool hasOrbitalArchitecture = false;
 	bool hasVictoryPopulation = false;
 	bool hasVictory = false;
+	bool hasTerraformingTech = false;
+	int terraformingPercent = 0;
+	bool hasTerraformingVictory = false;
+	int rebelStatus = 0; // 0=Dormant, 1=Active, 2=Reunified
+	int rebelAttitude = 0;
 };
 
 

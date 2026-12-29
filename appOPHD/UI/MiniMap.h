@@ -34,6 +34,8 @@ public:
 	bool heightMapVisible() const;
 	void heightMapVisible(bool isVisible);
 
+	void rebelBeacon(bool active, NAS2D::Point<int> location, bool hostile);
+
 	void draw(NAS2D::Renderer& renderer) const override;
 
 protected:
@@ -56,4 +58,7 @@ private:
 	NAS2D::Image mBackgroundHeightMap;
 	const NAS2D::Image& mUiIcons;
 	bool mLeftButtonDown{false};
+	bool mRebelBeaconActive{false};
+	NAS2D::Point<int> mRebelBeaconPos{240, 110};
+	bool mRebelBeaconHostile{false};
 };

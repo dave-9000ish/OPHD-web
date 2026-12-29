@@ -38,6 +38,8 @@ struct ResearchEffects
 	bool enrichedDiet{false};
 	bool recyclingReclamationUnlocked{false};
 	bool deepCoreMiningUnlocked{false};
+	bool orbitalClimateUnlocked{false};
+	bool ecoSeedingUnlocked{false};
 
 	StorableResources applyStructureCost(const StorableResources& baseCost) const;
 	StorableResources applyRecyclingBonus(const StorableResources& baseRecycle, const StorableResources& maxCost) const;

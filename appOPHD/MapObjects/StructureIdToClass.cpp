@@ -52,6 +52,7 @@ namespace
 		StructureClass::Recycling, // Recycling
 		StructureClass::Maintenance, // MaintenanceFacility
 		StructureClass::Spaceport, // MassDriver
+		StructureClass::LifeSupport, // AtmosphereProcessor
 	};
 
 

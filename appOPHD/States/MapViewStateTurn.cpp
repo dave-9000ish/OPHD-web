@@ -63,7 +63,8 @@ namespace
 		{"Recycling", StructureID::Recycling},
 		{"FusionReactor", StructureID::FusionReactor},
 		{"SolarPlant", StructureID::SolarPlant},
-		{"MassDriver", StructureID::MassDriver}
+		{"MassDriver", StructureID::MassDriver},
+		{"AtmosphereProcessor", StructureID::AtmosphereProcessor}
 	};
 
 	const std::map<std::string, StructureID> UndergroundStructureIdFromString =
@@ -309,8 +310,8 @@ void MapViewState::updateMorale()
 		}
 	}
 
-	const int chapCap = mStructureManager.totalChapCapacity();
-	if (popSize > chapCap && chapCap > 0)
+	const int chapCap = static_cast<int>(std::lround(static_cast<float>(mStructureManager.totalChapCapacity()) * mTerraforming.chapCapacityMultiplier()));
+	if (!mTerraforming.isShirtSleeveWorld() && popSize > chapCap && chapCap > 0)
 	{
 		const int over = popSize - chapCap;
 		const int chapHit = std::clamp(6 + over / 15, 6, 22);
@@ -358,6 +359,11 @@ void MapViewState::updateMorale()
 	if (mSpaceProgram.surveyMoraleBonus() > 0)
 	{
 		mMorale.journalMoraleChange({"Orbital Survey Satellites", mSpaceProgram.surveyMoraleBonus()});
+	}
+
+	if (mTerraforming.moraleBonus() > 0)
+	{
+		mMorale.journalMoraleChange({"Planetary Terraforming", mTerraforming.moraleBonus()});
 	}
 
 	for (const auto& modifier : mColonyEvents.modifiers())
@@ -527,7 +533,9 @@ void MapViewState::updateResidentialCapacity()
 {
 	mResidentialCapacity = mStructureManager.totalResidentialCapacity();
 	mPopulationPanel.residentialCapacity(mResidentialCapacity);
-	mPopulationPanel.chapCapacity(mStructureManager.totalChapCapacity());
+	const int effectiveChapCap = static_cast<int>(std::lround(static_cast<float>(mStructureManager.totalChapCapacity()) * mTerraforming.chapCapacityMultiplier()));
+	mPopulationPanel.chapCapacity(effectiveChapCap);
+	mPopulationPanel.openAirWorld(mTerraforming.isShirtSleeveWorld());
 }
 
 
@@ -860,6 +868,9 @@ void MapViewState::notifyResearchCompleted(const Technology& technology)
 		1130, // Fusion Reactor
 		6130, // Electromagnetic Mass Driver
 		6140, // Orbital Colony Architecture
+		4030, // Atmospheric Engineering
+		4040, // Orbital Climate Control
+		4050, // Planetary Eco-Seeding
 		5069, // Artificial General Intelligence
 		5070, // Humanoid Workers
 	};
@@ -1003,7 +1014,8 @@ void MapViewState::updateColonyEvents()
 
 	if (outcome.surfaceDamage > 0)
 	{
-		applyDamage(true, outcome.surfaceDamage);
+		const int scaledDamage = std::max(1, static_cast<int>(std::lround(static_cast<float>(outcome.surfaceDamage) * mTerraforming.stormDamageMultiplier())));
+		applyDamage(true, scaledDamage);
 	}
 	if (outcome.undergroundDamage > 0)
 	{
@@ -1464,7 +1476,10 @@ void MapViewState::nextTurn()
 
 	updateResearchProgress();
 	updateResearch();
+	updateTerraforming();
+	updateRebelColony();
 	updateColonyEvents();
+	syncPlanetaryVisuals();
 
 	if (!mColonyShip.crashed())
 	{
@@ -1620,4 +1635,158 @@ void MapViewState::recordColonySnapshot()
 		.rareMetals = mResourcesCount.resources[2],
 		.rareMinerals = mResourcesCount.resources[3],
 	});
+}
+
+
+void MapViewState::updateTerraforming()
+{
+	const int procCount = mStructureManager.operationalCount(StructureID::AtmosphereProcessor);
+	const int domeCount = mStructureManager.operationalCount(StructureID::Agridome);
+	const auto outcome = mTerraforming.evaluateTurn({
+		mTurnCount,
+		procCount,
+		domeCount,
+		mResearchEffects.ecoSeedingUnlocked,
+	});
+
+	if (const float foodMult = mTerraforming.agridomeFoodMultiplier(); foodMult > 1.0f && domeCount > 0)
+	{
+		const int bonusFood = static_cast<int>(std::lround(static_cast<float>(domeCount) * 8.0f * (foodMult - 1.0f)));
+		if (bonusFood > 0 && mStructureManager.hasCommandCenter())
+		{
+			auto& cc = mStructureManager.firstCc();
+			cc.foodLevel(std::min(cc.foodStorageCapacity(), cc.foodLevel() + bonusFood));
+		}
+	}
+
+	if (outcome.crossedMilestone > 0)
+	{
+		mRebelColony.addTerraformingAweBonus(outcome.crossedMilestone);
+		playSoundEffect(outcome.justAchievedVictory ? SoundEffect::VictoryFanfare : SoundEffect::Discovery);
+		mNotificationArea.push({
+			outcome.title,
+			outcome.message,
+			{{-1, -1}, 0},
+			NotificationArea::NotificationType::Success,
+		});
+	}
+
+	if (outcome.justAchievedVictory)
+	{
+		const std::string summary =
+			"Your colony has transformed the planetary environment into a breathable, "
+			"living world on Turn " + std::to_string(mTurnCount) + "!\n\n"
+			"Terraforming: 100%   |   Stage: " + std::string{mTerraforming.stageName()} + "\n"
+			"Population: " + std::to_string(mPopulationModel.getPopulations().size()) +
+			"   |   Morale: " + std::to_string(mMorale.currentMorale()) + "\n"
+			"Orbital Mirrors/Sunshades: " + std::to_string(mTerraforming.orbitalMirrors) +
+			"   |   Cometary Redirects: " + std::to_string(mTerraforming.cometRedirects);
+
+		mVictoryDialog.setSummary(summary);
+		mVictoryDialog.show();
+		updateModalActionButtons();
+	}
+}
+
+
+void MapViewState::updateRebelColony()
+{
+	int ccX = 150;
+	int ccY = 75;
+	if (mStructureManager.hasCommandCenter())
+	{
+		const auto ccPos = mStructureManager.firstCc().xyz().xy;
+		ccX = ccPos.x;
+		ccY = ccPos.y;
+	}
+
+	const uint32_t roll = static_cast<uint32_t>(mTurnCount) * 2246822519u +
+		static_cast<uint32_t>(mPopulationModel.getPopulations().size()) * 3266489917u +
+		static_cast<uint32_t>(mMorale.currentMorale()) * 668265263u + 17u;
+
+	const int policeCount = mStructureManager.operationalCount(StructureClass::SurfacePolice) +
+		mStructureManager.operationalCount(StructureClass::UndergroundPolice);
+	const bool hasStrongPolice = policeCount >= 2 &&
+		mCrimeRateUpdate.meanCrimeRate() < 15;
+
+	const auto outcome = mRebelColony.evaluateTurn({
+		mTurnCount,
+		mDifficulty,
+		mPopulationModel.getPopulations().size(),
+		mMorale.currentMorale(),
+		mCrimeRateUpdate.meanCrimeRate(),
+		mTerraforming.stage(),
+		ccX,
+		ccY,
+		hasStrongPolice,
+		roll,
+	});
+
+	if (outcome.populationToPlayer > 0)
+	{
+		mPopulationModel.addPopulation({0, 0, outcome.populationToPlayer, 0, 0});
+	}
+	else if (outcome.populationToPlayer < 0)
+	{
+		mPopulationModel.removePopulation({0, 0, -outcome.populationToPlayer, 0, 0});
+	}
+
+	if (outcome.justReunified)
+	{
+		if (outcome.reunifiedPopulation > 0)
+		{
+			mPopulationModel.addPopulation({0, 0, outcome.reunifiedPopulation, 0, 0});
+		}
+		addRefinedResources(outcome.reunifiedResources);
+		updatePlayerResources();
+		mColonyEvents.addModifier({"Colony Reunification", 6, 0.0f, 30});
+		playSoundEffect(SoundEffect::VictoryFanfare);
+		mNotificationArea.push({
+			outcome.title,
+			outcome.message,
+			{{mRebelColony.sectorX, mRebelColony.sectorY}, 0},
+			NotificationArea::NotificationType::Success,
+		});
+		return;
+	}
+
+	if (outcome.hostileRaid)
+	{
+		if (!outcome.raidedResources.isEmpty())
+		{
+			auto raided = outcome.raidedResources;
+			removeRefinedResources(raided);
+			updatePlayerResources();
+		}
+		if (outcome.raidTargetProcessor)
+		{
+			for (auto* s : mStructureManager.structureList(StructureID::AtmosphereProcessor))
+			{
+				if (s && s->operational())
+				{
+					s->integrity(std::max(15, s->integrity() - 25));
+					break;
+				}
+			}
+		}
+		playSoundEffect(SoundEffect::AlertCritical);
+		mNotificationArea.push({
+			outcome.title,
+			outcome.message,
+			{{mRebelColony.sectorX, mRebelColony.sectorY}, 0},
+			NotificationArea::NotificationType::Critical,
+		});
+		return;
+	}
+
+	if (!outcome.title.empty())
+	{
+		playSoundEffect(outcome.justEmerged ? SoundEffect::ColonyEvent : SoundEffect::Discovery);
+		mNotificationArea.push({
+			outcome.title,
+			outcome.message,
+			{{mRebelColony.sectorX, mRebelColony.sectorY}, 0},
+			outcome.justEmerged ? NotificationArea::NotificationType::Warning : NotificationArea::NotificationType::Information,
+		});
+	}
 }

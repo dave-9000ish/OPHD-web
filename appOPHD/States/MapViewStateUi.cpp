@@ -739,6 +739,11 @@ void MapViewState::updateObjectivesSnapshot()
 	snap.hasOrbitalArchitecture = mResearchTracker.isCompleted(SpaceProgram::TechIdOrbitalArchitecture);
 	snap.hasVictoryPopulation = static_cast<int>(mPopulationModel.getPopulations().size()) >= SpaceProgram::MinVictoryPopulation;
 	snap.hasVictory = mSpaceProgram.victoryAchieved;
+	snap.hasTerraformingTech = mResearchTracker.isCompleted(Terraforming::TechIdAtmosphericEngineering);
+	snap.terraformingPercent = mTerraforming.overallPercent();
+	snap.hasTerraformingVictory = mTerraforming.victoryAchieved;
+	snap.rebelStatus = static_cast<int>(mRebelColony.status);
+	snap.rebelAttitude = mRebelColony.attitude;
 	mObjectivesDialog.updateSnapshot(snap);
 }
 
@@ -995,6 +1000,189 @@ void MapViewState::onLaunchOrbitalColonyPayload()
 	mVictoryDialog.setSummary(summary);
 	mVictoryDialog.show();
 	updateModalActionButtons();
+}
+
+
+void MapViewState::onLaunchOrbitalMirror()
+{
+	if (!mResearchTracker.isCompleted(Terraforming::TechIdOrbitalClimateControl))
+	{
+		playSoundEffect(SoundEffect::InvalidAction);
+		mNotificationArea.push({"Technology Required", "Research Orbital Climate Control first.", {{-1, -1}, 0}, NotificationArea::NotificationType::Warning});
+		return;
+	}
+	if (mStructureManager.operationalCount(StructureID::MassDriver) <= 0)
+	{
+		playSoundEffect(SoundEffect::InvalidAction);
+		mNotificationArea.push({"Launch Failed", "An operational Mass Driver is required to deploy orbital climate platforms.", {{-1, -1}, 0}, NotificationArea::NotificationType::Warning});
+		return;
+	}
+	if (!mTerraforming.canLaunchOrbitalMirror())
+	{
+		playSoundEffect(SoundEffect::InvalidAction);
+		mNotificationArea.push({"Network Complete", "Maximum orbital mirror/sunshade array already deployed.", {{-1, -1}, 0}, NotificationArea::NotificationType::Information});
+		return;
+	}
+	auto cost = Terraforming::orbitalMirrorCost();
+	if (!(cost <= mResourcesCount))
+	{
+		playSoundEffect(SoundEffect::InvalidAction);
+		mNotificationArea.push({"Insufficient Resources", "Not enough refined resources to launch this climate platform.", {{-1, -1}, 0}, NotificationArea::NotificationType::Warning});
+		return;
+	}
+
+	removeRefinedResources(cost);
+	mTerraforming.recordOrbitalMirrorLaunch();
+	updatePlayerResources();
+	updateStructuresAvailability();
+	syncPlanetaryVisuals();
+	playSoundEffect(SoundEffect::MassDriverLaunch);
+	mNotificationArea.push({
+		std::string{Terraforming::mirrorLabel(mTerraforming.planet)} + " Launched",
+		"Planetary temperature control boosted (" + std::to_string(mTerraforming.orbitalMirrors) + "/" + std::to_string(Terraforming::MaxOrbitalMirrors) + ").",
+		{{-1, -1}, 0},
+		NotificationArea::NotificationType::Success,
+	});
+}
+
+
+void MapViewState::onLaunchCometRedirect()
+{
+	if (!mResearchTracker.isCompleted(Terraforming::TechIdOrbitalClimateControl))
+	{
+		playSoundEffect(SoundEffect::InvalidAction);
+		mNotificationArea.push({"Technology Required", "Research Orbital Climate Control first.", {{-1, -1}, 0}, NotificationArea::NotificationType::Warning});
+		return;
+	}
+	if (mStructureManager.operationalCount(StructureID::MassDriver) <= 0)
+	{
+		playSoundEffect(SoundEffect::InvalidAction);
+		mNotificationArea.push({"Launch Failed", "An operational Mass Driver is required to redirect cometary ice.", {{-1, -1}, 0}, NotificationArea::NotificationType::Warning});
+		return;
+	}
+	if (!mTerraforming.canLaunchCometRedirect())
+	{
+		playSoundEffect(SoundEffect::InvalidAction);
+		mNotificationArea.push({"Redirect Cap Reached", "Maximum cometary ice redirects already completed.", {{-1, -1}, 0}, NotificationArea::NotificationType::Information});
+		return;
+	}
+	auto cost = Terraforming::cometRedirectCost();
+	if (!(cost <= mResourcesCount))
+	{
+		playSoundEffect(SoundEffect::InvalidAction);
+		mNotificationArea.push({"Insufficient Resources", "Not enough refined resources for a Cometary Ice Redirect.", {{-1, -1}, 0}, NotificationArea::NotificationType::Warning});
+		return;
+	}
+
+	removeRefinedResources(cost);
+	mTerraforming.recordCometRedirectLaunch();
+	updatePlayerResources();
+	updateStructuresAvailability();
+	syncPlanetaryVisuals();
+	playSoundEffect(SoundEffect::MassDriverLaunch);
+	mNotificationArea.push({
+		"Cometary Ice Redirected",
+		"Ice delivery boosted hydrosphere & atmosphere (" + std::to_string(mTerraforming.cometRedirects) + "/" + std::to_string(Terraforming::MaxCometRedirects) + ").",
+		{{-1, -1}, 0},
+		NotificationArea::NotificationType::Success,
+	});
+}
+
+
+void MapViewState::onRebelAction(int actionId)
+{
+	if (mRebelColony.status != RebelStatus::Active) { return; }
+
+	const auto resourcesBefore = mResourcesCount;
+	int foodBefore = mFood;
+	std::string msg;
+	bool ok = false;
+	if (actionId == 0)
+	{
+		ok = mRebelColony.acceptStandingOffer(mResourcesCount, mFood, mTurnCount, msg);
+	}
+	else if (actionId == 1)
+	{
+		mRebelColony.declineStandingOffer(mTurnCount);
+		ok = true;
+		msg = "Trade offer declined.";
+	}
+	else if (actionId == 2)
+	{
+		ok = mRebelColony.sendAidOrProposeTrade(4, 150, 0, 0, mResourcesCount, mFood, mTurnCount, msg);
+	}
+	else if (actionId == 3)
+	{
+		ok = mRebelColony.sendAidOrProposeTrade(0, 60, 2, 25, mResourcesCount, mFood, mTurnCount, msg);
+	}
+	else if (actionId == 4)
+	{
+		ok = mRebelColony.sendAidOrProposeTrade(1, 60, 3, 25, mResourcesCount, mFood, mTurnCount, msg);
+	}
+
+	// Propagate resource deltas back into Command Center / StorageTanks
+	StorableResources toRemove;
+	StorableResources toAdd;
+	for (std::size_t i = 0; i < mResourcesCount.resources.size(); ++i)
+	{
+		const int delta = mResourcesCount.resources[i] - resourcesBefore.resources[i];
+		if (delta < 0)
+		{
+			toRemove.resources[i] = -delta;
+		}
+		else if (delta > 0)
+		{
+			toAdd.resources[i] = delta;
+		}
+	}
+	mResourcesCount = resourcesBefore;
+	if (!toRemove.isEmpty())
+	{
+		removeRefinedResources(toRemove);
+	}
+	if (!toAdd.isEmpty())
+	{
+		addRefinedResources(toAdd);
+	}
+
+	// Propagate any food delta back into Command Center / FoodProduction storage
+	const int foodDelta = mFood - foodBefore;
+	if (foodDelta > 0 && mStructureManager.hasCommandCenter())
+	{
+		auto& cc = mStructureManager.firstCc();
+		cc.foodLevel(std::min(cc.foodStorageCapacity(), cc.foodLevel() + foodDelta));
+	}
+	else if (foodDelta < 0)
+	{
+		int foodToRemove = -foodDelta;
+		for (auto* fp : mStructureManager.getStructures<FoodProduction>())
+		{
+			if (foodToRemove <= 0) { break; }
+			const int take = std::min(fp->foodLevel(), foodToRemove);
+			fp->foodLevel(fp->foodLevel() - take);
+			foodToRemove -= take;
+		}
+		if (foodToRemove > 0 && mStructureManager.hasCommandCenter())
+		{
+			auto& cc = mStructureManager.firstCc();
+			cc.foodLevel(std::max(0, cc.foodLevel() - foodToRemove));
+		}
+	}
+
+	updateFood();
+	updatePlayerResources();
+	updateStructuresAvailability();
+	syncPlanetaryVisuals();
+	playSoundEffect(ok ? SoundEffect::Click : SoundEffect::InvalidAction);
+	if (!msg.empty())
+	{
+		mNotificationArea.push({
+			ok ? "Diplomatic Action" : "Action Unavailable",
+			msg,
+			{{mRebelColony.sectorX, mRebelColony.sectorY}, 0},
+			ok ? NotificationArea::NotificationType::Information : NotificationArea::NotificationType::Warning,
+		});
+	}
 }
 
 

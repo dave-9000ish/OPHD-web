@@ -29,7 +29,7 @@ ObjectivesDialog::ObjectivesDialog() :
 	Window{"Colony Objectives & Milestones"},
 	btnClose{"Close", {88, 28}, {this, &ObjectivesDialog::onClose}}
 {
-	size({700, 536});
+	size({700, 592});
 	add(btnClose, {mRect.size.x - btnClose.size().x - 16, mRect.size.y - btnClose.size().y - 14});
 	anchored(true);
 
@@ -82,7 +82,8 @@ void ObjectivesDialog::drawClientArea(NAS2D::Renderer& renderer) const
 		MilestoneRow{mSnapshot.hasStorageAndWarehouse, "Expand Storage & Warehouse Logistics", "Build Storage Tanks (CC holds 62) and an operational Warehouse."},
 		MilestoneRow{mSnapshot.hasOrbitalMechanics, "Unlock Hot Lab & Mass Driver Tech", "Research across branches to Electromagnetic Mass Driver (F1)."},
 		MilestoneRow{mSnapshot.hasOperationalMassDriver && mSnapshot.hasOperationalFusionReactor, "Build Mass Driver & Fusion Reactor", "Operate both the Mass Driver and a Fusion Reactor on the surface."},
-		MilestoneRow{mSnapshot.hasSatelliteInOrbit && mSnapshot.hasOrbitalArchitecture && mSnapshot.hasVictoryPopulation && mSnapshot.hasVictory, "Full Satellite Network & Victory", "Launch all 3 sat types, reach 75+ pop, fire payload in Space Ports."},
+		MilestoneRow{mSnapshot.hasSatelliteInOrbit && mSnapshot.hasOrbitalArchitecture && mSnapshot.hasVictoryPopulation && mSnapshot.hasVictory, "Victory A: Orbital Colony Payload", "Launch all 3 sat types, reach 75+ pop, fire payload in Space Ports."},
+		MilestoneRow{mSnapshot.hasTerraformingVictory, "Victory B: Planetary Terraforming (100%)", mSnapshot.hasTerraformingTech ? "Raise Atmosphere, Temp, Water & Bio to 100% (Reports -> Planetary)." : "Research Atmospheric Engineering (Hot Lab, Planetary Science)."},
 	};
 
 	int completed = 0;

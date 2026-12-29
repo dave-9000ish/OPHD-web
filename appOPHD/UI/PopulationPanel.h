@@ -27,6 +27,7 @@ public:
 
 	void residentialCapacity(int val) { mResidentialCapacity = val; }
 	void chapCapacity(int val) { mChapCapacity = val; }
+	void openAirWorld(bool val) { mOpenAirWorld = val; }
 
 	void crimeRate(int val) { mCrimeRate = val; }
 	int crimeRate() const { return mCrimeRate; }
@@ -48,6 +49,7 @@ private:
 
 	int mResidentialCapacity{0};
 	int mChapCapacity{0};
+	bool mOpenAirWorld{false};
 	int mCrimeRate{0};
 	int mPopulationPanelWidth{0};
 };

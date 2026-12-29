@@ -60,6 +60,7 @@ namespace
 		16, // Recycling
 		54, // MaintenanceFacility
 		25, // MassDriver
+		26, // AtmosphereProcessor
 	};
 
 	static_assert(structureIconTable.size() == static_cast<std::size_t>(StructureID::Count));

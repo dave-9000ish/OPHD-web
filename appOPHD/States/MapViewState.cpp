@@ -310,6 +310,8 @@ void MapViewState::initialize()
 	}
 	else
 	{
+		mTerraforming.resetForPlanet(Terraforming::planetFromTilesetPath(mPlanetAttributes.tilesetPath));
+		mRebelColony.reset();
 		mStructureManager.spaceProgram(mSpaceProgram);
 		mStructureManager.researchEffects(mResearchEffects);
 		mStructureManager.updateEnergy();
@@ -335,6 +337,16 @@ void MapViewState::initialize()
 		mPopulationModel,
 		{this, &MapViewState::onLaunchSatellite},
 		{this, &MapViewState::onLaunchOrbitalColonyPayload}
+	);
+	mReportsState.injectPlanetary(
+		mTerraforming,
+		mRebelColony,
+		mResourcesCount,
+		mResearchTracker,
+		mPopulationModel,
+		{this, &MapViewState::onLaunchOrbitalMirror},
+		{this, &MapViewState::onLaunchCometRedirect},
+		{this, &MapViewState::onRebelAction}
 	);
 
 	mFade.fadeIn(constants::FadeSpeed);
@@ -387,6 +399,27 @@ void MapViewState::configureDetailMap()
 		dustTint = NAS2D::Color{210, 204, 196};
 	}
 	mDetailMap->surfaceDustTint(dustTint);
+	syncPlanetaryVisuals();
+}
+
+
+void MapViewState::syncPlanetaryVisuals()
+{
+	if (mDetailMap)
+	{
+		mDetailMap->terraformingVisuals(mTerraforming.water, mTerraforming.biomass);
+	}
+	if (mMiniMap)
+	{
+		mMiniMap->rebelBeacon(
+			mRebelColony.status == RebelStatus::Active,
+			{mRebelColony.sectorX, mRebelColony.sectorY},
+			mRebelColony.isHostile()
+		);
+	}
+	mPopulationPanel.openAirWorld(mTerraforming.isShirtSleeveWorld());
+	const int effectiveChapCap = static_cast<int>(std::lround(static_cast<float>(mStructureManager.totalChapCapacity()) * mTerraforming.chapCapacityMultiplier()));
+	mPopulationPanel.chapCapacity(effectiveChapCap);
 }
 
 

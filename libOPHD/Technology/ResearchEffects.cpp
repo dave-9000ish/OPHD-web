@@ -139,6 +139,14 @@ namespace
 		{
 			effects.deepCoreMiningUnlocked = true;
 		}
+		else if (unlock.value == "OrbitalClimateMissions")
+		{
+			effects.orbitalClimateUnlocked = true;
+		}
+		else if (unlock.value == "PlanetaryEcoSeeding")
+		{
+			effects.ecoSeedingUnlocked = true;
+		}
 	}
 
 
@@ -226,6 +234,9 @@ namespace
 		if (unlock.value == "RID_EXPLORER_BOT") { return "Recon Telemetry: +2 Comm Range, +25 Robot Lifespan"; }
 		if (unlock.value == "RecyclingReclamation") { return "Unlocks Waste Reclamation: +1 CM & +1 CN/t per active Recycling Facility"; }
 		if (unlock.value == "DeepCoreMining") { return "Unlocks Deep Core Mining: Mines can drill 1 level past max depth for unlimited core ore"; }
+		if (unlock.value == "AtmosphereProcessor") { return "Unlocks Atmosphere Processor (Surface Terraforming Facility)"; }
+		if (unlock.value == "OrbitalClimateMissions") { return "Unlocks Orbital Solar Mirrors/Sunshades & Cometary Ice Redirects (Mass Driver)"; }
+		if (unlock.value == "PlanetaryEcoSeeding") { return "Unlocks Biosphere Eco-Seeding (O2 & flora generation)"; }
 		if (unlock.value == "solar_storm") { return "Event Defense: Solar Storm prediction & shielding"; }
 		if (unlock.value == "meteors") { return "Event Defense: Meteor Shower tracking & mitigation"; }
 		if (unlock.value == "plague") { return "Event Defense: Outbreak warning & quarantine"; }
@@ -316,6 +327,8 @@ std::vector<std::string> ResearchEffects::activeBonusSummaries() const
 	if (robotLifespanBonus > 0) { lines.push_back("Robot Lifespan: +" + std::to_string(robotLifespanBonus) + " turns"); }
 	if (recyclingReclamationUnlocked) { lines.emplace_back("Waste Reclamation: +1 CM & +1 CN/t per active Recycling Facility"); }
 	if (deepCoreMiningUnlocked) { lines.emplace_back("Deep Core Mining: Mines drill past max depth (unlimited ore seam)"); }
+	if (orbitalClimateUnlocked) { lines.emplace_back("Orbital Climate Control: Mirrors/Sunshades & Comet Redirects unlocked"); }
+	if (ecoSeedingUnlocked) { lines.emplace_back("Planetary Eco-Seeding: Biosphere flora & O2 growth active"); }
 	return lines;
 }
 

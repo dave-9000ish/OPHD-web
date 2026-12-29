@@ -71,6 +71,14 @@ void MiniMap::heightMapVisible(bool isVisible)
 }
 
 
+void MiniMap::rebelBeacon(bool active, NAS2D::Point<int> location, bool hostile)
+{
+	mRebelBeaconActive = active;
+	mRebelBeaconPos = location;
+	mRebelBeaconHostile = hostile;
+}
+
+
 /**
  * Draws the minimap and all icons/overlays for it.
  */
@@ -108,6 +116,16 @@ void MiniMap::draw(NAS2D::Renderer& renderer) const
 			renderer.drawBoxFilled(NAS2D::Rectangle<int>{mdPos - NAS2D::Vector{2, 2}, {5, 5}}, NAS2D::Color{242, 188, 78});
 			renderer.drawBoxFilled(NAS2D::Rectangle<int>{mdPos - NAS2D::Vector{1, 1}, {3, 3}}, NAS2D::Color{64, 204, 236});
 		}
+	}
+
+	if (mRebelBeaconActive)
+	{
+		const auto rp = mRebelBeaconPos + miniMapOffset;
+		const NAS2D::Color outerCol = mRebelBeaconHostile ? NAS2D::Color{238, 72, 72} : NAS2D::Color{242, 188, 78};
+		const NAS2D::Color coreCol = mRebelBeaconHostile ? NAS2D::Color{255, 190, 190} : NAS2D::Color{255, 240, 190};
+		renderer.drawBox(NAS2D::Rectangle<int>{rp - NAS2D::Vector{4, 4}, {9, 9}}, outerCol);
+		renderer.drawBoxFilled(NAS2D::Rectangle<int>{rp - NAS2D::Vector{2, 2}, {5, 5}}, outerCol);
+		renderer.drawBoxFilled(NAS2D::Rectangle<int>{rp - NAS2D::Vector{1, 1}, {3, 3}}, coreCol);
 	}
 
 	for (const auto* oreDeposit : mTileMap.oreDeposits())

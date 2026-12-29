@@ -51,6 +51,7 @@ enum class StructureID
 	Recycling,
 	MaintenanceFacility,
 	MassDriver,
+	AtmosphereProcessor,
 
 	Count
 };

@@ -48,6 +48,7 @@ public:
 	bool leggedRobots() const { return mLeggedRobots; }
 	void classicTerrain(bool classic) { mClassicTerrain = classic; }
 	bool classicTerrain() const { return mClassicTerrain; }
+	void terraformingVisuals(float waterPct, float biomassPct) { mTerraformWaterPct = waterPct; mTerraformBiomassPct = biomassPct; }
 	void surfaceDustTint(NAS2D::Color tint) { mSurfaceDustTint = tint; }
 	void highlightTile(const MapCoordinate& coord, uint64_t durationMs = 4500);
 	void clearHighlight();
@@ -75,6 +76,7 @@ private:
 	TileMap& mTileMap;
 	const NAS2D::Image mClassicTileset;
 	std::optional<NAS2D::Image> mSeamlessTileset;
+	std::optional<NAS2D::Image> mTerraformOverlay;
 	const NAS2D::Image mMineBeacon;
 	const NAS2D::Image mOreTruck;
 	const NAS2D::Image mOreWalker;
@@ -87,6 +89,8 @@ private:
 	bool mShowIntegrityBars = false;
 	bool mLeggedRobots = false;
 	bool mClassicTerrain = false;
+	float mTerraformWaterPct = 0.0f;
+	float mTerraformBiomassPct = 0.0f;
 	NAS2D::Color mSurfaceDustTint{215, 165, 128};
 	MapCoordinate mHighlightCoord{{-1, -1}, -1};
 	mutable NAS2D::Timer mHighlightTimer;

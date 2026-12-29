@@ -15,9 +15,11 @@ class OreHaulRoutes;
 class TechnologyCatalog;
 class ResearchTracker;
 class PopulationModel;
+class RebelColony;
 enum class SatelliteType;
 struct SpaceProgram;
 struct StorableResources;
+struct Terraforming;
 
 namespace NAS2D
 {
@@ -41,6 +43,8 @@ public:
 	using NextTurnDelegate = NAS2D::Delegate<void()>;
 	using LaunchSatelliteDelegate = NAS2D::Delegate<void(SatelliteType)>;
 	using LaunchPayloadDelegate = NAS2D::Delegate<void()>;
+	using LaunchMissionDelegate = NAS2D::Delegate<void()>;
+	using RebelActionDelegate = NAS2D::Delegate<void(int)>;
 
 public:
 	ReportsState(const StructureManager& structureManager, TakeMeThereDelegate takeMeThereHandler, ShowReportsDelegate showReportsHandler, HideReportsDelegate hideReportsHandler);
@@ -50,6 +54,7 @@ public:
 	void showReport();
 	void showReport(Structure& structure);
 	void showResearchReport();
+	void showPlanetaryDiplomacyTab();
 
 	void injectOreHaulRoutes(const OreHaulRoutes& oreHaulRoutes);
 	void injectColonyHistory(const ColonyHistory& history);
@@ -63,6 +68,16 @@ public:
 		const PopulationModel& populationModel,
 		LaunchSatelliteDelegate launchSatelliteHandler,
 		LaunchPayloadDelegate launchPayloadHandler
+	);
+	void injectPlanetary(
+		const Terraforming& terraforming,
+		const RebelColony& rebels,
+		const StorableResources& resources,
+		const ResearchTracker& researchTracker,
+		const PopulationModel& populationModel,
+		LaunchMissionDelegate launchMirrorHandler,
+		LaunchMissionDelegate launchCometHandler,
+		RebelActionDelegate rebelActionHandler
 	);
 
 	void clearLists();
