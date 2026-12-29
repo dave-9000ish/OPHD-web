@@ -43,7 +43,7 @@ namespace {
 
 	const std::map<Tile::Overlay, NAS2D::Color> OverlayHighlightColors =
 	{
-		{Tile::Overlay::None, NAS2D::Color{125, 200, 255}},
+		{Tile::Overlay::None, NAS2D::Color{232, 244, 255}},
 		{Tile::Overlay::Communications, {100, 180, 230}},
 		{Tile::Overlay::Connectedness, NAS2D::Color{71, 224, 146}},
 		{Tile::Overlay::TruckingRoutes, NAS2D::Color{125, 200, 255}},
@@ -422,7 +422,9 @@ void DetailMap::update()
 void DetailMap::draw(NAS2D::Renderer& renderer) const
 {
 	const double tSec = static_cast<double>(NAS2D::Timer::tick()) / 1000.0;
-	int tsetOffset = mMapView.currentDepth() > 0 ? TileDrawSize.y : 0;
+	const int currentDepth = mMapView.currentDepth();
+	const bool isSeamlessSheet = (mTileset.size().x >= TileDrawSize.x * 16) && (mTileset.size().y >= TileDrawSize.y * 10);
+	const int legacyRowOffset = currentDepth > 0 ? TileDrawSize.y : 0;
 	const bool zoomed = std::abs(mZoom - 1.0f) > 0.001f;
 
 	if (mAmbientEffects)
@@ -444,16 +446,48 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 		renderer.setOrthoProjection({orthoPos, screenSize / mZoom});
 	}
 
+	const auto tileSubRect = [&](NAS2D::Point<int> tilePosition, const Tile& tile) -> NAS2D::Rectangle<int>
+	{
+		if (!isSeamlessSheet)
+		{
+			return NAS2D::Rectangle{{static_cast<int>(tile.index()) * TileDrawSize.x, legacyRowOffset}, TileDrawSize};
+		}
+		const int terrainIdx = static_cast<int>(tile.index());
+		const int row = (currentDepth > 0 ? 5 : 0) + terrainIdx;
+		int col = 0;
+		if (terrainIdx <= 1)
+		{
+			const int tx = ((tilePosition.x % 4) + 4) % 4;
+			const int ty = ((tilePosition.y % 4) + 4) % 4;
+			col = ty * 4 + tx;
+		}
+		else
+		{
+			const auto matchesNeighbor = [&](int dx, int dy) -> bool
+			{
+				const MapCoordinate nc{{tilePosition.x + dx, tilePosition.y + dy}, currentDepth};
+				if (!mTileMap.isValidPosition(nc)) { return false; }
+				const auto& neighbor = mTileMap.getTile(nc);
+				return neighbor.excavated() && neighbor.index() == tile.index();
+			};
+			if (matchesNeighbor(1, 0))  { col |= 1; }
+			if (matchesNeighbor(-1, 0)) { col |= 2; }
+			if (matchesNeighbor(0, 1))  { col |= 4; }
+			if (matchesNeighbor(0, -1)) { col |= 8; }
+		}
+		return NAS2D::Rectangle{{col * TileDrawSize.x, row * TileDrawSize.y}, TileDrawSize};
+	};
+
 	const auto viewRect = mMapView.viewTileRect();
 	for (const auto tilePosition : NAS2D::PointInRectangleRange{viewRect})
 	{
-		auto& tile = mTileMap.getTile({tilePosition, mMapView.currentDepth()});
+		auto& tile = mTileMap.getTile({tilePosition, currentDepth});
 
 		if (tile.excavated())
 		{
 			const auto offset = tilePosition - viewRect.position;
 			const auto position = mOriginPixelPosition - TileDrawOffset + NAS2D::Vector{(offset.x - offset.y) * TileSize.x / 2, (offset.x + offset.y) * TileSize.y / 2};
-			const auto subImageRect = NAS2D::Rectangle{{static_cast<int>(tile.index()) * TileDrawSize.x, tsetOffset}, TileDrawSize};
+			const auto subImageRect = tileSubRect(tilePosition, tile);
 			const bool isTileHighlighted = tilePosition == mMouseTilePosition;
 
 			renderer.drawSubImage(mTileset, position, subImageRect, overlayColor(tile.overlay(), isTileHighlighted));
@@ -477,6 +511,41 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 				}
 			}
 		}
+	}
+
+	// Subtle Factorio-style hover diamond outline & soft neighbor grid ticks
+	if (isMouseOverTile() && mDragPreviewTiles.empty() && mTileMap.getTile(mouseTilePosition()).excavated())
+	{
+		const auto off = mMouseTilePosition - viewRect.position;
+		const auto topPt = mOriginPixelPosition + NAS2D::Vector{(off.x - off.y) * TileSize.x / 2, (off.x + off.y) * TileSize.y / 2};
+		const auto rightPt = topPt + NAS2D::Vector{TileSize.x / 2, TileSize.y / 2};
+		const auto bottomPt = topPt + NAS2D::Vector{0, TileSize.y};
+		const auto leftPt = topPt + NAS2D::Vector{-TileSize.x / 2, TileSize.y / 2};
+
+		// Delicate dark contrast shadow 1px outside for readability on bright ice or ochre
+		const NAS2D::Color shadowCol{12, 18, 26, 70};
+		renderer.drawLine(topPt + NAS2D::Vector{0, -1}, rightPt + NAS2D::Vector{1, 0}, shadowCol);
+		renderer.drawLine(rightPt + NAS2D::Vector{1, 0}, bottomPt + NAS2D::Vector{0, 1}, shadowCol);
+		renderer.drawLine(bottomPt + NAS2D::Vector{0, 1}, leftPt + NAS2D::Vector{-1, 0}, shadowCol);
+		renderer.drawLine(leftPt + NAS2D::Vector{-1, 0}, topPt + NAS2D::Vector{0, -1}, shadowCol);
+
+		// Crisp primary diamond outline
+		const NAS2D::Color outlineCol{210, 238, 255, 165};
+		renderer.drawLine(topPt, rightPt, outlineCol);
+		renderer.drawLine(rightPt, bottomPt, outlineCol);
+		renderer.drawLine(bottomPt, leftPt, outlineCol);
+		renderer.drawLine(leftPt, topPt, outlineCol);
+
+		// Faint neighbor grid continuation ticks extending softly from the 4 vertices
+		const NAS2D::Color tickCol{210, 238, 255, 52};
+		renderer.drawLine(topPt, topPt + NAS2D::Vector{14, -6}, tickCol);
+		renderer.drawLine(topPt, topPt + NAS2D::Vector{-14, -6}, tickCol);
+		renderer.drawLine(rightPt, rightPt + NAS2D::Vector{14, -6}, tickCol);
+		renderer.drawLine(rightPt, rightPt + NAS2D::Vector{14, 6}, tickCol);
+		renderer.drawLine(bottomPt, bottomPt + NAS2D::Vector{14, 6}, tickCol);
+		renderer.drawLine(bottomPt, bottomPt + NAS2D::Vector{-14, 6}, tickCol);
+		renderer.drawLine(leftPt, leftPt + NAS2D::Vector{-14, 6}, tickCol);
+		renderer.drawLine(leftPt, leftPt + NAS2D::Vector{-14, -6}, tickCol);
 	}
 
 	// Tier 1: Animated round-trip haul trucks (or hexapod walkers after Legged Robots tech 5060)
