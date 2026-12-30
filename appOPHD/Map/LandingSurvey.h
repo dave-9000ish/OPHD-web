@@ -4,9 +4,11 @@
 
 #include <libOPHD/DirectionOffset.h>
 #include <libOPHD/EnumStructureID.h>
+#include <libOPHD/StorableResources.h>
 
 #include <array>
 #include <optional>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -40,6 +42,7 @@ struct LandingSite
 		const OreDeposit* deposit;
 		int cost;
 		int trucks;
+		StorableResources firstLevel;
 	};
 
 	NAS2D::Point<int> center;
@@ -52,6 +55,9 @@ struct LandingSite
 	Rating rating() const;
 	int score() const;
 	int easyMines() const;
+	std::span<const Mine> starterMines() const;
+	StorableResources starterReserves() const;
+	bool limitedCommonOre() const;
 	bool openTerrain() const;
 	bool hasDetails() const { return !mines.empty() && exits > 0; }
 };

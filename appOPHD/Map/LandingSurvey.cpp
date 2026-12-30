@@ -6,7 +6,6 @@
 #include "../MapObjects/Structures/MineFacility.h"
 #include "../StructureCatalog.h"
 
-#include <libOPHD/EnumOreDepositYield.h>
 #include <libOPHD/EnumTerrainType.h>
 #include <libOPHD/MapObjects/OreDeposit.h>
 #include <libOPHD/MapObjects/StructureType.h>
@@ -89,12 +88,36 @@ int LandingSite::easyMines() const
 }
 
 
+std::span<const LandingSite::Mine> LandingSite::starterMines() const
+{
+	constexpr std::size_t bays = OreHaulRoutes::MaxMinesPerSeedSmelter;
+	return std::span{mines}.first(std::min(bays, mines.size()));
+}
+
+
+StorableResources LandingSite::starterReserves() const
+{
+	StorableResources reserves{};
+	for (const auto& mine : starterMines()) { reserves += mine.firstLevel; }
+	return reserves;
+}
+
+
+bool LandingSite::limitedCommonOre() const
+{
+	constexpr int targetTurns = 80;
+	const auto reserves = starterReserves();
+	const int target = targetTurns * MineFacility::BaseMineProductionRate * static_cast<int>(starterMines().size());
+	return std::min(reserves.resources[0], reserves.resources[1]) < target;
+}
+
+
 LandingSite::Rating LandingSite::rating() const
 {
 	if (obstruction) { return Rating::Unsuitable; }
 	if (mines.empty() || exits == 0 || mines.front().trucks > 2) { return Rating::Poor; }
 	if (exits < 2 || mines.front().trucks > 1) { return Rating::Challenging; }
-	if (mines.size() >= 2 && mines[1].trucks == 1 && openTerrain()) { return Rating::Excellent; }
+	if (mines.size() >= 2 && mines[1].trucks == 1 && openTerrain() && !limitedCommonOre()) { return Rating::Excellent; }
 	if (mines.size() >= 2 && mines[1].trucks <= 2) { return Rating::Good; }
 	return Rating::Challenging;
 }
@@ -102,15 +125,20 @@ LandingSite::Rating LandingSite::rating() const
 
 int LandingSite::score() const
 {
-	// Favor two productive routes. The starting smelter has only two bays.
 	int result = static_cast<int>(rating()) * 1000 + clearTiles + exits * 10;
-	for (std::size_t i = 0; i < std::min<std::size_t>(2, mines.size()); ++i)
+	const auto starters = starterMines();
+	for (std::size_t i = 0; i < starters.size(); ++i)
 	{
-		const auto& mine = mines[i];
-		const int yield = static_cast<int>(mine.deposit->yield());
-		result += (i == 0 ? 2 : 1) * (150 - std::min(140, mine.cost) + yield * 12);
+		result += (i == 0 ? 2 : 1) * (150 - std::min(140, starters[i].cost));
 	}
-	if (mines.size() > 2) { result += 25; }
+	if (mines.size() > starters.size()) { result += 25; }
+
+	// Complementary veins can cover each other's shortages. Favor the scarcer building material.
+	const auto reserves = starterReserves();
+	const int metals = reserves.resources[0];
+	const int minerals = reserves.resources[1];
+	const int balancedSupply = (std::min(metals, minerals) + (metals + minerals) / 2) / 2;
+	result += balancedSupply / MineFacility::BaseMineProductionRate;
 	return result;
 }
 
@@ -152,7 +180,7 @@ LandingSite LandingSurvey::evaluate(Point center)
 		++result.inRange;
 		auto& mine = mMap.getTile({deposit->location(), 0});
 		const int cost = mRoutes.projectedHaulCost(mine, smelter, footprint(center));
-		if (cost > 0) { result.mines.push_back({deposit, cost, trucksNeeded(cost)}); }
+		if (cost > 0) { result.mines.push_back({deposit, cost, trucksNeeded(cost), deposit->veinYieldForDepth(1)}); }
 	}
 	std::ranges::stable_sort(result.mines, {}, &LandingSite::Mine::cost);
 	return result;

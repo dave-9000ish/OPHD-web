@@ -7,7 +7,6 @@
 #include "../Map/MapView.h"
 #include "../Map/TileMap.h"
 #include "../MapObjects/Structures/MineFacility.h"
-#include "../OreDepositYieldString.h"
 #include "../UI/DetailMap.h"
 #include "../UI/MiniMap.h"
 
@@ -48,7 +47,7 @@ namespace
 	Panel layout(Rect area)
 	{
 		const int x = area.position.x + 16;
-		const int y = area.position.y + 96;
+		const int y = area.position.y + 101;
 		const int right = area.endPoint().x - 16;
 		return {
 			{{x, y}, {154, 34}},
@@ -143,15 +142,36 @@ namespace
 		if (site.exits == 1) { return "Only one way to extend tubes from the landing area."; }
 		if (site.mines.size() == 1) { return "One nearby deposit. Plan to expand your mining range."; }
 		if (site.easyMines() == 1) { return "One short route to ore. The second will need extra trucks."; }
+		if (site.limitedCommonOre())
+		{
+			const auto ore = site.starterReserves().resources;
+			const auto scarce = ore[0] < ore[1] ? "common metals" : ore[1] < ore[0] ? "common minerals" : "common ore";
+			return std::string{"Two short routes, but limited "} + scarce + " on the first level.";
+		}
 		return site.openTerrain() ? "Two short routes to ore and plenty of room to build." : "Two short routes to ore. Expect more clearing.";
 	}
 
 
-	std::string mineDetails(const LandingSite::Mine& mine)
+	void drawMineDetails(NAS2D::Renderer& renderer, Point origin, const LandingSite& site)
 	{
-		const auto trucks = mine.trucks > MineFacility::MaxTruckCount ? "Needs roads" :
-			std::to_string(mine.trucks) + (mine.trucks == 1 ? " truck" : " trucks");
-		return NAS2D::stringFrom(mine.deposit->location()) + "   " + oreDepositYieldEnumToString(mine.deposit->yield()) + " yield   " + trucks;
+		const auto& font = getFont();
+		constexpr std::array headings{"Trucks", "Metals", "Minerals", "Rare metals", "Rare minerals"};
+		constexpr std::array rightEdges{173, 257, 350, 464, 590};
+		const auto drawValue = [&](std::size_t column, int y, const std::string& text, Color color) {
+			renderer.drawText(font, text, origin + NAS2D::Vector{rightEdges[column] - font.width(text), y}, color);
+		};
+
+		renderer.drawText(font, "Level 1 ore", origin, Muted);
+		for (std::size_t i = 0; i < headings.size(); ++i) { drawValue(i, 0, headings[i], Muted); }
+		int y = 20;
+		for (const auto& mine : site.starterMines())
+		{
+			renderer.drawText(font, NAS2D::stringFrom(mine.deposit->location()), origin + NAS2D::Vector{0, y}, Color::White);
+			drawValue(0, y, mine.trucks > MineFacility::MaxTruckCount ? "Roads needed" : std::to_string(mine.trucks), Color::White);
+			const auto& ore = mine.firstLevel.resources;
+			for (std::size_t i = 0; i < ore.size(); ++i) { drawValue(i + 1, y, std::to_string(ore[i]), Color::White); }
+			y += 20;
+		}
 	}
 
 
@@ -177,11 +197,9 @@ namespace
 		const auto ground = site.openTerrain() ? "Open terrain" : "More clearing needed";
 		if (survey.details)
 		{
-			renderer.drawText(font, std::to_string(site.inRange) + (site.inRange == 1 ? " deposit" : " deposits") + " in range     " + ground, row, Muted);
-			for (std::size_t i = 0; i < std::min<std::size_t>(site.mines.size(), 2); ++i)
-			{
-				renderer.drawText(font, mineDetails(site.mines[i]), row + NAS2D::Vector{static_cast<int>(i) * 285, 23}, Color::White);
-			}
+			const auto terrain = std::to_string(site.inRange) + " in range     " + ground;
+			renderer.drawText(font, terrain, origin + NAS2D::Vector{590 - font.width(terrain), 3}, Muted);
+			drawMineDetails(renderer, origin + NAS2D::Vector{0, 24}, site);
 		}
 		else if (survey.mode == Mode::Manual)
 		{

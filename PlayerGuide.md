@@ -10,7 +10,9 @@ Press **F2** to save at any point. Enter a name and click **Save**. To resume, c
 
 In **New Game**, choose **Survey sites** to compare up to three locations. Site 1 is the strongest suggestion. Select a number below the map or on the minimap to see the colony layout. Gold outlines mark ore with a route to the starting smelter. The blue circle on the minimap shows where robots can work once the Command Center is ready.
 
-**Details** estimates how many trucks each of the two closest mines will need to keep up with production. Each mine comes with one truck. Keep the routes open as you build. Landers, tubes and other structures can block trucks, and working robots can temporarily force detours.
+The starting smelter serves two mines. The survey favors short routes and a good supply of both common metals and common minerals across those two mines. A metals-rich vein can complement a minerals-rich one. For an **Excellent** rating, the first levels together must hold at least 80 turns of each common ore at the two mines' combined production rate. Richer veins last longer at the same mining rate.
+
+**Details** shows first-level ore reserves and estimated truck needs for the two lowest-cost routes. Deeper levels can have a different mix. Each mine comes with one truck. Keep the routes open as you build. Landers, tubes and other structures can block trucks, and working robots can temporarily force detours.
 
 Avoid landing colonists before you can support them, or before you have a use for them, but not so late that they die in a colony ship de-orbit.
 

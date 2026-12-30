@@ -40,7 +40,8 @@ namespace
 			"Getting Started",
 			"## First Colony Turn\n"
 			"- Choose Tutorial under New Game on the main menu for a guided landing on Mars. Save with F2 and resume from Continue.\n"
-			"- Choose Survey sites to compare numbered locations or Choose manually to pick a tile. Gold outlines mark reachable ore. Open Details for truck estimates.\n"
+			"- The landing survey favors short routes and a good supply of both common metals and common minerals. Use Choose manually to pick your own site.\n"
+			"- Gold outlines mark reachable ore. Open Details for first-level reserves and truck estimates on the two lowest-cost routes.\n"
 			"- Select Land here to place the SEED Lander. Keep the center four tiles from the edge and the 3x3 footprint clear of ore and impassable terrain.\n"
 			"- Advance the turn (Enter or Next Turn button) to deploy a 3x3 SEED cluster connected by Tubes:\n"
 			"  NW: SEED Power (+50 energy, unmanned)  |  NE: Command Center\n"
