@@ -37,7 +37,15 @@ jobs:
         run: WARN_EXTRA="-Werror" make --keep-going -j$(nproc) nas2d
 
       - name: Build OPHD & run tests (-Werror)
-        run: WARN_EXTRA="-Werror" make --keep-going -j$(nproc) check
+        run: WARN_EXTRA="-Werror" make --keep-going -j$(nproc) check driver
+
+      - name: Headless driver smoke soak (30 turns)
+        run: |
+          OUT=$(SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy \
+            .build/Linux/x86_64/Debug/headless_driver/headless_driver \
+            --seed 1 --turns 30 --planet mars --difficulty medium)
+          echo "$OUT"
+          echo "$OUT" | grep -q '^RESULT_JSON:'
 
       - name: Repository guardrails
         run: |
@@ -57,7 +65,7 @@ jobs:
               errors.append(f"Generated web binaries must not be tracked:\n{tracked_web}")
 
           # 2. Pure ASCII in C++ sources (allow upstream copyright symbol U+00A9)
-          for folder in ("appOPHD", "libOPHD", "libControls"):
+          for folder in ("appOPHD", "libOPHD", "libControls", "tools/headless_driver"):
               for path in sorted(Path(folder).rglob("*")):
                   if path.suffix in (".h", ".cpp") and path.is_file():
                       text = path.read_text(encoding="utf-8")

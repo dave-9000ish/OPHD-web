@@ -44,6 +44,15 @@ WARN_EXTRA="-Werror" make -j$(nproc) --keep-going check
 make run
 ```
 
+### Headless Playthrough & Balance Driver
+
+Build and run the deterministic rule-based C++ playthrough driver (see [`tools/headless_driver/README.md`](tools/headless_driver/README.md)):
+
+```sh
+WARN_EXTRA="-Werror" make -j$(nproc) --keep-going driver
+python3 tools/headless_driver/run_sweep.py --seeds 1 2 3 --planet mars --turns 500
+```
+
 ### WebAssembly Build
 
 Requires [Emscripten SDK](https://emscripten.org/) (sourced or at `~/.emsdk/emsdk_env.sh`), Python 3 with `Pillow`, and `ffmpeg` (with `libvorbis`):

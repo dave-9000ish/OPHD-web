@@ -270,6 +270,28 @@ intermediate: $(ophd_OBJS)
 .PHONY: ophd
 ophd: $(ophd_OUTPUT)
 
+
+## Headless Playthrough Driver ##
+
+driver_SRCDIR := tools/headless_driver/
+driver_OBJDIR := $(BUILDDIRPREFIX)headless_driver/Intermediate/
+driver_OUTPUT := $(BUILDDIRPREFIX)headless_driver/headless_driver$(ExeSuffix)
+driver_SRCS := $(shell find $(driver_SRCDIR) -name '*.cpp')
+driver_OBJS := $(patsubst $(driver_SRCDIR)%.cpp,$(driver_OBJDIR)%.o,$(driver_SRCS))
+
+driver_CPPFLAGS := -I./ $(CPPFLAGS)
+driver_PROJECT_FLAGS := $(driver_CPPFLAGS) $(CXXFLAGS)
+
+.PHONY: driver
+driver: $(driver_OUTPUT)
+
+$(driver_OUTPUT): $(driver_OBJS) $(filter-out $(ophd_OBJDIR)main.o,$(ophd_OBJS)) $(libOPHD_OUTPUT) $(libControls_OUTPUT) $(NAS2DLIB)
+
+$(driver_OBJS): PROJECT_FLAGS := $(driver_PROJECT_FLAGS)
+$(driver_OBJS): $(driver_OBJDIR)%.o : $(driver_SRCDIR)%.cpp $(driver_OBJDIR)%.d
+
+include $(wildcard $(patsubst %.o,%.d,$(driver_OBJS)))
+
 .PHONY: run
 run: $(ophd_OUTPUT)
 	$(RunPrefix) $(ophd_OUTPUT) $(OPHD_RUN_FLAGS)
@@ -313,6 +335,7 @@ clean:
 	-rm -fr $(testLibControls_OBJDIR)
 	-rm -fr $(demoLibControls_OBJDIR)
 	-rm -fr $(ophd_OBJDIR)
+	-rm -fr $(driver_OBJDIR)
 clean-all:
 	-rm -rf $(ROOTBUILDDIR)
 	-rm -f $(ophd_OUTPUT)

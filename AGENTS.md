@@ -23,7 +23,13 @@ If you are pointing an AI agent at this repository, fork `dave-9000ish/OPHD-web`
    ```
    - Confirm `web/public/ophd.data` stays strictly under **24 MiB** (Cloudflare Workers enforces a 25 MiB per-asset cap).
    - Bump the `?v=N` cache-buster query string in `web/public/index.html` (`locateFile` and `<script async src="/ophd.js?v=N">`) when shipping web or asset changes.
-3. **Pure ASCII in C++ files:** Keep all `.h` and `.cpp` files under `appOPHD/`, `libOPHD/`, and `libControls/` strictly ASCII (CI enforces this).
+3. **Headless simulation driver (recommended for balance/turn-loop/save changes):**
+   ```sh
+   WARN_EXTRA="-Werror" make -j$(nproc) --keep-going driver
+   python3 tools/headless_driver/run_sweep.py --seeds 1 2 --turns 120
+   ```
+   See [`tools/headless_driver/README.md`](tools/headless_driver/README.md) for `--seed`, `--load-save`, `--planet`, and `--difficulty` flags.
+4. **Pure ASCII in C++ files:** Keep all `.h` and `.cpp` files under `appOPHD/`, `libOPHD/`, `libControls/`, and `tools/headless_driver/` strictly ASCII (upstream `©` `U+00A9` in existing headers is tolerated by CI).
 
 ## 3. Code & PR Conventions
 
