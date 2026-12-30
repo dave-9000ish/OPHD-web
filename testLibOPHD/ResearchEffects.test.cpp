@@ -128,6 +128,8 @@ TEST(ResearchEffects, ClampsExcessiveModifiers)
 	mega.modifiers.push_back({Technology::Modifier::Modifies::StructureDecay, 2.0f});
 	mega.modifiers.push_back({Technology::Modifier::Modifies::StructureCost, 2.0f});
 	mega.modifiers.push_back({Technology::Modifier::Modifies::PopulationMorale, 1.0f});
+	mega.modifiers.push_back({Technology::Modifier::Modifies::SmelterEfficiency, 1.0f});
+	mega.unlocks.push_back({Technology::Unlock::Unlocks::Structure, "Smelter2"});
 	mega.unlocks.push_back({Technology::Unlock::Unlocks::Structure, "placeholder_research_speed_upgrade"});
 	mega.unlocks.push_back({Technology::Unlock::Unlocks::Structure, "placeholder_research_speed_upgrade"});
 	mega.unlocks.push_back({Technology::Unlock::Unlocks::Structure, "placeholder_research_speed_upgrade"});
@@ -137,7 +139,8 @@ TEST(ResearchEffects, ClampsExcessiveModifiers)
 	EXPECT_FLOAT_EQ(effects.structureDecayReduction, 0.75f);
 	EXPECT_FLOAT_EQ(effects.structureCostReduction, 0.50f);
 	EXPECT_FLOAT_EQ(effects.researchSpeedBonus, 0.60f);
-	EXPECT_EQ(effects.moraleBonusPoints(), 6);
+	EXPECT_FLOAT_EQ(effects.totalSmelterBonus(), 0.50f);
+	EXPECT_EQ(effects.moraleBonusPoints(), 4);
 }
 
 

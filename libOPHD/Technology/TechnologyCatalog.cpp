@@ -377,8 +377,8 @@ namespace
 			{Mod{ModType::SmelterEfficiency, 0.05f}},
 			{});
 		patchTech(categories, 4010, LabType::Standard, 80, {4000},
-			{Mod{ModType::RecyclingEfficiency, 0.05f}},
-			{Unl{UnlType::Structure, "Recycling"}});
+			{Mod{ModType::SmelterEfficiency, 0.05f}, Mod{ModType::RecyclingEfficiency, 0.05f}},
+			{});
 
 		if (auto* materialScience = findCategory(categories, "Material Science"))
 		{

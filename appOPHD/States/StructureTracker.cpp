@@ -10,6 +10,7 @@ namespace
 		StructureID::Chap,
 		StructureID::CommTower,
 		StructureID::MaintenanceFacility,
+		StructureID::Recycling,
 		StructureID::Road,
 		StructureID::RobotCommand,
 		StructureID::Smelter,

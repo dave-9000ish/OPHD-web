@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../EnumDifficulty.h"
 #include "../StorableResources.h"
 
 #include <NAS2D/Math/Point.h>
@@ -11,15 +12,17 @@ enum class OreDepositYield;
 class OreDeposit
 {
 public:
-	OreDeposit(OreDepositYield yield, NAS2D::Point<int> location);
-	OreDeposit(const StorableResources& availableReserves, OreDepositYield yield, NAS2D::Point<int> location, int digDepth);
+	OreDeposit(OreDepositYield yield, NAS2D::Point<int> location, Difficulty difficulty = Difficulty::Medium);
+	OreDeposit(const StorableResources& availableReserves, OreDepositYield yield, NAS2D::Point<int> location, int digDepth, Difficulty difficulty = Difficulty::Medium);
 
 	NAS2D::Point<int> location() const;
 	int digDepth() const;
 	void increaseDepth();
 
 	OreDepositYield yield() const;
+	Difficulty difficulty() const;
 
+	StorableResources veinYieldForDepth(int depth) const;
 	StorableResources totalYield() const;
 	StorableResources availableResources() const;
 	StorableResources extract(const StorableResources& maxTransfer);
@@ -31,4 +34,5 @@ private:
 	OreDepositYield mYield;
 	NAS2D::Point<int> mLocation;
 	int mDigDepth;
+	Difficulty mDifficulty;
 };

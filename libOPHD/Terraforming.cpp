@@ -141,9 +141,9 @@ int Terraforming::moraleBonus() const
 {
 	switch (stage())
 	{
-		case 2: return 5;
-		case 3: return 10;
-		case 4: return 15;
+		case 2: return 2;
+		case 3: return 5;
+		case 4: return 8;
 		default: return 0;
 	}
 }
@@ -472,17 +472,17 @@ TerraformingTurnOutcome Terraforming::evaluateTurn(const TerraformingTurnInput& 
 		else if (milestone == 50)
 		{
 			outcome.title = "Terraforming Milestone: 50%";
-			outcome.message = "Liquid water stabilizes in low basins (Stage 2). CHAP air capacity boosted +50%, Agridome yield +20%, and colony morale +5.";
+			outcome.message = "Liquid water stabilizes in low basins (Stage 2). CHAP air capacity boosted +50%, Agridome yield +20%, planetary hostility eases, and colony morale +2.";
 		}
 		else if (milestone == 75)
 		{
 			outcome.title = "Terraforming Milestone: 75%";
-			outcome.message = "Pioneer flora spreads across sheltered plains (Stage 3). CHAP air capacity doubled (+100%), Agridome yield +35%, and colony morale +10.";
+			outcome.message = "Pioneer flora spreads across sheltered plains (Stage 3). CHAP air capacity doubled (+100%), Agridome yield +35%, planetary hostility eases further, and colony morale +5.";
 		}
 		else if (milestone == 100)
 		{
 			outcome.title = "Terraforming Complete: 100%";
-			outcome.message = "The world is now a breathable Shirt-Sleeve World! CHAP domes are no longer required and colony morale gains +15.";
+			outcome.message = "The world is now a breathable Shirt-Sleeve World! CHAP domes are no longer required, planetary hostility ends, and colony morale gains +8.";
 			if (!victoryAchieved)
 			{
 				victoryAchieved = true;

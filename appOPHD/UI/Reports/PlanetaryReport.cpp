@@ -416,9 +416,9 @@ void PlanetaryReport::drawTerraformingTab(NAS2D::Renderer& renderer) const
 
 	const struct { int pct; const char* text; } milestones[] = {
 		{25, "25% Thickened Haze: -40% Storm & Meteor Surface Damage"},
-		{50, "50% Liquid Hydrosphere: +50% CHAP Air Capacity, +20% Agridome Food, +5 Morale"},
-		{75, "75% Living Tundra: +100% CHAP Air Capacity, +35% Agridome Food, +10 Morale"},
-		{100, "100% Shirt-Sleeve World: Open-Air (No CHAP Required), +15 Morale, Terraforming Victory!"},
+		{50, "50% Liquid Hydrosphere: +50% CHAP Air Capacity, +20% Agridome Food, -1 Hostility, +2 Morale"},
+		{75, "75% Living Tundra: +100% CHAP Air Capacity, +35% Agridome Food, -2 Hostility, +5 Morale"},
+		{100, "100% Shirt-Sleeve World: Open-Air (No CHAP Required), 0 Hostility, +8 Morale, Terraforming Victory!"},
 	};
 	int sy = o.y + 436;
 	for (const auto& m : milestones)

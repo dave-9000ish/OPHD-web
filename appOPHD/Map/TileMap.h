@@ -1,5 +1,7 @@
 #pragma once
 
+#include <libOPHD/EnumDifficulty.h>
+
 #include <NAS2D/Math/Vector.h>
 
 #include <string>
@@ -29,8 +31,8 @@ class TileMap
 public:
 	using OreDepositYields = std::array<int, 3>; // {low, med, high}
 
-	TileMap(const std::string& mapPath, int maxDepth, std::size_t oreDepositCount, const OreDepositYields& oreDepositYields);
-	TileMap(const std::string& mapPath, int maxDepth);
+	TileMap(const std::string& mapPath, int maxDepth, std::size_t oreDepositCount, const OreDepositYields& oreDepositYields, Difficulty difficulty = Difficulty::Medium);
+	TileMap(const std::string& mapPath, int maxDepth, Difficulty difficulty = Difficulty::Medium);
 	TileMap(const TileMap&) = delete;
 	TileMap& operator=(const TileMap&) = delete;
 	~TileMap();
@@ -60,6 +62,7 @@ protected:
 private:
 	const NAS2D::Vector<int> mSizeInTiles;
 	const int mMaxDepth = 0;
+	const Difficulty mDifficulty = Difficulty::Medium;
 	std::vector<Tile> mTileMap;
 	std::vector<OreDeposit*> mOreDeposits;
 };

@@ -271,8 +271,8 @@ void MapViewState::updateMorale()
 	const int deathCount = mPopulationModel.deathCount();
 	const int structuresDisabled = mStructureManager.disabledCount();
 	const int structuresDestroyed = mStructureManager.destroyedCount();
-	const int residentialOverCapacityHit = mPopulationModel.getPopulations().size() > mResidentialCapacity ? 2 : 0;
 	const int foodProductionHit = foodProducingStructures > 0 ? 0 : 5;
+	const int popSize = mPopulationModel.getPopulations().size();
 
 	const auto& residences = mStructureManager.getStructures<Residence>();
 	int bioWasteAccumulation = 0;
@@ -281,33 +281,52 @@ void MapViewState::updateMorale()
 		if (residence->wasteOverflow() > 0) { ++bioWasteAccumulation; }
 	}
 
+	const int expectedParks = popSize / 80;
+	const int expectedRec = popSize / 100;
+	const int expectedComm = popSize / 120;
+
 	// positive
 	mMorale.journalMoraleChange({moraleString(MoraleIndexs::Births), birthCount});
-	mMorale.journalMoraleChange({moraleString(MoraleIndexs::Parks), std::min(parkCount, 6)});
-	mMorale.journalMoraleChange({moraleString(MoraleIndexs::Recreation), std::min(recreationCount, 6)});
-	mMorale.journalMoraleChange({moraleString(MoraleIndexs::Commercial), std::min(commercialCount, 6)});
+	mMorale.journalMoraleChange({moraleString(MoraleIndexs::Parks), std::min(parkCount, 4)});
+	mMorale.journalMoraleChange({moraleString(MoraleIndexs::Recreation), std::min(recreationCount, 4)});
+	mMorale.journalMoraleChange({moraleString(MoraleIndexs::Commercial), std::min(commercialCount, 4)});
 
 	// negative
 	mMorale.journalMoraleChange({moraleString(MoraleIndexs::Deaths), -deathCount});
-	mMorale.journalMoraleChange({moraleString(MoraleIndexs::ResidentialOverflow), -residentialOverCapacityHit});
+	if (popSize > 0)
+	{
+		if (mResidentialCapacity == 0 || popSize > mResidentialCapacity)
+		{
+			mMorale.journalMoraleChange({moraleString(MoraleIndexs::ResidentialOverflow), -6});
+		}
+		else
+		{
+			const int occupancyPct = (popSize * 100) / mResidentialCapacity;
+			if (occupancyPct >= 90)
+			{
+				mMorale.journalMoraleChange({"Crowded Housing", -3});
+			}
+			else if (occupancyPct >= 80)
+			{
+				mMorale.journalMoraleChange({"Crowded Housing", -1});
+			}
+			else if (occupancyPct < 50 && mResidentialCapacity >= 25)
+			{
+				mMorale.journalMoraleChange({"Spacious Housing", 1});
+			}
+		}
+	}
 	mMorale.journalMoraleChange({moraleString(MoraleIndexs::BiowasteOverflow), -std::min(bioWasteAccumulation * 2, 6)});
 	mMorale.journalMoraleChange({moraleString(MoraleIndexs::StructuresDisabled), -std::min(structuresDisabled, 8)});
 	mMorale.journalMoraleChange({moraleString(MoraleIndexs::StructuresDestroyed), -std::min(structuresDestroyed, 8)});
 	mMorale.journalMoraleChange({"Food Production Issues", -foodProductionHit});
 
-	const int popSize = mPopulationModel.getPopulations().size();
-	if (popSize >= 90)
+	const int amenityDeficit = std::max(0, expectedParks - parkCount) +
+		std::max(0, expectedRec - recreationCount) +
+		std::max(0, expectedComm - commercialCount);
+	if (amenityDeficit > 0)
 	{
-		const int expectedParks = popSize / 90;
-		const int expectedRec = popSize / 110;
-		const int expectedComm = popSize / 120;
-		const int amenityDeficit = std::max(0, expectedParks - parkCount) +
-			std::max(0, expectedRec - recreationCount) +
-			std::max(0, expectedComm - commercialCount);
-		if (amenityDeficit > 0)
-		{
-			mMorale.journalMoraleChange({"Civic Amenities Shortage", -std::min(amenityDeficit * 2, 10)});
-		}
+		mMorale.journalMoraleChange({"Civic Amenities Shortage", -std::min(amenityDeficit * 2, 10)});
 	}
 
 	const int chapCap = static_cast<int>(std::lround(static_cast<float>(mStructureManager.totalChapCapacity()) * mTerraforming.chapCapacityMultiplier()));
@@ -366,12 +385,46 @@ void MapViewState::updateMorale()
 		mMorale.journalMoraleChange({"Planetary Terraforming", mTerraforming.moraleBonus()});
 	}
 
+	// Planet Hostility environmental drag (Outpost 1994 style constant baseline pressure)
+	int hostilityDrag = 1;
+	if (mPlanetAttributes.hostility == PlanetHostility::High) { hostilityDrag = 4; }
+	else if (mPlanetAttributes.hostility == PlanetHostility::Medium) { hostilityDrag = 2; }
+	if (mDifficulty == Difficulty::Beginner) { hostilityDrag -= 1; }
+	else if (mDifficulty == Difficulty::Easy) { hostilityDrag -= 1; }
+	else if (mDifficulty == Difficulty::Hard) { hostilityDrag += 1; }
+	if (mTerraforming.isShirtSleeveWorld())
+	{
+		hostilityDrag = 0;
+	}
+	else if (mTerraforming.stage() >= 3)
+	{
+		hostilityDrag -= 2;
+	}
+	else if (mTerraforming.stage() >= 2)
+	{
+		hostilityDrag -= 1;
+	}
+	hostilityDrag = std::max(0, hostilityDrag);
+	if (hostilityDrag > 0)
+	{
+		mMorale.journalMoraleChange({"Planetary Environment", -hostilityDrag});
+	}
+
 	for (const auto& modifier : mColonyEvents.modifiers())
 	{
 		if (modifier.moraleDelta != 0)
 		{
 			mMorale.journalMoraleChange({modifier.label + " (" + std::to_string(modifier.turnsRemaining) + "t)", modifier.moraleDelta});
 		}
+	}
+
+	if (mMorale.currentMorale() >= 950)
+	{
+		mMorale.journalMoraleChange({"High Colony Expectations", -3});
+	}
+	else if (mMorale.currentMorale() >= 850)
+	{
+		mMorale.journalMoraleChange({"High Colony Expectations", -2});
 	}
 }
 
@@ -1575,6 +1628,36 @@ void MapViewState::nextTurn()
 				NotificationArea::NotificationType::Information
 			});
 			mAgingWaveAlertCooldown = 12;
+		}
+	}
+
+	if (!mMineTruckHintShown)
+	{
+		MineFacility* backedUpMine = nullptr;
+		for (auto* mine : mStructureManager.getStructures<MineFacility>())
+		{
+			if (!mine->operational()) { continue; }
+			if (mine->assignedTrucks() > 1)
+			{
+				mMineTruckHintShown = true;
+				backedUpMine = nullptr;
+				break;
+			}
+			const int cap = mine->maxCapacity().total();
+			if (!backedUpMine && mine->assignedTrucks() <= 1 && cap > 0 && mine->storage().total() >= (cap * 3) / 4)
+			{
+				backedUpMine = mine;
+			}
+		}
+		if (backedUpMine)
+		{
+			mNotificationArea.push({
+				"Mine Ore Buffer Backing Up",
+				"A mine with 1 truck is filling faster than ore is hauled. To scale mining: build a Warehouse, produce Trucks at a Surface Factory, then open Mine Operations [F1] and click (+) to assign extra trucks.",
+				backedUpMine->xyz(),
+				NotificationArea::NotificationType::Information
+			});
+			mMineTruckHintShown = true;
 		}
 	}
 

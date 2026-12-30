@@ -324,6 +324,10 @@ void MapViewState::save(SavedGameFile& savedGameFile)
 
 NAS2D::Xml::XmlElement* MapViewState::serializeProperties()
 {
+	std::string hostilityStr = "Low";
+	if (mPlanetAttributes.hostility == PlanetHostility::High) { hostilityStr = "High"; }
+	else if (mPlanetAttributes.hostility == PlanetHostility::Medium) { hostilityStr = "Medium"; }
+
 	return NAS2D::dictionaryToAttributes(
 		"properties",
 		NAS2D::Dictionary{{
@@ -332,6 +336,8 @@ NAS2D::Xml::XmlElement* MapViewState::serializeProperties()
 			{"diggingdepth", mPlanetAttributes.maxDepth},
 			{"meansolardistance", mPlanetAttributes.meanSolarDistance},
 			{"difficulty", difficultyEnumToString(difficulty())},
+			{"hostility", hostilityStr},
+			{"mine_truck_hint_shown", mMineTruckHintShown ? 1 : 0},
 		}}
 	);
 }
@@ -372,12 +378,38 @@ void MapViewState::load(SavedGameFile& savedGameFile)
 	mPlanetAttributes.mapImagePath = dictionary.get("sitemap");
 	mPlanetAttributes.tilesetPath = dictionary.get("tset");
 	mPlanetAttributes.meanSolarDistance = dictionary.get<float>("meansolardistance");
+	const std::string hostilityAttr = dictionary.get("hostility", std::string{});
+	if (hostilityAttr == "High")
+	{
+		mPlanetAttributes.hostility = PlanetHostility::High;
+	}
+	else if (hostilityAttr == "Medium")
+	{
+		mPlanetAttributes.hostility = PlanetHostility::Medium;
+	}
+	else if (hostilityAttr == "Low")
+	{
+		mPlanetAttributes.hostility = PlanetHostility::Low;
+	}
+	else if (mPlanetAttributes.tilesetPath.find("merc") != std::string::npos)
+	{
+		mPlanetAttributes.hostility = PlanetHostility::High;
+	}
+	else if (mPlanetAttributes.tilesetPath.find("gany") != std::string::npos)
+	{
+		mPlanetAttributes.hostility = PlanetHostility::Medium;
+	}
+	else
+	{
+		mPlanetAttributes.hostility = PlanetHostility::Low;
+	}
+	mMineTruckHintShown = dictionary.get<int>("mine_truck_hint_shown", 0) != 0;
 
 	setMeanSolarDistance(mPlanetAttributes.meanSolarDistance);
 
 	difficulty(difficultyStringToEnum(dictionary.get("difficulty", std::string{"Medium"})));
 
-	mTileMap = std::make_unique<TileMap>(mPlanetAttributes.mapImagePath, mPlanetAttributes.maxDepth);
+	mTileMap = std::make_unique<TileMap>(mPlanetAttributes.mapImagePath, mPlanetAttributes.maxDepth, difficulty());
 	mTileMap->deserialize(root);
 	mOreHaulRoutes = std::make_unique<OreHaulRoutes>(*mTileMap, mStructureManager);
 	mOreHaulRoutes->clear();
@@ -463,6 +495,18 @@ void MapViewState::load(SavedGameFile& savedGameFile)
 	updateFood();
 	updatePlayerResources();
 	updateResearch();
+
+	if (!mMineTruckHintShown)
+	{
+		for (const auto* mine : mStructureManager.getStructures<MineFacility>())
+		{
+			if (mine->assignedTrucks() > 1)
+			{
+				mMineTruckHintShown = true;
+				break;
+			}
+		}
+	}
 
 	{
 		int operationalSmelters = 0;

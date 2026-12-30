@@ -371,6 +371,7 @@ private:
 	int mChapAlertCooldown{0};
 	int mChapIntegrityAlertCooldown{0};
 	bool mChapOverloadedLastTurn{false};
+	bool mMineTruckHintShown{false};
 	ColonyHistory mColonyHistory;
 	std::size_t mAttentionCycleIndex{0};
 

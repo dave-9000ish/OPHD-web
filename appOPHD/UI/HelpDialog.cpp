@@ -152,7 +152,7 @@ namespace
 			"- Start with underground Standard Laboratories. Research Theoretical Physics (Xeno Electronics -> Theoretical Physics) to unlock surface Hot Laboratories.\n"
 			"- You can research 1 Standard topic and 1 Hot topic concurrently. Building extra labs stacks research points per turn and speeds up completion!\n"
 			"- Open Reports (F1) and select the Research tab to choose active topics across all 6 branches and inspect live pts/t output.\n"
-			"- Mid- and late-game structures (Hot Lab, Recycling, Medical Center, Recreation Center, Nursery, University, Commercial, Fusion Reactor, Solar Receiver, Mass Driver) unlock through research.\n"
+			"- Mid- and late-game structures (Hot Lab, Medical Center, Recreation Center, Nursery, University, Commercial, Fusion Reactor, Solar Receiver, Mass Driver) unlock through research.\n"
 			"- Prerequisite lines show each required tech's branch in parentheses so cross-branch paths are easy to follow.\n"
 			"\n"
 			"## Automatic Colony Bonuses\n"
@@ -172,7 +172,7 @@ namespace
 			"## Orbital Satellites\n"
 			"- Commsat (Transponder Arrays): Global planetary communications across the entire map.\n"
 			"- Solar PowerSat (Orbital Mechanics): +250 energy each (+500 per operational Receiver Array, up to 4 sats).\n"
-			"- Survey Satellite (Autonomous Surveyor Platform): +5 colony morale each (capped at +15).\n"
+			"- Survey Satellite (Autonomous Surveyor Platform): +2 colony morale each (capped at +6).\n"
 			"\n"
 			"! With all 3 satellite types in orbit, Fusion Reactor online, Orbital Colony Architecture researched, and 75+ population, fire the Orbital Colony Payload to achieve Colony Victory."
 		},
@@ -228,7 +228,7 @@ namespace
 		StructureRef{StructureID::SurfacePolice, "SURFACE", "Available at Start", "police_surface.png", "Reduces crime in nearby surface structures to keep morale steady and prevent sabotage.", "Toggle the Police overlay (bottom-right star icon) to check coverage radius."},
 		StructureRef{StructureID::Road, "SURFACE", "Available at Start", "road.png", "Paved surface lanes that allow Ore Haul Trucks to move faster between Mines and Smelters.", "Lay straight road runs linking busy Mine Facilities directly to your primary Smelter."},
 		StructureRef{StructureID::HotLaboratory, "SURFACE", "Tech: Theoretical Physics", "hot_lab.png", "Dedicated high-energy research facility for hazardous experiments (Hot research topics).", "Unlocks via Standard Lab research (Xeno Electronics -> Theoretical Physics). Additional Hot Labs stack Hot pts/turn."},
-		StructureRef{StructureID::Recycling, "SURFACE", "Tech: Mineralogy", "recycling.png", "Processes colony biowaste overflow from Residences and supports cleaner long-term colony growth.", "Research Closed-Loop Waste Reclamation so active Recycling Facilities reclaim +1 CM & +1 CN/t."},
+		StructureRef{StructureID::Recycling, "SURFACE", "Available at Start", "recycling.png", "Processes colony biowaste overflow from Residences and supports cleaner long-term colony growth.", "Research Closed-Loop Waste Reclamation so active Recycling Facilities reclaim +1 CM & +1 CN/t."},
 		StructureRef{StructureID::FusionReactor, "SURFACE", "Tech: Fusion Reactor", "fusion_reactor.png", "Endgame high-output power plant using magnetically confined plasma to drive late-game industry.", "Required to be operational before firing the final Orbital Colony Payload."},
 		StructureRef{StructureID::SolarPlant, "SURFACE", "Tech: Orbital Mechanics", "solar_plant.png", "Solar Powersat Receiver Array (rectenna) that harvests microwave power beamed from Solar PowerSats in orbit.", "Each operational array adds +500 energy per Solar PowerSat in orbit (up to 4 satellites)."},
 		StructureRef{StructureID::MassDriver, "SURFACE", "Tech: Electromagnetic Mass Driver", "mass_driver.png", "Electromagnetic rail launcher that accelerates satellites and the final Orbital Colony Payload into orbit.", "Double-click the Mass Driver (or open Reports -> Space Ports) to launch satellites and track victory requirements."},

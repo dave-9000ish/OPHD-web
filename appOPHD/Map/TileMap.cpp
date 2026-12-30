@@ -81,7 +81,7 @@ namespace {
 	}
 
 
-	std::vector<OreDeposit*> placeOreDeposits(TileMap& tileMap, const std::vector<NAS2D::Point<int>>& locations, const TileMap::OreDepositYields& oreDepositYields)
+	std::vector<OreDeposit*> placeOreDeposits(TileMap& tileMap, const std::vector<NAS2D::Point<int>>& locations, const TileMap::OreDepositYields& oreDepositYields, Difficulty difficulty)
 	{
 		std::vector<OreDeposit*> oreDeposits;
 		oreDeposits.reserve(locations.size());
@@ -98,7 +98,7 @@ namespace {
 		for (const auto& location : locations)
 		{
 			auto& tile = tileMap.getTile({location, 0});
-			auto* oreDeposit = oreDeposits.emplace_back(new OreDeposit(randYield(), location));
+			auto* oreDeposit = oreDeposits.emplace_back(new OreDeposit(randYield(), location, difficulty));
 			tile.placeOreDeposit(oreDeposit);
 			tile.bulldoze();
 		}
@@ -140,7 +140,7 @@ namespace {
 	}
 
 
-	OreDeposit deserializeOreDeposit(NAS2D::Xml::XmlElement* element)
+	OreDeposit deserializeOreDeposit(NAS2D::Xml::XmlElement* element, Difficulty difficulty)
 	{
 		const auto dictionary = NAS2D::attributesToDictionary(*element);
 
@@ -163,21 +163,22 @@ namespace {
 			availableResources += veinReserves;
 		}
 
-		return {availableResources, yield, {x, y}, digDepth};
+		return {availableResources, yield, {x, y}, digDepth, difficulty};
 	}
 }
 
 
-TileMap::TileMap(const std::string& mapPath, int maxDepth, std::size_t oreDepositCount, const OreDepositYields& oreDepositYields) :
-	TileMap{mapPath, maxDepth}
+TileMap::TileMap(const std::string& mapPath, int maxDepth, std::size_t oreDepositCount, const OreDepositYields& oreDepositYields, Difficulty difficulty) :
+	TileMap{mapPath, maxDepth, difficulty}
 {
-	mOreDeposits = placeOreDeposits(*this, generateOreDeposits(mSizeInTiles, oreDepositCount), oreDepositYields);
+	mOreDeposits = placeOreDeposits(*this, generateOreDeposits(mSizeInTiles, oreDepositCount), oreDepositYields, mDifficulty);
 }
 
 
-TileMap::TileMap(const std::string& mapPath, int maxDepth) :
+TileMap::TileMap(const std::string& mapPath, int maxDepth, Difficulty difficulty) :
 	mSizeInTiles{MapSize},
-	mMaxDepth{maxDepth}
+	mMaxDepth{maxDepth},
+	mDifficulty{difficulty}
 {
 	buildTerrainMap(mapPath);
 }
@@ -304,7 +305,7 @@ void TileMap::deserialize(NAS2D::Xml::XmlElement* element)
 	// Ore deposits
 	for (auto* oreDepositElement = element->firstChildElement("mines")->firstChildElement("mine"); oreDepositElement; oreDepositElement = oreDepositElement->nextSiblingElement())
 	{
-		OreDeposit* oreDeposit = new OreDeposit(deserializeOreDeposit(oreDepositElement));
+		OreDeposit* oreDeposit = new OreDeposit(deserializeOreDeposit(oreDepositElement, mDifficulty));
 
 		auto& tile = getTile({oreDeposit->location(), 0});
 		tile.placeOreDeposit(oreDeposit);

@@ -21,6 +21,7 @@ namespace NAS2D
 	template <typename BaseType> struct Point;
 }
 
+enum class Difficulty;
 struct PlanetAttributes;
 class PlanetImage;
 
@@ -43,6 +44,11 @@ protected:
 	void onWindowResized(NAS2D::Vector<int> newSize);
 
 	void onQuit();
+	void selectDifficulty(Difficulty difficulty);
+	void onSelectBeginner();
+	void onSelectEasy();
+	void onSelectMedium();
+	void onSelectHard();
 
 private:
 	const NAS2D::Font& mFontBold;
@@ -63,8 +69,13 @@ private:
 	NAS2D::State* mReturnState = this;
 
 	Button mQuit;
+	Button mBtnBeginner;
+	Button mBtnEasy;
+	Button mBtnMedium;
+	Button mBtnHard;
 	TextArea mPlanetDescription;
 
+	Difficulty mDifficulty;
 	std::size_t mPlanetSelection;
 	std::vector<PlanetAttributes> mPlanetAttributes;
 	std::vector<PlanetImage> mPlanetImages;

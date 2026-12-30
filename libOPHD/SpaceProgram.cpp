@@ -82,7 +82,7 @@ std::string_view SpaceProgram::satelliteDescription(SatelliteType type)
 	case SatelliteType::SolarPowerSat:
 		return "+250 energy each (+500 per operational Receiver Array, up to 4 sats).";
 	case SatelliteType::SurveySat:
-		return "+5 colony morale each (capped at +15 morale).";
+		return "+2 colony morale each (capped at +6 morale).";
 	}
 
 	return {};
@@ -133,7 +133,7 @@ int SpaceProgram::orbitalEnergyBonus(int operationalSolarReceivers) const
 
 int SpaceProgram::surveyMoraleBonus() const
 {
-	return std::min(surveySats * 5, 15);
+	return std::min(surveySats * 2, 6);
 }
 
 

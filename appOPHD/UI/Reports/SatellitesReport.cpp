@@ -150,7 +150,7 @@ void SatellitesReport::draw(NAS2D::Renderer& renderer) const
 		font,
 		"Survey Satellites",
 		"In Orbit: " + std::to_string(surveySats),
-		"Colony Morale Bonus: +" + std::to_string(moraleBonus) + " (cap +15)",
+		"Colony Morale Bonus: +" + std::to_string(moraleBonus) + " (cap +6)",
 		surveySats > 0 ? reportTheme::StatusGood : reportTheme::TextMuted
 	);
 

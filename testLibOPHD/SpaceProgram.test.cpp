@@ -66,21 +66,21 @@ TEST(SpaceProgram, OrbitalEnergyScalesWithReceiversAndCapsAtFourSats)
 }
 
 
-TEST(SpaceProgram, SurveyMoraleBonusCapsAtFifteen)
+TEST(SpaceProgram, SurveyMoraleBonusCapsAtSix)
 {
 	SpaceProgram program{};
 
 	program.recordSatelliteLaunch(SatelliteType::SurveySat);
-	EXPECT_EQ(program.surveyMoraleBonus(), 5);
+	EXPECT_EQ(program.surveyMoraleBonus(), 2);
 
 	program.recordSatelliteLaunch(SatelliteType::SurveySat);
-	EXPECT_EQ(program.surveyMoraleBonus(), 10);
+	EXPECT_EQ(program.surveyMoraleBonus(), 4);
 
 	program.recordSatelliteLaunch(SatelliteType::SurveySat);
-	EXPECT_EQ(program.surveyMoraleBonus(), 15);
+	EXPECT_EQ(program.surveyMoraleBonus(), 6);
 
 	program.recordSatelliteLaunch(SatelliteType::SurveySat);
-	EXPECT_EQ(program.surveyMoraleBonus(), 15);
+	EXPECT_EQ(program.surveyMoraleBonus(), 6);
 }
 
 

@@ -175,10 +175,11 @@ namespace
 
 	Difficulty parseDifficulty(const std::string& diffStr)
 	{
+		if (diffStr == "beginner") { return Difficulty::Beginner; }
 		if (diffStr == "easy") { return Difficulty::Easy; }
 		if (diffStr == "medium") { return Difficulty::Medium; }
 		if (diffStr == "high" || diffStr == "hard") { return Difficulty::Hard; }
-		throw std::runtime_error("Invalid --difficulty value: " + diffStr + " (expected easy, medium, or hard)");
+		throw std::runtime_error("Invalid --difficulty value: " + diffStr + " (expected beginner, easy, medium, or hard)");
 	}
 
 	std::string jsonEscape(std::string_view input)
@@ -733,16 +734,16 @@ public:
 				if (!cargoDeployed && mv.mTurnCount >= 2)
 				{
 					int lx = 6;
-					while (mv.mColonyShip.cargoLanders() > 0 && lx < 18) { if (tryPlaceLander(StructureID::CargoLander, lx, -4)) { mv.mColonyShip.onDeployCargoLander(); } ++lx; }
+					while (mv.mColonyShip.cargoLanders() > 0 && lx < 18) { tryPlaceLander(StructureID::CargoLander, lx, -4); ++lx; }
 					cargoDeployed = (mv.mColonyShip.cargoLanders() == 0);
 				}
-				if (countExistingOrBuilding(mv, StructureID::Agridome) < 1) { tryBuildStructureOnSlot(mv, surfSlots, 0, StructureID::Agridome, 0); }
+				if (countExistingOrBuilding(mv, StructureID::Agridome) < 2) { tryBuildStructureOnSlot(mv, surfSlots, 0, StructureID::Agridome, 0); }
 				if (countExistingOrBuilding(mv, StructureID::Chap) < 1) { tryBuildStructureOnSlot(mv, surfSlots, 0, StructureID::Chap, 0); }
 				if (countExistingOrBuilding(mv, StructureID::StorageTanks) < 1) { tryBuildStructureOnSlot(mv, surfSlots, 0, StructureID::StorageTanks, 0); }
 				if (!colonistsDeployed && mv.mTurnCount >= 2 && ((countExistingOrBuilding(mv, StructureID::Agridome) >= 1 && countExistingOrBuilding(mv, StructureID::Chap) >= 1) || mv.mTurnCount >= 12))
 				{
 					int lx = 6;
-					while (mv.mColonyShip.colonistLanders() > 0 && lx < 22) { if (tryPlaceLander(StructureID::ColonistLander, lx, -2)) { mv.mColonyShip.onDeployColonistLander(); } ++lx; }
+					while (mv.mColonyShip.colonistLanders() > 0 && lx < 22) { tryPlaceLander(StructureID::ColonistLander, lx, -2); ++lx; }
 					colonistsDeployed = (mv.mColonyShip.colonistLanders() == 0);
 				}
 
@@ -750,11 +751,15 @@ public:
 				if (coreUp && !savingForVictory)
 				{
 					if (countHealthy(mv, StructureID::Chap) < 1) { tryBuildStructureOnSlot(mv, surfSlots, 0, StructureID::Chap, 0); }
-					// Scale CHAP capacity for v58 air-rationing rules and stagger aging backups
-					const int desiredChaps = std::max(2, mv.mStructureManager.count() / 32 + 1);
-					if (mv.mTurnCount >= 95 && countHealthy(mv, StructureID::Chap) < desiredChaps && mv.mResourcesCount.resources[0] >= 25)
+					// Scale CHAP capacity by population (with a backup CHAP after turn 95)
+					const int desiredChaps = std::max(mv.mTurnCount >= 95 ? 2 : 1, popTotal / 95 + 1);
+					if (countHealthy(mv, StructureID::Chap) < desiredChaps && mv.mResourcesCount.resources[0] >= 25)
 					{
 						tryBuildStructureOnSlot(mv, surfSlots, 0, StructureID::Chap, 15);
+					}
+					if (mv.mStructureManager.totalEnergyAvailable() < 15 && countExistingOrBuilding(mv, StructureID::SolarPanel1) < 10)
+					{
+						tryBuildStructureOnSlot(mv, surfSlots, 0, StructureID::SolarPanel1, 10);
 					}
 					if (countExistingOrBuilding(mv, StructureID::Smelter) < 1) { tryBuildStructureOnSlot(mv, surfSlots, 0, StructureID::Smelter, 0); }
 					else
@@ -762,11 +767,11 @@ public:
 						if (countHealthy(mv, StructureID::MaintenanceFacility) < 1) { tryBuildStructureOnSlot(mv, surfSlots, 0, StructureID::MaintenanceFacility, 0); }
 						if (countExistingOrBuilding(mv, StructureID::SolarPanel1) < 2) { tryBuildStructureOnSlot(mv, surfSlots, 0, StructureID::SolarPanel1, 0); }
 						if (countExistingOrBuilding(mv, StructureID::Warehouse) < 1) { tryBuildStructureOnSlot(mv, surfSlots, 0, StructureID::Warehouse, 10); }
-						if (countExistingOrBuilding(mv, StructureID::Residence) < 3) { tryBuildStructureOnSlot(mv, ugSlots, 1, StructureID::Residence, 0); }
+						if (countExistingOrBuilding(mv, StructureID::Residence) < 5) { tryBuildStructureOnSlot(mv, ugSlots, 1, StructureID::Residence, 0); }
 						if (countExistingOrBuilding(mv, StructureID::Park) < 2) { tryBuildStructureOnSlot(mv, ugSlots, 1, StructureID::Park, 0); }
 						if (countExistingOrBuilding(mv, StructureID::Laboratory) < 2) { tryBuildStructureOnSlot(mv, ugSlots, 1, StructureID::Laboratory, 0); }
 					}
-					const bool basicsUp = countExistingOrBuilding(mv, StructureID::Residence) >= 3 &&
+					const bool basicsUp = countExistingOrBuilding(mv, StructureID::Residence) >= 4 &&
 						countExistingOrBuilding(mv, StructureID::Park) >= 2 &&
 						countExistingOrBuilding(mv, StructureID::Laboratory) >= 2 &&
 						countExistingOrBuilding(mv, StructureID::Smelter) >= 1;
@@ -786,22 +791,26 @@ public:
 						}
 						if (workers >= 18)
 						{
-							if (mv.mStructureManager.totalEnergyAvailable() < 15 && countExistingOrBuilding(mv, StructureID::SolarPanel1) < 6) { tryBuildStructureOnSlot(mv, surfSlots, 0, StructureID::SolarPanel1, 10); }
 							if (mv.mTurnCount >= 110 && countHealthy(mv, StructureID::MaintenanceFacility) < 2 && mv.mResourcesCount.resources[0] >= 30) { tryBuildStructureOnSlot(mv, surfSlots, 0, StructureID::MaintenanceFacility, 20); }
 							const int perFood = PopulationModel::colonistsPerFood(popTotal, mv.mResearchEffects.enrichedDiet);
 							const int needFoodPerT = (popTotal + perFood - 1) / perFood;
 							const int farmCap = countExistingOrBuilding(mv, StructureID::Agridome) * 10;
 							if (farmCap < needFoodPerT + 5 || mv.mFood < 400 || countExistingOrBuilding(mv, StructureID::Agridome) < 2) { tryBuildStructureOnSlot(mv, surfSlots, 0, StructureID::Agridome, 15); }
 							if (mv.mStructureManager.totalRefinedOreStorageCapacity() < 1000 && countExistingOrBuilding(mv, StructureID::StorageTanks) < 4 && mv.mResourcesCount.resources[0] >= 25) { tryBuildStructureOnSlot(mv, surfSlots, 0, StructureID::StorageTanks, 20); }
-							if (countExistingOrBuilding(mv, StructureID::Smelter) < 2 && minersDeployed >= 2 && freeWorkers >= 2) { tryBuildStructureOnSlot(mv, surfSlots, 0, StructureID::Smelter, 25); }
+							const int targetSmelters = std::min(3, std::max(1, (minersDeployed + 1) / 2));
+							if (countExistingOrBuilding(mv, StructureID::Smelter) < targetSmelters && freeWorkers >= 2) { tryBuildStructureOnSlot(mv, surfSlots, 0, StructureID::Smelter, 25); }
 							const int recCap = (mv.mResourcesCount.resources[0] >= 120) ? 3 : (mv.mResourcesCount.resources[0] >= 100 ? 2 : 1);
 							if (countExistingOrBuilding(mv, StructureID::Recycling) < recCap && freeWorkers >= 2) { tryBuildStructureOnSlot(mv, surfSlots, 0, StructureID::Recycling, 55); }
-							if (countExistingOrBuilding(mv, StructureID::Residence) < std::min(9, std::max(3, popTotal / 18 + 1))) { tryBuildStructureOnSlot(mv, ugSlots, 1, StructureID::Residence, 30); }
+							if (countExistingOrBuilding(mv, StructureID::Residence) < std::min(16, std::max(5, popTotal / 18 + 1))) { tryBuildStructureOnSlot(mv, ugSlots, 1, StructureID::Residence, 30); }
+							const int targetParks = casualUnderpoliced ? 2 : std::min(5, std::max(2, popTotal / 75 + 1));
+							if (countExistingOrBuilding(mv, StructureID::Park) < targetParks) { tryBuildStructureOnSlot(mv, ugSlots, 1, StructureID::Park, 25); }
 							if (countExistingOrBuilding(mv, StructureID::Nursery) < (workers >= 26 ? 2 : 1)) { tryBuildStructureOnSlot(mv, ugSlots, 1, StructureID::Nursery, 40); }
-							if (countExistingOrBuilding(mv, StructureID::RecreationCenter) < (workers >= 30 ? 2 : 1)) { tryBuildStructureOnSlot(mv, ugSlots, 1, StructureID::RecreationCenter, 40); }
+							const int targetRec = casualUnderpoliced ? 1 : std::min(4, std::max(1, popTotal / 95 + 1));
+							if (countExistingOrBuilding(mv, StructureID::RecreationCenter) < targetRec) { tryBuildStructureOnSlot(mv, ugSlots, 1, StructureID::RecreationCenter, 35); }
 							if (countExistingOrBuilding(mv, StructureID::MedicalCenter) < 1 && freeScientists >= 2) { tryBuildStructureOnSlot(mv, ugSlots, 1, StructureID::MedicalCenter, 40); }
 							if (countExistingOrBuilding(mv, StructureID::UndergroundFactory) < 1 && freeWorkers >= 2) { tryBuildStructureOnSlot(mv, ugSlots, 1, StructureID::UndergroundFactory, 35); }
-							if (countExistingOrBuilding(mv, StructureID::Commercial) < 1 && freeWorkers >= 2 && !casualUnderpoliced) { tryBuildStructureOnSlot(mv, ugSlots, 1, StructureID::Commercial, 40); }
+							const int targetComm = casualUnderpoliced ? 1 : std::min(4, std::max(1, popTotal / 115 + 1));
+							if (countExistingOrBuilding(mv, StructureID::Commercial) < targetComm && freeWorkers >= 2 && (!casualUnderpoliced || mv.mTurnCount >= 180)) { tryBuildStructureOnSlot(mv, ugSlots, 1, StructureID::Commercial, 35); }
 							if (!casualUnderpoliced)
 							{
 								if (countExistingOrBuilding(mv, StructureID::UndergroundPolice) < 2 && workers >= 22 && freeWorkers >= 2) { tryBuildStructureOnSlot(mv, ugPoliceSlots, 1, StructureID::UndergroundPolice, 25); }

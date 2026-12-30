@@ -81,7 +81,12 @@ PlanetSelectState::PlanetSelectState() :
 	mHover{tryLoadSound("sfx/menu4.ogg")},
 	mReturnState{this},
 	mQuit{"Main Menu", {116, 28}, {this, &PlanetSelectState::onQuit}},
+	mBtnBeginner{"Beginner", {118, 28}, {this, &PlanetSelectState::onSelectBeginner}},
+	mBtnEasy{"Easy", {118, 28}, {this, &PlanetSelectState::onSelectEasy}},
+	mBtnMedium{"Medium", {118, 28}, {this, &PlanetSelectState::onSelectMedium}},
+	mBtnHard{"Hard", {118, 28}, {this, &PlanetSelectState::onSelectHard}},
 	mPlanetDescription{getFontMedium()},
+	mDifficulty{Difficulty::Medium},
 	mPlanetSelection{NoSelection},
 	mPlanetAttributes{parsePlanetAttributes("planets/PlanetAttributes.xml")},
 	mPlanetImages{attributesToPlanetImages(mPlanetAttributes)}
@@ -92,7 +97,16 @@ PlanetSelectState::PlanetSelectState() :
 		planetImage.mouseExitHandler({this, &PlanetSelectState::onMousePlanetExit});
 	}
 
-	mPlanetDescription.size({550, 200});
+	mBtnBeginner.type(Button::Type::Toggle);
+	mBtnEasy.type(Button::Type::Toggle);
+	mBtnMedium.type(Button::Type::Toggle);
+	mBtnHard.type(Button::Type::Toggle);
+	mBtnBeginner.toggle(false);
+	mBtnEasy.toggle(false);
+	mBtnMedium.toggle(true);
+	mBtnHard.toggle(false);
+
+	mPlanetDescription.size({550, 170});
 }
 
 
@@ -170,6 +184,25 @@ NAS2D::State* PlanetSelectState::update()
 
 	mQuit.update();
 
+	const NAS2D::Rectangle<int> diffCard{{(size.x / 2) - 291, size.y - 294}, {582, 68}};
+	renderer.drawBoxFilled(diffCard, NAS2D::Color{16, 22, 32, 220});
+	renderer.drawBox(diffCard, NAS2D::Color{50, 66, 88});
+	mBtnBeginner.update();
+	mBtnEasy.update();
+	mBtnMedium.update();
+	mBtnHard.update();
+
+	std::string diffCaption = "Medium: Standard colony challenge (default)";
+	if (mDifficulty == Difficulty::Beginner) { diffCaption = "Beginner: 30t grace, lower crime & hostility, richer ore veins"; }
+	else if (mDifficulty == Difficulty::Easy) { diffCaption = "Easy: 25t grace, relaxed crime & hostility, generous ore veins"; }
+	else if (mDifficulty == Difficulty::Hard) { diffCaption = "Hard: 15t grace, harsher crime & hostility, leaner rare veins"; }
+	renderer.drawText(
+		mFontTiny,
+		diffCaption,
+		NAS2D::Point<int>{(size.x - mFontTiny.width(diffCaption)) / 2, size.y - 294 + 46},
+		NAS2D::Color{155, 170, 190}
+	);
+
 	const NAS2D::Rectangle<int> descCard{
 		mPlanetDescription.position() - NAS2D::Vector{16, 16},
 		mPlanetDescription.size() + NAS2D::Vector{32, 32}
@@ -211,7 +244,7 @@ NAS2D::State* PlanetSelectState::update()
 	}
 	else if (mPlanetSelection != NoSelection)
 	{
-		return new GameState(mPlanetAttributes[mPlanetSelection], Difficulty::Medium);
+		return new GameState(mPlanetAttributes[mPlanetSelection], mDifficulty);
 	}
 
 	return mReturnState;
@@ -258,8 +291,10 @@ void PlanetSelectState::onMousePlanetExit()
 
 void PlanetSelectState::onWindowResized(NAS2D::Vector<int> newSize)
 {
+	const int descY = newSize.y - 196;
+	const int diffCardTop = newSize.y - 294;
 	const auto offset = NAS2D::Vector{newSize.x / 4, 0};
-	const int planetY = std::max(105, std::min((newSize.y - 128) / 2 - 20, newSize.y - 396));
+	const int planetY = std::max(88, std::min((newSize.y - 128) / 2 - 64, diffCardTop - 154));
 	auto planetPosition = NAS2D::Point{((newSize.x - 128) / 2) - offset.x, planetY};
 	for (auto& planetImage : mPlanetImages)
 	{
@@ -267,9 +302,33 @@ void PlanetSelectState::onWindowResized(NAS2D::Vector<int> newSize)
 		planetPosition += offset;
 	}
 
+	const int diffStartX = (newSize.x - 496) / 2;
+	const int diffBtnY = diffCardTop + 10;
+	mBtnBeginner.position(NAS2D::Point{diffStartX, diffBtnY});
+	mBtnEasy.position(NAS2D::Point{diffStartX + 126, diffBtnY});
+	mBtnMedium.position(NAS2D::Point{diffStartX + 252, diffBtnY});
+	mBtnHard.position(NAS2D::Point{diffStartX + 378, diffBtnY});
+
 	mQuit.position(NAS2D::Point{newSize.x - 132, 24});
-	mPlanetDescription.position(NAS2D::Point{(newSize.x / 2) - 275, newSize.y - 225});
+	mPlanetDescription.position(NAS2D::Point{(newSize.x / 2) - 275, descY});
 }
+
+
+void PlanetSelectState::selectDifficulty(Difficulty difficulty)
+{
+	mDifficulty = difficulty;
+	mBtnBeginner.toggle(difficulty == Difficulty::Beginner);
+	mBtnEasy.toggle(difficulty == Difficulty::Easy);
+	mBtnMedium.toggle(difficulty == Difficulty::Medium);
+	mBtnHard.toggle(difficulty == Difficulty::Hard);
+	if (mSelect) { NAS2D::Utility<NAS2D::Mixer>::get().playSound(*mSelect); }
+}
+
+
+void PlanetSelectState::onSelectBeginner() { selectDifficulty(Difficulty::Beginner); }
+void PlanetSelectState::onSelectEasy() { selectDifficulty(Difficulty::Easy); }
+void PlanetSelectState::onSelectMedium() { selectDifficulty(Difficulty::Medium); }
+void PlanetSelectState::onSelectHard() { selectDifficulty(Difficulty::Hard); }
 
 
 void PlanetSelectState::onQuit()

@@ -42,7 +42,7 @@ TEST(Terraforming, ProgressionAndMilestonesToVictory)
 	EXPECT_TRUE(won);
 	EXPECT_TRUE(t.isShirtSleeveWorld());
 	EXPECT_EQ(t.stage(), 4);
-	EXPECT_EQ(t.moraleBonus(), 15);
+	EXPECT_EQ(t.moraleBonus(), 8);
 	EXPECT_GE(milestonesHit, 4);
 }
 
