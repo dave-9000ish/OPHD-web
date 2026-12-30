@@ -259,6 +259,8 @@ void StructureCatalog::init(const std::string& filename)
 	structureTypes[typeIndex(StructureID::SolarPlant)].operationalCost = {0, 0, 1, 0};
 	structureTypes[typeIndex(StructureID::FusionReactor)].operationalCost = {1, 1, 1, 1};
 	structureTypes[typeIndex(StructureID::MassDriver)].operationalCost = {2, 2, 1, 1};
+	structureTypes[typeIndex(StructureID::Chap)].priority = 2350;
+	structureTypes[typeIndex(StructureID::Agridome)].priority = 2250;
 	structureTypes[typeIndex(StructureID::Warehouse)].priority = 2050;
 	structureTypes[typeIndex(StructureID::Recycling)].priority = 1850;
 	structureTypes[typeIndex(StructureID::SurfacePolice)].priority = 1750;

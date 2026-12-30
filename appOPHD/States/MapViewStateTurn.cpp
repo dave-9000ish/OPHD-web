@@ -281,9 +281,9 @@ void MapViewState::updateMorale()
 		if (residence->wasteOverflow() > 0) { ++bioWasteAccumulation; }
 	}
 
-	const int expectedParks = popSize / 80;
-	const int expectedRec = popSize / 100;
-	const int expectedComm = popSize / 120;
+	const int expectedParks = popSize / 85;
+	const int expectedRec = popSize / 125;
+	const int expectedComm = popSize / 140;
 
 	// positive
 	mMorale.journalMoraleChange({moraleString(MoraleIndexs::Births), birthCount});
