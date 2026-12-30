@@ -21,7 +21,7 @@ namespace
 	constexpr float RouteBaseCost{2.0f};
 
 
-	float tileMovementCost(const Tile& tile, bool isEndpoint)
+	float tileMovementCost(const Tile& tile)
 	{
 		if (tile.hasStructure() && tile.structure()->isRoad())
 		{
@@ -34,7 +34,7 @@ namespace
 
 		if (tile.hasStructure() && (tile.structure()->isMineFacility() || tile.structure()->isSmelter()))
 		{
-			return isEndpoint ? 4.0f : 50.0f;
+			return 50.0f;
 		}
 
 		if (tile.hasMapObject())
@@ -61,10 +61,21 @@ public:
 	}
 
 
-	void setEndpoints(const Tile* start, const Tile* end)
+	bool hasExit(const Tile& endpoint, const Tile& other, NAS2D::Rectangle<int> footprint) const
+	{
+		return std::ranges::any_of(DirectionClockwise4, [&](const auto direction) {
+			const auto point = endpoint.xy() + direction;
+			if (point == other.xy()) { return true; }
+			if (footprint.contains(point) || !mTileMap.area().contains(point)) { return false; }
+			return !mTileMap.getTile({point, 0}).isImpassable();
+		});
+	}
+
+	void setEndpoints(const Tile* start, const Tile* end, NAS2D::Rectangle<int> footprint = {})
 	{
 		mStartTile = start;
 		mEndTile = end;
+		mFootprint = footprint;
 	}
 
 
@@ -75,7 +86,10 @@ public:
 	*/
 	float LeastCostEstimate(void* stateStart, void* stateEnd) override
 	{
-		return sqrtf(static_cast<float>((static_cast<Tile*>(stateEnd)->xy() - static_cast<Tile*>(stateStart)->xy()).lengthSquared()));
+		const auto delta = static_cast<Tile*>(stateEnd)->xy() - static_cast<Tile*>(stateStart)->xy();
+		// The undeveloped surface has no roads. Even the smelter entrance costs four.
+		if (mFootprint.size.x > 0) { return 4.0f * static_cast<float>(std::abs(delta.x) + std::abs(delta.y)); }
+		return sqrtf(static_cast<float>(delta.lengthSquared()));
 	}
 
 
@@ -94,7 +108,8 @@ public:
 
 			auto& adjacentTile = mTileMap.getTile({position, 0});
 			const bool isEndpoint = (&adjacentTile == mStartTile || &adjacentTile == mEndTile);
-			float cost = tileMovementCost(adjacentTile, isEndpoint);
+			if (mFootprint.contains(position) && !isEndpoint) { continue; }
+			const float cost = isEndpoint ? 4.0f : tileMovementCost(adjacentTile);
 
 			micropather::StateCost nodeCost = {&adjacentTile, cost};
 			adjacent->push_back(nodeCost);
@@ -110,6 +125,7 @@ private:
 	TileMap& mTileMap;
 	const Tile* mStartTile{nullptr};
 	const Tile* mEndTile{nullptr};
+	NAS2D::Rectangle<int> mFootprint{};
 };
 
 
@@ -176,4 +192,17 @@ RouteFinder::~RouteFinder()
 Route RouteFinder::findLowestCostRoute(const Structure* mineFacility, const std::vector<Structure*>& smelters)
 {
 	return ::findLowestCostRoute(mPathSolver.get(), *mTileMapGraph, mineFacility, smelters);
+}
+
+
+int RouteFinder::projectedHaulCost(Tile& deposit, Tile& smelter, NAS2D::Rectangle<int> footprint)
+{
+	// Check both exits first. A sealed endpoint would otherwise exhaust the map.
+	if (!mTileMapGraph->hasExit(deposit, smelter, footprint) || !mTileMapGraph->hasExit(smelter, deposit, footprint)) { return 0; }
+	mTileMapGraph->setEndpoints(&deposit, &smelter, footprint);
+	mPathSolver->Reset();
+	std::vector<void*> path;
+	float cost = 0;
+	mPathSolver->Solve(&deposit, &smelter, &path, &cost);
+	return path.empty() ? 0 : static_cast<int>(cost);
 }

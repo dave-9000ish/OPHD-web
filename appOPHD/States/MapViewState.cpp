@@ -20,6 +20,7 @@
 #include "../Map/RouteFinder.h"
 #include "../Map/Tile.h"
 #include "../Map/TileMap.h"
+#include "../Map/LandingSurvey.h"
 #include "../Map/MapView.h"
 
 #include "../MapObjects/Robots.h"
@@ -336,6 +337,10 @@ void MapViewState::initialize()
 		centerTutorial();
 		refreshTutorial();
 	}
+	else if (mTurnCount == 0 && mStructureManager.count() == 0)
+	{
+		startLandingSurvey();
+	}
 
 	mReportsState.injectOreHaulRoutes(*mOreHaulRoutes);
 	mReportsState.injectColonyHistory(mColonyHistory);
@@ -545,6 +550,7 @@ void MapViewState::onWindowResized(NAS2D::Vector<int> newSize)
 	mMapDragMoved = false;
 	setupUiPositions(newSize);
 	if (mTutorialActive) { centerTutorial(); }
+	if (mLandingSurvey && mLandingSurvey->pinned) { mMapView->centerOn(mLandingSurvey->site->center); }
 }
 
 
@@ -704,7 +710,11 @@ void MapViewState::onKeyDown(NAS2D::KeyCode key, NAS2D::KeyModifier mod, bool /*
 			{
 				break;
 			}
-			if (mMapObjectPicker.isInserting() || hasActiveOverlayWindow())
+			if (mLandingSurvey && mLandingSurvey->mode == LandingSurvey::Mode::Manual && mLandingSurvey->pinned && !hasActiveOverlayWindow())
+			{
+				mLandingSurvey->manual();
+			}
+			else if (mMapObjectPicker.isInserting() || hasActiveOverlayWindow())
 			{
 				resetUi();
 			}
@@ -742,6 +752,7 @@ void MapViewState::onMouseDown(NAS2D::MouseButton button, NAS2D::Point<int> posi
 	if (button == NAS2D::MouseButton::Left)
 	{
 		if (mTutorialActive && onTutorialClick(position)) { return; }
+		if (mLandingSurvey && onLandingClick(position)) { return; }
 		if (mTooltipSystemButton.area().contains(position))
 		{
 			onSystemMenu();
@@ -819,7 +830,7 @@ void MapViewState::onMouseDown(NAS2D::MouseButton button, NAS2D::Point<int> posi
 	if ((button == NAS2D::MouseButton::Left || button == NAS2D::MouseButton::Right || button == NAS2D::MouseButton::Middle) &&
 		mDetailMap->area().contains(position) &&
 		!mBottomUiRect.contains(position) &&
-		!mNotificationArea.area().contains(position))
+		(mLandingSurvey || !mNotificationArea.area().contains(position)))
 	{
 		mMapDragActive = true;
 		mMapDragMoved = false;
@@ -900,7 +911,16 @@ void MapViewState::onMouseMove(NAS2D::Point<int> position, NAS2D::Vector<int> /*
 		return;
 	}
 
-	if (!mMapDragActive) { return; }
+	if (!mMapDragActive)
+	{
+		if (mLandingSurvey && mLandingSurvey->mode == LandingSurvey::Mode::Manual && !mLandingSurvey->pinned &&
+			mDetailMap->area().contains(position) && !mWindowStack.pointInWindow(position))
+		{
+			mDetailMap->updateMousePosition(position);
+			if (mDetailMap->isMouseOverTile()) { mLandingSurvey->preview(mDetailMap->mouseTilePosition().xy, false); }
+		}
+		return;
+	}
 
 	if (!mMapDragMoved)
 	{
@@ -964,6 +984,11 @@ void MapViewState::onMouseUp(NAS2D::MouseButton button, NAS2D::Point<int> positi
 
 	if (button == NAS2D::MouseButton::Right || button == NAS2D::MouseButton::Middle)
 	{
+		if (mLandingSurvey && mLandingSurvey->mode == LandingSurvey::Mode::Manual && mLandingSurvey->pinned)
+		{
+			mLandingSurvey->manual();
+			return;
+		}
 		if (mMapObjectPicker.isInserting())
 		{
 			resetUi();
@@ -1376,6 +1401,23 @@ void MapViewState::onClickMap()
 	if (!mDetailMap->isMouseOverTile()) { return; }
 	Tile& tile = mDetailMap->mouseTile();
 	if (mTutorialActive && !tutorialAllowsPlacement(tile)) { return; }
+	if (mLandingSurvey)
+	{
+		if (mLandingSurvey->mode != LandingSurvey::Mode::Manual)
+		{
+			for (std::size_t i = 0; i < mLandingSurvey->suggestions.size(); ++i)
+			{
+				if (mLandingSurvey->suggestions[i].center == tile.xy()) { showSuggestedSite(i); return; }
+			}
+			mLandingSurvey->manual();
+		}
+		mLandingSurvey->preview(tile.xy(), true);
+		if (mLandingSurvey->pinned && !mMapView->viewTileRect().inset(1).contains(tile.xy()))
+		{
+			mMapView->centerOn(tile.xy());
+		}
+		return;
+	}
 
 	if (mMapObjectPicker.isInsertingStructure())
 	{
@@ -1425,6 +1467,11 @@ void MapViewState::onSystemMenu()
 * Handle side effects of changing depth view
 */
 void MapViewState::onChangeDepth(int oldDepth, int newDepth) {
+	if (mLandingSurvey)
+	{
+		mMapView->currentDepth(0);
+		return;
+	}
 	playSoundEffect(SoundEffect::DepthChange);
 
 	if (mBtnTogglePoliceOverlay.isPressed())
@@ -1988,30 +2035,23 @@ void MapViewState::populateRobotMenu()
  */
 bool MapViewState::insertSeedLander(NAS2D::Point<int> point)
 {
-	// Has to be built away from the edges of the map
-	if (mTileMap->area().inset(4).contains(point))
+	if (const auto* reason = LandingSurvey::obstruction(*mTileMap, point))
 	{
-		// check for obstructions
-		if (!landingSiteSuitable(*mTileMap, point))
-		{
-			return false;
-		}
-
-		auto& tile = mTileMap->getTile({point, 0}); // Can only ever be placed on depth level 0
-		auto& s = mStructureManager.create<SeedLander>(tile);
-		s.deployHandler({this, &MapViewState::onDeploySeedLander});
-
-		resetUi();
-
-		mStructures.clear();
-		mBtnTurns.enabled(true);
-		return true;
-	}
-	else
-	{
-		doAlertMessage(constants::AlertLanderLocation, constants::AlertSeedEdgeBuffer);
+		doAlertMessage(constants::AlertLanderLocation, reason);
 		return false;
 	}
+
+	auto& tile = mTileMap->getTile({point, 0});
+	auto& lander = mStructureManager.create<SeedLander>(tile);
+	lander.deployHandler({this, &MapViewState::onDeploySeedLander});
+
+	mDetailMap->landingSurvey(nullptr);
+	mLandingSurvey.reset();
+	resetUi();
+	mStructures.clear();
+	mMapObjectPicker.show();
+	mBtnTurns.enabled(true);
+	return true;
 }
 
 

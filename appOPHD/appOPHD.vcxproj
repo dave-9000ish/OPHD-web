@@ -28,6 +28,7 @@
     <ClCompile Include="Map\Connections.cpp" />
     <ClCompile Include="Map\MapView.cpp" />
     <ClCompile Include="Map\OreHaulRoutes.cpp" />
+    <ClCompile Include="Map\LandingSurvey.cpp" />
     <ClCompile Include="Map\RouteFinder.cpp" />
     <ClCompile Include="Map\Tile.cpp" />
     <ClCompile Include="Map\TileMap.cpp" />
@@ -75,6 +76,7 @@
     <ClCompile Include="States\MapViewStateHelper.cpp" />
     <ClCompile Include="States\MapViewStateIO.cpp" />
     <ClCompile Include="States\MapViewStateTurn.cpp" />
+    <ClCompile Include="States\MapViewStateLanding.cpp" />
     <ClCompile Include="States\MapViewStateTutorial.cpp" />
     <ClCompile Include="States\MapViewStateUi.cpp" />
     <ClCompile Include="States\PlanetSelectState.cpp" />
@@ -137,6 +139,7 @@
     <ClInclude Include="Map\MapView.h" />
     <ClInclude Include="Map\OreHaulRoutes.h" />
     <ClInclude Include="Map\Route.h" />
+    <ClInclude Include="Map\LandingSurvey.h" />
     <ClInclude Include="Map\RouteFinder.h" />
     <ClInclude Include="Map\Tile.h" />
     <ClInclude Include="Map\TileMap.h" />

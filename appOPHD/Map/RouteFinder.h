@@ -1,5 +1,7 @@
 #pragma once
 
+#include <NAS2D/Math/Rectangle.h>
+
 #include <vector>
 #include <memory>
 
@@ -12,6 +14,7 @@ namespace micropather
 
 struct Route;
 class Structure;
+class Tile;
 class TileMap;
 class TileMapGraph;
 
@@ -23,6 +26,8 @@ public:
 	~RouteFinder();
 
 	Route findLowestCostRoute(const Structure* mineFacility, const std::vector<Structure*>& smelters);
+
+	int projectedHaulCost(Tile& deposit, Tile& smelter, NAS2D::Rectangle<int> footprint);
 
 private:
 	std::unique_ptr<TileMapGraph> mTileMapGraph;

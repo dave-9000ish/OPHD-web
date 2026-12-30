@@ -263,7 +263,9 @@ void MapViewState::endTutorial()
 	updateModalActionButtons();
 	mTutorialActive = false;
 	mDetailMap->tutorialTarget(std::nullopt);
-	mBtnTurns.enabled(mTurnCount > 0 || mTileMap->getTile(Landing).hasStructure());
+	const bool landed = mTurnCount > 0 || mTileMap->getTile(Landing).hasStructure();
+	mBtnTurns.enabled(landed);
+	if (!landed) { startLandingSurvey(); }
 	resetUi();
 }
 

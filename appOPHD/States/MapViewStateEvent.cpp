@@ -9,6 +9,7 @@
 #include "../CacheSound.h"
 #include "../StructureManager.h"
 #include "../Map/TileMap.h"
+#include "../Map/LandingSurvey.h"
 #include "../MapObjects/Robots.h"
 #include "../MapObjects/Structures/CommandCenter.h"
 #include "../MapObjects/Structures/Factory.h"
@@ -24,7 +25,6 @@
 #include <libOPHD/ProductCatalog.h>
 
 #include <stdexcept>
-#include <array>
 
 
 void MapViewState::pullRobotFromFactory(ProductType productType, Factory& factory)
@@ -161,18 +161,7 @@ void MapViewState::onDeploySeedLander(NAS2D::Point<int> point)
 		mTileMap->getTile({point + direction, 0}).bulldoze();
 	}
 
-	constexpr std::array initialStructures{
-		std::tuple{DirectionNorth, StructureID::Tube},
-		std::tuple{DirectionSouth, StructureID::Tube},
-		std::tuple{DirectionWest, StructureID::Tube},
-		std::tuple{DirectionEast, StructureID::Tube},
-		std::tuple{DirectionNorthWest, StructureID::SeedPower},
-		std::tuple{DirectionNorthEast, StructureID::CommandCenter},
-		std::tuple{DirectionSouthWest, StructureID::SeedFactory},
-		std::tuple{DirectionSouthEast, StructureID::SeedSmelter},
-	};
-
-	for (const auto& [direction, structureId] : initialStructures)
+	for (const auto& [direction, structureId] : seed::Structures)
 	{
 		auto& tile = mTileMap->getTile({point + direction, 0});
 		auto& structure = mStructureManager.create(structureId, tile);

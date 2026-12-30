@@ -40,7 +40,8 @@ namespace
 			"Getting Started",
 			"## First Colony Turn\n"
 			"- Choose Tutorial under New Game on the main menu for a guided landing on Mars. Save with F2 and resume from Continue.\n"
-			"- Place the SEED Lander on a flat surface tile near 2-3 ore deposits. Leave at least 4 tiles from the map edges and keep adjacent tiles clear.\n"
+			"- Choose Survey sites to compare numbered locations or Choose manually to pick a tile. Gold outlines mark reachable ore. Open Details for truck estimates.\n"
+			"- Select Land here to place the SEED Lander. Keep the center four tiles from the edge and the 3x3 footprint clear of ore and impassable terrain.\n"
 			"- Advance the turn (Enter or Next Turn button) to deploy a 3x3 SEED cluster connected by Tubes:\n"
 			"  NW: SEED Power (+50 energy, unmanned)  |  NE: Command Center\n"
 			"  SW: SEED Factory (builds robots/trucks)  |  SE: SEED Smelter (refines ore)\n"

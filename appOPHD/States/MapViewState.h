@@ -83,6 +83,7 @@ class Tile;
 class TileMap;
 class OreHaulRoutes;
 class MapView;
+class LandingSurvey;
 class DetailMap;
 class MiniMap;
 class NavControl;
@@ -146,6 +147,11 @@ private:
 	void onInspectTile(Tile& tile);
 
 	void onClickMap();
+
+	void startLandingSurvey();
+	void showSuggestedSite(std::size_t index);
+	void drawLandingSurvey(NAS2D::Renderer& renderer) const;
+	bool onLandingClick(NAS2D::Point<int> position);
 
 	void centerTutorial();
 	void refreshTutorial();
@@ -366,6 +372,8 @@ private:
 
 	// ROUTING
 	std::unique_ptr<OreHaulRoutes> mOreHaulRoutes;
+
+	std::unique_ptr<LandingSurvey> mLandingSurvey;
 
 	bool mTutorialActive = false;
 	bool mConfirmEndTutorial = false;

@@ -15,14 +15,7 @@
 
 namespace
 {
-	/**<
-	 * The number of times a truck can traverse the shortest possible path
-	 * between a mine and a smelter (adjacent to one another). A truck can move 1
-	 * unit of ore per trip. The shortest path cost is 0.50f. This number
-	 * represents 100 round trips between the mine/smelter for effectively 100
-	 * units of ore transported per turn.
-	 */
-	constexpr int ShortestPathTraversalCount{1000};
+	constexpr int TruckTimePerTurn{1000};
 	constexpr int LoadUnloadTime{36};
 
 	std::map<const MineFacility*, Route> routeTable;
@@ -67,8 +60,13 @@ int OreHaulRoutes::getRouteCost(const MineFacility& mineFacility) const
 int OreHaulRoutes::getOreHaulCapacity(const MineFacility& mineFacility) const
 {
 	if (!hasRoute(mineFacility)) { return 0; }
-	const auto routeCost = LoadUnloadTime + getRouteCost(mineFacility);
-	return ShortestPathTraversalCount * mineFacility.assignedTrucks() / routeCost;
+	return haulCapacity(getRouteCost(mineFacility), mineFacility.assignedTrucks());
+}
+
+
+int OreHaulRoutes::haulCapacity(int routeCost, int trucks)
+{
+	return TruckTimePerTurn * trucks / (LoadUnloadTime + routeCost);
 }
 
 

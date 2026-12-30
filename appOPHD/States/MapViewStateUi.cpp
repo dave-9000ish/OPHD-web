@@ -279,7 +279,7 @@ void MapViewState::unhideUi()
 	mBtnToggleAnimations.visible(true);
 	mBtnToggleClassicTerrain.visible(true);
 
-	mMapObjectPicker.show();
+	mMapObjectPicker.visible(!mLandingSurvey);
 
 	mGameOverDialog.enabled(true);
 	mGameOptionsDialog.enabled(true);
@@ -437,7 +437,7 @@ void MapViewState::drawUI()
 
 	mResourceInfoBar.update();
 	drawSystemButton();
-	if (!mTutorialActive) { drawPlacementBanner(renderer); }
+	if (!mTutorialActive && !mLandingSurvey) { drawPlacementBanner(renderer); }
 
 	mNotificationArea.update();
 
@@ -454,6 +454,7 @@ void MapViewState::drawUI()
 
 	// Menus
 	mMapObjectPicker.update();
+	if (mLandingSurvey) { drawLandingSurvey(renderer); }
 	if (mTutorialActive && !modalUiElementDisplayed()) { drawTutorial(renderer); }
 
 	// Windows

@@ -8,7 +8,9 @@ Choose **Tutorial** below **New Game** for a guided start on a Mars-like planet.
 
 Press **F2** to save at any point. Enter a name and click **Save**. To resume, choose **Continue** on the main menu, select your colony and click **Load**. A save made during a lesson resumes that lesson. Once the first crew is working and the smelter produces materials, the colony continues as a regular game. Browser saves stay in that browser, so use **Export Saves** to keep a backup.
 
-The first task is to choose a suitable landing spot to start a colony. It will need to be near an ore deposit. The closer the better. In fact, it may be wise to place the lander so the initial ore refinery is adjacent to the ore deposit. Certainly you'd want the lander to at least be placed within communications range of the ore deposit so you can deploy a robominer right away. For mines further from the smelter, make sure not to block the ore haul routes with obstructions, such as landers, tubes, or structures. Robots will also block ore haul routes, though their deployments are temporary.
+In **New Game**, choose **Survey sites** to compare up to three locations. Site 1 is the strongest suggestion. Select a number below the map or on the minimap to see the colony layout. Gold outlines mark ore with a route to the starting smelter. The blue circle on the minimap shows where robots can work once the Command Center is ready.
+
+**Details** estimates how many trucks each of the two closest mines will need to keep up with production. Each mine comes with one truck. Keep the routes open as you build. Landers, tubes and other structures can block trucks, and working robots can temporarily force detours.
 
 Avoid landing colonists before you can support them, or before you have a use for them, but not so late that they die in a colony ship de-orbit.
 
@@ -58,11 +60,9 @@ A: You are missing some dependencies that OutpostHD requires in order to run. Yo
 
 **Q: How do I get started?**
 
-A: When you first start the game, the only structure available to you is the SEED Lander which can be found in the Structure Panel at the bottom left of the screen. When you select the SEED Lander from the panel, the mouse pointer will change to the diamond shaped 'place structure' pointer. Left click anywhere you think is a suitable landing location.
+Choose **Survey sites** for a recommendation or **Choose manually** to preview a location. Click or tap a tile to select it. You can select another tile before committing. The center must be at least four tiles from the map edge and the entire 3×3 footprint must be free of ore and impassable terrain.
 
-Keep in mind that the SEED Lander can't be placed within 3 tiles of any of the edges of the map and must have all tiles surrounding it be free of obstructions like Mines and Impassable Terrain.
-
-After you place the SEED Lander, the Advance Turn button will become available to click on (you must place a SEED Lander before you can do anything else). After you left click on the Advance Turn button, other options will become available to you and the first structures of your colony will be built.
+Select **Land here**, then press **Enter** to deploy the SEED Lander.
 
 **Q: Can I automatically skip the splash/logo screens?**
 

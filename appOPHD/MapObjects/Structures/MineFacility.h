@@ -16,6 +16,9 @@ public:
 	using ExtensionCompleteDelegate = NAS2D::Delegate<void(MineFacility*)>;
 
 public:
+	static constexpr int BaseMineProductionRate{10};
+	static constexpr int MaxTruckCount{10};
+
 	enum class MinePhase
 	{
 		Operating,
@@ -76,7 +79,6 @@ private:
 	bool mDeepCoreUnlocked = false;
 	int mDigTurnsRemaining = 0; /**< Turns remaining before extension is complete. */
 	int mAssignedTrucks = 1; /**< All mine facilities are built with at least one truck. */
-	int mMaxTruckCount = 10;
 
 	OreDeposit* mOreDeposit = nullptr; /**< OreDeposit that this facility manages. */
 
