@@ -37,7 +37,7 @@ git submodule update --init
 
 ### Native Linux Build & Tests
 
-Dependencies: `build-essential`, `pkg-config`, `libsdl2-dev`, `libsdl2-image-dev`, `libsdl2-ttf-dev`, `libsdl2-mixer-dev`, `libglew-dev`, `libgl-dev` (or run `make --directory nas2d-core/ install-dependencies`).
+Dependencies: `build-essential`, `pkg-config`, `libsdl2-dev`, `libsdl2-image-dev`, `libsdl2-ttf-dev`, `libsdl2-mixer-dev`, `libglew-dev`, `libgl-dev`, `libgtest-dev`, `libgmock-dev` (or run `make --directory nas2d-core/ install-dependencies` plus `libgtest-dev libgmock-dev`).
 
 ```sh
 WARN_EXTRA="-Werror" make -j$(nproc) --keep-going check
