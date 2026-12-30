@@ -24,6 +24,7 @@
 #include <NAS2D/Utility.h>
 #include <NAS2D/Renderer/Renderer.h>
 #include <NAS2D/Resource/Font.h>
+#include <NAS2D/Resource/Image.h>
 
 #include <array>
 #include <cfloat>
@@ -368,7 +369,7 @@ void MineReport::onRemoveTruck()
 }
 
 
-void MineReport::drawMineFacilityPane(NAS2D::Renderer& renderer, const NAS2D::Point<int>& origin) const
+int MineReport::drawMineFacilityPane(NAS2D::Renderer& renderer, const NAS2D::Point<int>& origin) const
 {
 	const int cardW = area().endPoint().x - origin.x - 16;
 	const auto& mineFacility = *mSelectedFacility;
@@ -378,27 +379,32 @@ void MineReport::drawMineFacilityPane(NAS2D::Renderer& renderer, const NAS2D::Po
 			? reportTheme::StatusWarn
 			: reportTheme::StatusGood;
 
-	reportTheme::drawCard(renderer, {{origin.x, origin.y}, {cardW, 246}}, stateColor);
+	const int textLeft = origin.x + 16;
+	const int textRight = btnAddTruck.position().x - 16;
+	const int imageColumn = mineFacilityImage.size().x + 18;
+	const int minTextWidth = fontBold.width("Total Haul Capacity") + 16 + font.width("0000");
+	const bool showImage = textRight - textLeft >= imageColumn + minTextWidth;
+	const int columnX = textLeft + (showImage ? imageColumn : 0);
+	const int labelWidth = textRight - columnX;
 
-	const auto text = getStructureDescription(mineFacility);
-	renderer.drawText(fontBigBold, text, NAS2D::Point<int>{origin.x + 16, origin.y + 10}, reportTheme::TextPrimary);
-	renderer.drawImage(mineFacilityImage, NAS2D::Point<int>{origin.x + 16, origin.y + 58});
+	const int titleSpacing = fontMediumBold.height() + constants::MarginTight;
+	const auto valueSpacing = NAS2D::Vector{0, std::max(font.height(), fontBold.height()) + constants::MarginTight};
+	const auto statusOrigin = NAS2D::Point{columnX, origin.y + 56};
+	const auto statusPosition = statusOrigin + NAS2D::Vector{0, titleSpacing};
+	const auto trucksOrigin = statusPosition + NAS2D::Vector{0, titleSpacing + constants::Margin};
+	const auto truckValueOrigin = trucksOrigin + NAS2D::Vector{0, titleSpacing};
+	const auto routeOrigin = truckValueOrigin + valueSpacing * 2 + NAS2D::Vector{0, constants::Margin};
+	const auto routeValueOrigin = routeOrigin + NAS2D::Vector{0, titleSpacing};
+	const int bottom = routeValueOrigin.y + valueSpacing.y * 3 + 12;
 
-	drawStatusPane(renderer, NAS2D::Point<int>{origin.x + 162, origin.y + 56});
-}
+	reportTheme::drawCard(renderer, {origin, {cardW, bottom - origin.y}}, stateColor);
+	renderer.drawText(fontBigBold, getStructureDescription(mineFacility), NAS2D::Point{textLeft, origin.y + 10}, reportTheme::TextPrimary);
+	if (showImage)
+	{
+		renderer.drawImage(mineFacilityImage, NAS2D::Point{textLeft, statusOrigin.y + 2});
+	}
 
-
-void MineReport::drawStatusPane(NAS2D::Renderer& renderer, const NAS2D::Point<int>& origin) const
-{
-	renderer.drawText(fontMediumBold, "Status", origin, reportTheme::AccentCyan);
-
-	const auto& mineFacility = *mSelectedFacility;
-	const auto stateColor = mineFacility.disabled() || mineFacility.destroyed()
-		? reportTheme::StatusDanger
-		: mineFacility.isIdle()
-			? reportTheme::StatusWarn
-			: reportTheme::StatusGood;
-	const auto statusPosition = origin + NAS2D::Vector{0, fontMediumBold.height() + constants::MarginTight};
+	renderer.drawText(fontMediumBold, "Status", statusOrigin, reportTheme::AccentCyan);
 	const std::string statusText = mineFacility.isDeepCore() && !mineFacility.isIdle() && !mineFacility.extending()
 		? "Deep Core Active"
 		: mineFacility.extending() && mineFacility.nextExtendIsDeepCore()
@@ -408,16 +414,10 @@ void MineReport::drawStatusPane(NAS2D::Renderer& renderer, const NAS2D::Point<in
 
 	if (mineFacility.destroyed() || mineFacility.underConstruction())
 	{
-		return;
+		return bottom;
 	}
 
-	const auto titleSpacing = NAS2D::Vector{0, fontMediumBold.height() + constants::MarginTight};
-	const auto trucksOrigin = origin + NAS2D::Vector{0, fontMediumBold.height() + fontMedium.height() + constants::MarginTight * 2 + 4};
 	renderer.drawText(fontMediumBold, "Trucks", trucksOrigin, reportTheme::AccentCyan);
-
-	const auto truckValueOrigin = trucksOrigin + titleSpacing;
-	const auto valueSpacing = NAS2D::Vector{0, font.height() + constants::MarginTight};
-	const auto labelWidth = std::max(150, btnAddTruck.position().x - trucksOrigin.x - 16);
 	drawLabelAndValueRightJustify(
 		truckValueOrigin,
 		labelWidth,
@@ -433,18 +433,19 @@ void MineReport::drawStatusPane(NAS2D::Renderer& renderer, const NAS2D::Point<in
 		reportTheme::TextSecondary
 	);
 
-	if (!mineFacility.isOperable())
+	if (mineFacility.isOperable())
 	{
-		return;
+		renderer.drawText(fontMediumBold, "Haul Route", routeOrigin, reportTheme::AccentCyan);
+		drawHaulRoute(routeValueOrigin, labelWidth, valueSpacing);
 	}
+	return bottom;
+}
 
-	const auto routeOrigin = truckValueOrigin + valueSpacing * 2 + NAS2D::Vector{0, 6};
-	renderer.drawText(fontMediumBold, "Haul Route", routeOrigin, reportTheme::AccentCyan);
 
-	bool routeAvailable = mOreHaulRoutes->hasRoute(*mSelectedFacility);
+void MineReport::drawHaulRoute(const NAS2D::Point<int>& routeValueOrigin, int labelWidth, NAS2D::Vector<int> valueSpacing) const
+{
+	const bool routeAvailable = mOreHaulRoutes->hasRoute(*mSelectedFacility);
 	const bool smelterFull = !routeAvailable && mOreHaulRoutes->blockedBySmelterCapacity(*mSelectedFacility);
-
-	const auto routeValueOrigin = routeOrigin + titleSpacing;
 	drawLabelAndValueRightJustify(
 		routeValueOrigin,
 		labelWidth,
@@ -578,8 +579,8 @@ void MineReport::draw(NAS2D::Renderer& renderer) const
 
 	if (mSelectedFacility)
 	{
-		drawMineFacilityPane(renderer, NAS2D::Point<int>{centerX + 16, origin.y + 14});
-		drawOreProductionPane(renderer, NAS2D::Point<int>{centerX + 16, origin.y + 274});
+		const int facilityBottom = drawMineFacilityPane(renderer, NAS2D::Point<int>{centerX + 16, origin.y + 14});
+		drawOreProductionPane(renderer, NAS2D::Point<int>{centerX + 16, facilityBottom + 14});
 	}
 	else
 	{
