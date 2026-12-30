@@ -12,6 +12,7 @@ Outputs:
 
 import math
 import random
+import tempfile
 from pathlib import Path
 
 import bmesh
@@ -19,9 +20,7 @@ import bpy
 from mathutils import Euler, Matrix, Vector
 from PIL import Image, ImageFilter
 
-REPO = Path("/home/dave-bekker/Projects/Games/OPHD")
-OUT_TMP = REPO / "scratch" / "blender_props_v76"
-OUT_TMP.mkdir(parents=True, exist_ok=True)
+REPO = Path(__file__).resolve().parent.parent
 
 
 def clear_scene():
@@ -248,7 +247,7 @@ def add_buoy(slot, rng):
     setup_cam_and_lights(bpy.context.scene, ortho_scale=1.95, target_z=0.22)
 
 
-def build_variant(slot):
+def build_variant(slot, out_tmp: Path):
     clear_scene()
     scene = bpy.context.scene
     rng = random.Random(760 + slot * 53)
@@ -337,7 +336,7 @@ def build_variant(slot):
     else:
         add_buoy(slot, rng)
 
-    out_path = OUT_TMP / f"prop_{slot}.png"
+    out_path = out_tmp / f"prop_{slot}.png"
     scene.render.filepath = str(out_path)
     bpy.ops.render.render(write_still=True)
     return out_path
@@ -345,15 +344,17 @@ def build_variant(slot):
 
 def main():
     sheet = Image.new("RGBA", (10 * 64, 64), (0, 0, 0, 0))
-    for slot in range(10):
-        p = build_variant(slot)
-        im = Image.open(p).convert("RGBA").resize((64, 64), Image.Resampling.LANCZOS)
-        # Subtle crispness pass matching OPHD pre-rendered sprite sharpness
-        r, g, b, a = im.split()
-        rgb = Image.merge("RGB", (r, g, b)).filter(ImageFilter.UnsharpMask(radius=0.8, percent=115, threshold=2))
-        r2, g2, b2 = rgb.split()
-        im = Image.merge("RGBA", (r2, g2, b2, a))
-        sheet.alpha_composite(im, (slot * 64, 0))
+    with tempfile.TemporaryDirectory(prefix="ophd_props_") as tmp:
+        out_tmp = Path(tmp)
+        for slot in range(10):
+            p = build_variant(slot, out_tmp)
+            im = Image.open(p).convert("RGBA").resize((64, 64), Image.Resampling.LANCZOS)
+            # Subtle crispness pass matching OPHD pre-rendered sprite sharpness
+            r, g, b, a = im.split()
+            rgb = Image.merge("RGB", (r, g, b)).filter(ImageFilter.UnsharpMask(radius=0.8, percent=115, threshold=2))
+            r2, g2, b2 = rgb.split()
+            im = Image.merge("RGBA", (r2, g2, b2, a))
+            sheet.alpha_composite(im, (slot * 64, 0))
     out_sheet = REPO / "assets/tsets_hd/terraform_props.png"
     sheet.save(out_sheet, "PNG", optimize=True)
     print(f"Saved {out_sheet} ({sheet.size}, {out_sheet.stat().st_size // 1024} KiB)")

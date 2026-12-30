@@ -271,14 +271,14 @@ def build_terraform_overlays() -> None:
                 dr.text((14, 10), f"Mars Terraforming {pct}%", fill=(235, 245, 255, 255))
                 preview_panels.append(canvas)
 
-    # Save stage comparison preview
-    scratch = Path("/home/dave-bekker/.gemini/antigravity/brain/2e0876ab-3e3e-4104-958c-c7bea843ae44/scratch")
-    scratch.mkdir(parents=True, exist_ok=True)
+    # Save stage comparison preview into repo-local .build/ if generated
     if preview_panels:
+        preview_dir = REPO_ROOT / ".build" / "v67_previews"
+        preview_dir.mkdir(parents=True, exist_ok=True)
         strip = Image.new("RGBA", (640 * 3, 320), (8, 10, 14, 255))
         for i, p in enumerate(preview_panels):
             strip.alpha_composite(p, (i * 640, 0))
-        sp = scratch / "v67_terraforming_stages.png"
+        sp = preview_dir / "v67_terraforming_stages.png"
         strip.save(sp, "PNG", optimize=True)
         print(f"Saved preview {sp}")
 
@@ -372,8 +372,10 @@ def main() -> None:
     # 4. Terraforming terrain overlays
     build_terraform_overlays()
 
-    # Save AtmosphereProcessor preview
-    ap_im.save("/home/dave-bekker/.gemini/antigravity/brain/2e0876ab-3e3e-4104-958c-c7bea843ae44/scratch/v67_atmosphere_processor.png")
+    # Save AtmosphereProcessor preview into repo-local .build/
+    preview_dir = REPO_ROOT / ".build" / "v67_previews"
+    preview_dir.mkdir(parents=True, exist_ok=True)
+    ap_im.save(preview_dir / "v67_atmosphere_processor.png")
 
 
 if __name__ == "__main__":

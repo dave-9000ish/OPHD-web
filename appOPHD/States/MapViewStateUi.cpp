@@ -1053,7 +1053,7 @@ void MapViewState::onLaunchOrbitalMirror()
 	const int chance = Terraforming::mirrorSuccessChancePct(mSpaceProgram.commSats, mSpaceProgram.surveySats, mResearchTracker.isCompleted(5069));
 	mNotificationArea.push({
 		std::string{Terraforming::mirrorLabel(mTerraforming.planet)} + " Launched",
-		"In transit — arrives in " + std::to_string(Terraforming::MirrorTransitTurns) + " turns (est. " + std::to_string(chance) + "% success).",
+		"In transit - arrives in " + std::to_string(Terraforming::MirrorTransitTurns) + " turns (est. " + std::to_string(chance) + "% success).",
 		{{-1, -1}, 0},
 		NotificationArea::NotificationType::Information,
 	});
@@ -1104,7 +1104,7 @@ void MapViewState::onLaunchCometRedirect()
 	const int chance = Terraforming::cometSuccessChancePct(mSpaceProgram.commSats, mSpaceProgram.surveySats, mResearchTracker.isCompleted(5069));
 	mNotificationArea.push({
 		"Ice Comet Redirect Launched",
-		"In transit — impact window in " + std::to_string(Terraforming::CometTransitTurns) + " turns (est. " + std::to_string(chance) + "% success).",
+		"In transit - impact window in " + std::to_string(Terraforming::CometTransitTurns) + " turns (est. " + std::to_string(chance) + "% success).",
 		{{-1, -1}, 0},
 		NotificationArea::NotificationType::Information,
 	});

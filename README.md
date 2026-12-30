@@ -1,97 +1,63 @@
-# OutpostHD Readme
-OutpostHD is a reimplementation of OUTPOST published by Sierra On-Line in 1994. It is not a clone. It's a complete redesign of OUTPOST taking the core concepts and reimplementing them in a much more fun and more responsive game.
+# OutpostHD Web Edition (`OPHD-web`)
 
-For up to the minute information, please visit [The Outpost Universe's Forums](http://forum.outpost2.net). You may also view [OutpostHD's Forum Thread](http://forum.outpost2.net/index.php/topic,5718.0.html) for additional details or to participate in the discussion.
+Playable browser edition of **OutpostHD** (compiled to WebAssembly + WebGL via Emscripten), extended with seamless procedural planetary terrain, Colony Telemetry, an interactive Tech Tree, Colony Events, Space Program & Mass Driver victory, Planetary Terraforming, and Rebel Colony diplomacy.
 
-## Playing
+- **Play live:** https://outpost.9000ish.uk
+- **Canonical repo (forks, issues, PRs):** https://github.com/dave-9000ish/OPHD-web
+- **Companion procedural asset toolkit:** https://github.com/dave-9000ish/ophd-asset-tools
 
-OutpostHD is still a work in progress with lots of active development, so things may still be a bit rough and incomplete (not entirely unlike the original). To give it a try, head over to the [Releases page](https://github.com/OutpostUniverse/OPHD/releases) and download a recent copy.
+> **Upstream attribution:** OutpostHD is created and maintained by Leeor Dicker and the Outpost Universe team at **[OutpostUniverse/OPHD](https://github.com/OutpostUniverse/OPHD)**. This is an unofficial community edition preserving full git history under the [BSD 3-Clause License](LICENSE.md). Clean engine bugfixes are tracked separately for upstream PRs via [dave-9000ish/OPHD](https://github.com/dave-9000ish/OPHD).
 
-You may also be interested in reading the [Player Guide](PlayerGuide.md).
+---
 
-## Installation
+## Key Additions vs. Upstream
 
-### Windows
-Installation is simple: Extract the contents of the ZIP Archive into any folder. Double-click on OPHD.exe to launch the game.
+- **Browser Port (`web/`, Emscripten + WebGL2/GLES2):** Persistent IndexedDB saves, `.xml` / `.zip` export & import, touch inspect & zoom support, top-right Colony Guide button, and fullscreen viewport.
+- **Seamless Procedural Terrain (`assets/tsets_hd/`):** `2048x1024` toroidal tilesets for Mars (*Iani Chaos*), Ganymede (*Uruk Sulcus / Galileo Regio*), and Mercury (*Ray Crater Plains*) with organic 4-bitmask edge blending and a live **Seamless / Classic** toggle.
+- **Colony UX & Analytics:** Colony Telemetry charts & sparklines, interactive Tech Tree visualization, drag-build placement for Dozers / Tubes / Roads, round-trip animated ore haulers (wheeled + hexapod walkers), structure aging/damage indicators, and Colony Guide handbook.
+- **Extended Gameplay & Endgame:** Colony Events, Space Program & Mass Driver victory, Planetary Terraforming & crater-lake hydrology (with hard sci-fi seawalls and reforestation), Rebel Colony diplomacy, CHAP air rationing, and Smelter intake caps.
+- **Procedural Audio (`audio/`):** 5 ambient stereo Ogg Vorbis tracks + 17 tactile gameplay SFX.
 
-As this is not an installer package it is not distributed with any necessary dependencies.
+---
 
-#### Dependencies
-The Windows build of OutpostHD is built in C++ using Microsoft's Visual Studio. If you haven't already, you may need to download and install the 64-bit [Visual C++ Redistributable](https://docs.microsoft.com/en-US/cpp/windows/latest-supported-vc-redist?view=msvc-170) package from Microsoft.
+## Getting Started
 
-### Linux, macOS
-We don't currently provide installation packages for non-Windows platforms, however we do maintain continuous integration builds for Linux and macOS. A source build can be done for these platforms.
+### Clone (including submodules)
 
-#### Obtaining the source
-Clone the main repository and all git submodules:
 ```sh
-git clone --recursive https://github.com/OutpostUniverse/OPHD.git
+git clone --recursive https://github.com/dave-9000ish/OPHD-web.git
+cd OPHD-web
 ```
 
-If you've already cloned the main repo without the `--recursive` flag, you can fetch the submodules as a second step, from the `OPHD` folder:
+If you cloned without `--recursive`:
+
 ```sh
 git submodule update --init
 ```
 
-#### Installing dependencies
-Development packages are needed for the following dependencies:
-`SDL2`, `SDL2-Image`, `SDL2-Ttf`, `SDL2-Mixer` and `GLEW`
+### Native Linux Build & Tests
 
-Installation of dependencies is typically done with platform specific package managers. Additionally the package names vary by platform. To ease this burden, there is a `make` target to `install-dependencies`, which attempts to detect a few common known platforms and run platform specific dependency installation. Dependency package installation typically needs to be prefixed with `sudo` to obtain root access (though good sense would dictate that people look at what the command does before running it with `sudo`, see the `makefile` in the `nas2d-core` submodule folder for details).
-```sh
-make install-dependencies
-```
+Dependencies: `build-essential`, `pkg-config`, `libsdl2-dev`, `libsdl2-image-dev`, `libsdl2-ttf-dev`, `libsdl2-mixer-dev`, `libglew-dev`, `libgl-dev` (or run `make --directory nas2d-core/ install-dependencies`).
 
-#### Building the source code
-Use `make` from the `OPHD` folder to build:
 ```sh
-make
-```
-
-#### Running the game
-As the build outputs are tucked away in build folders, there is a `make` target to `run` the game:
-```sh
+WARN_EXTRA="-Werror" make -j$(nproc) --keep-going check
 make run
 ```
 
-## Configuration
-At the moment there are very few configurable options for OutpostHD. All of it must be done via the XML configuration file (config.xml) located in your User directory.
+### WebAssembly Build
 
-The User directory will vary from platform to platform. On Windows, for example, you'll find it under "C:\Users\Your Username\AppData\Roaming\LairWorks\OutpostHD". On macOS and Linux, this will generally be in your user Home directory.
+Requires [Emscripten SDK](https://emscripten.org/) (sourced or at `~/.emsdk/emsdk_env.sh`), Python 3 with `Pillow`, and `ffmpeg` (with `libvorbis`):
 
-Note that the file will only be generated after running the game for the first time.
+```sh
+python3 tools/build_web.py
+```
 
-## Troubleshooting
-OutpostHD is still under heavy development so there will be kinks to work out. If you're having trouble, head on over to [The Outpost Universe Forums](http://forum.outpost2.net) or the [Outpost Universe Discord Server](https://discord.gg/kDz5Q3t) for help getting OutpostHD running. The developers will usually respond quickly to questions.
+Outputs `web/public/ophd.{js,wasm,data}` (gitignored). When deploying or testing web changes, keep `ophd.data` strictly below Cloudflare Workers' 25 MiB per-asset limit (target <= 24 MiB) and bump the `?v=N` cache-buster in `web/public/index.html`.
 
-## License
-OutpostHD is distributed under a BSD 3-clause license. See LICENSE.md for details.
+---
 
-## Maintainers
-OutpostHD is developed and maintained by the following contributors:
+## Contributing & AI Agents
 
-- Leeor Dicker (aka leeor_net): *Design & Programming*
-- Hooman: *Programming & System Engineering*
-- White Claw: *Graphics*
+Fork **[dave-9000ish/OPHD-web](https://github.com/dave-9000ish/OPHD-web)**, branch from `main`, and open pull requests against `dave-9000ish/OPHD-web:main`.
 
-## Special Thanks
-I'd like to give a special thanks and shout out to the following contributors who have helped to shape the direction of OutpostHD and provide extremely valuable insight in alphabetical order:
-
-- belgianguy
-- dave_erald
-- FallTime
-- Goof
-- havkyp
-- Inglonias
-- JetMech1999
-- Laura Hild
-- lhark
-- lordpalandus
-- macksting
-- matt-handy
-- singthemuse
-- Sirbomber
-- Vagabond
-- vomov
-
-Thanks for your contributions! I tried to include everybody who's provided feedback or contributed to the code and other resources. This is a community effort and OPHD would never have come this far without your help! If I missed you, let me know! You deserve the recognition!
+Before opening a PR (human or AI coding agent), please read **[AGENTS.md](AGENTS.md)** for repository boundaries, `-Werror` verification rules, pure-ASCII C++ requirements, and asset guardrails.
