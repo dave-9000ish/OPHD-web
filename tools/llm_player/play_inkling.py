@@ -27,15 +27,19 @@ def call_llm(
     max_tokens: int,
     timeout_s: int = 120,
     no_thinking: bool = False,
+    temperature: float | None = None,
+    top_p: float | None = None,
+    top_k: int | None = None,
+    min_p: float | None = None,
 ) -> tuple[str, str, dict, str]:
     """Call OpenAI-compatible chat completions with model-appropriate sampling."""
     payload = {
         "model": model,
         "messages": messages,
-        "temperature": 0.7 if no_thinking else 1.0,
-        "top_p": 0.9 if no_thinking else 1.0,
-        "top_k": 0,
-        "min_p": 0.0,
+        "temperature": (0.7 if no_thinking else 1.0) if temperature is None else temperature,
+        "top_p": (0.9 if no_thinking else 1.0) if top_p is None else top_p,
+        "top_k": 0 if top_k is None else top_k,
+        "min_p": 0.0 if min_p is None else min_p,
         "max_tokens": max_tokens,
         "chat_template_kwargs": {"enable_thinking": False} if no_thinking else {"reasoning_effort": "low"},
     }
@@ -280,6 +284,9 @@ def main() -> int:
     parser.add_argument("--load-save", default=None)
     parser.add_argument("--lessons", type=Path, default=None, help="Optional lessons.md to inject into the system prompt.")
     parser.add_argument("--reflect", action="store_true", help="Write post-mortem lessons.md after the run finishes.")
+    parser.add_argument("--reflect-api-url", default=None, help="Optional separate OpenAI-compatible URL for post-mortem reflection.")
+    parser.add_argument("--reflect-model", default=None, help="Optional separate model name for post-mortem reflection.")
+    parser.add_argument("--reflect-no-thinking", action="store_true", help="Disable thinking tokens during post-mortem reflection.")
     parser.add_argument("--out-dir", type=Path, default=REPO_ROOT / "scratch" / "inkling_runs" / "run_latest")
     parser.add_argument("--save-every", type=int, default=40)
     parser.add_argument("--max-tokens", type=int, default=4096)
@@ -453,6 +460,9 @@ def main() -> int:
 
     if args.reflect:
         print("\nAsking Inkling for post-mortem lessons...", flush=True)
+        reflect_url = args.reflect_api_url or args.api_url
+        reflect_model = args.reflect_model or args.model
+        reflect_no_thinking = args.reflect_no_thinking or args.no_thinking
         prev_block = f"PREVIOUS LESSONS:\n{prev_lessons_text}\n\n" if prev_lessons_text else ""
         reflect_prompt = (
             "You just played OutpostHD. Here is your run summary:\n"
@@ -460,17 +470,32 @@ def main() -> int:
             f"{prev_block}"
             "TIMELINE (sampled):\n" + "\n".join(history_summaries[-25:]) + "\n\n"
             "Write 6-8 sharp, non-contradictory markdown bullet points for your NEXT run to survive longer and reach victory. "
-            "Consolidate and fix any flawed previous lessons. Focus on exact timing, buildings, CM>=10 reserve, "
-            "power/food margins, crime, research, and mine trucks. Keep total output under 200 words. Output markdown bullets only."
+            "Consolidate and fix any flawed or nonsensical previous lessons. "
+            "Use ONLY real OutpostHD commands and structures: BUILD (Chap, Agridome, Residence, StorageTanks, Warehouse, "
+            "SolarPanel1, Smelter, Laboratory, MaintenanceFacility, SurfacePolice, UndergroundPolice, UndergroundFactory, Park), "
+            "DEPLOY_CARGO, DEPLOY_COLONISTS, DOZE_BROKEN, DEPLOY_MINER, FACTORY_SET surface truck/miner, ASSIGN_TRUCK, RESEARCH, MAINT_CREW. "
+            "Do NOT invent game mechanics, factories making food/power, or vague jargon. "
+            "Anchor every rule on concrete turn numbers, exact observed failure causes, CM>=10 reserve, power/food margins, crime, research, and mine trucks. "
+            "Keep total output under 200 words. Output markdown bullets only."
         )
         r_messages = [
-            {"role": "system", "content": "You are an OutpostHD strategist writing concise post-mortem notes. Think very briefly and output complete markdown bullets only."},
+            {"role": "system", "content": "You are an OutpostHD strategist writing crisp, literal post-mortem notes. Never invent mechanics or jargon. Output plain markdown bullets only."},
             {"role": "user", "content": reflect_prompt},
         ]
         try:
             r_content = ""
             for attempt in range(2):
-                cand, _, _, finish_reason = call_llm(args.api_url, args.model, r_messages, max_tokens=4096, no_thinking=args.no_thinking)
+                cand, _, _, finish_reason = call_llm(
+                    reflect_url,
+                    reflect_model,
+                    r_messages,
+                    max_tokens=4096,
+                    no_thinking=reflect_no_thinking,
+                    temperature=0.75,
+                    top_p=0.9,
+                    top_k=40,
+                    min_p=0.05,
+                )
                 cand = cand.strip()
                 if cand and finish_reason != "length":
                     r_content = cand

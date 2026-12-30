@@ -86,6 +86,10 @@ def main() -> int:
     parser.add_argument("--save-every", type=int, default=50)
     parser.add_argument("--api-url", default="http://127.0.0.1:8088/v1/chat/completions")
     parser.add_argument("--model", default="inkling")
+    parser.add_argument("--no-thinking", action="store_true", help="Disable model thinking tokens (e.g. Qwen3.5 non-thinking mode).")
+    parser.add_argument("--reflect-api-url", default=None, help="Optional separate OpenAI-compatible URL for post-mortem reflection.")
+    parser.add_argument("--reflect-model", default=None, help="Optional separate model name for post-mortem reflection.")
+    parser.add_argument("--reflect-no-thinking", action="store_true", help="Disable thinking tokens during post-mortem reflection.")
     parser.add_argument("--out-dir", type=Path, default=REPO_ROOT / "scratch" / "inkling_runs" / "curriculum")
     parser.add_argument("--resume", action="store_true", help="Resume from state.json in --out-dir.")
     args = parser.parse_args()
@@ -132,6 +136,14 @@ def main() -> int:
             "--reflect",
             "--out-dir", str(run_dir),
         ]
+        if args.no_thinking:
+            cmd.append("--no-thinking")
+        if args.reflect_api_url:
+            cmd += ["--reflect-api-url", args.reflect_api_url]
+        if args.reflect_model:
+            cmd += ["--reflect-model", args.reflect_model]
+        if args.reflect_no_thinking:
+            cmd.append("--reflect-no-thinking")
         if active_lessons.is_file() and active_lessons.stat().st_size > 0:
             cmd += ["--lessons", str(active_lessons)]
 
