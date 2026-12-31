@@ -375,6 +375,9 @@
     <ClCompile Include="UI\TileInspector.cpp">
       <Filter>Source Files\UI</Filter>
     </ClCompile>
+    <ClCompile Include="UI\TutorialHighlight.cpp">
+      <Filter>Source Files\UI</Filter>
+    </ClCompile>
     <ClCompile Include="UI\TrendLabel.cpp">
       <Filter>Source Files\UI</Filter>
     </ClCompile>
@@ -726,6 +729,9 @@
       <Filter>Header Files\UI</Filter>
     </ClInclude>
     <ClInclude Include="UI\TileInspector.h">
+      <Filter>Header Files\UI</Filter>
+    </ClInclude>
+    <ClInclude Include="UI\TutorialHighlight.h">
       <Filter>Header Files\UI</Filter>
     </ClInclude>
     <ClInclude Include="UI\TrendLabel.h">

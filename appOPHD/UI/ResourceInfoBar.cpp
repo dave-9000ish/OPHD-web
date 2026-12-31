@@ -139,6 +139,13 @@ void ResourceInfoBar::ignoreGlow(const bool ignore)
 }
 
 
+NAS2D::Rectangle<int> ResourceInfoBar::foodAndPowerArea() const
+{
+	const auto left = mTooltipFoodStorage.position().x - constants::Margin;
+	return NAS2D::Rectangle<int>::Create({left, 0}, {mTooltipPopulation.position().x - constants::Margin, size().y});
+}
+
+
 void ResourceInfoBar::update()
 {
 	ControlContainer::update();

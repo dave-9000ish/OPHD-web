@@ -1,5 +1,7 @@
 #pragma once
 
+#include "TutorialHighlight.h"
+
 #include "../Map/PlanetaryHydrology.h"
 
 #include <libControls/Control.h>
@@ -61,7 +63,7 @@ public:
 	void highlightTile(const MapCoordinate& coord, uint64_t durationMs = 4500);
 	void clearHighlight();
 	void landingSurvey(const LandingSurvey* survey) { mLandingSurvey = survey; }
-	void tutorialTarget(std::optional<MapCoordinate> target) { mTutorialTarget = target; }
+	void tutorialTarget(std::optional<MapCoordinate> target);
 
 	struct DragPreviewTile
 	{
@@ -110,6 +112,7 @@ private:
 	NAS2D::Color mSurfaceDustTint{215, 165, 128};
 	const LandingSurvey* mLandingSurvey = nullptr;
 	std::optional<MapCoordinate> mTutorialTarget;
+	TutorialHighlight mTileHighlight;
 	MapCoordinate mHighlightCoord{{-1, -1}, -1};
 	mutable NAS2D::Timer mHighlightTimer;
 	uint64_t mHighlightDurationMs{0};

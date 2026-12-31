@@ -34,7 +34,9 @@ namespace
 	constexpr MapCoordinate Housing{{77, 95}, 1};
 	constexpr MapCoordinate MoreHousing{{78, 94}, 1};
 	constexpr MapCoordinate Crew{{75, 94}, 0};
-	constexpr NAS2D::Color Gold{255, 220, 92};
+	constexpr auto Gold = TutorialHighlight::Gold;
+
+	enum class Counter { None, Materials, FoodAndPower, Population, Orbit };
 
 	struct Lesson
 	{
@@ -45,6 +47,7 @@ namespace
 		const char* tip;
 		StructureID structure = StructureID::None;
 		RobotTypeIndex robot = RobotTypeIndex::None;
+		Counter counter = Counter::None;
 
 		bool complete() const { return chapter == 6; }
 		bool advance() const { return !complete() && structure == StructureID::None && robot == RobotTypeIndex::None; }
@@ -83,7 +86,7 @@ namespace
 			{
 				return {1, Landing, "Start your base on Mars",
 					"The SEED Lander builds your base while your crew waits in orbit.",
-					"The gold outline marks a flat spot near ore you can mine.", StructureID::SeedLander};
+					"This flat spot is close to ore, so trucks have a short trip.", StructureID::SeedLander};
 			}
 			return {1, Landing, "End your first turn",
 				"Time passes only when you end a turn.",
@@ -156,7 +159,8 @@ namespace
 		}
 		return {4, MoreHousing, "Finish both homes",
 			"Wait until both homes are ready before you land the first crew.",
-			"Check Orbit at the top right for the time left to land both crews."};
+			"Check Orbit at the top right for the time left to land both crews.",
+			StructureID::None, RobotTypeIndex::None, Counter::Orbit};
 	}
 
 
@@ -179,23 +183,27 @@ namespace
 		{
 			return {5, Crew, "Move the crew into their homes",
 				"Your colonists move in when you end this turn.",
-				"The number beside the face at the top shows your population."};
+				"The number beside the face at the top shows your population.",
+				StructureID::None, RobotTypeIndex::None, Counter::Population};
 		}
 		if (crew->isNew())
 		{
 			return {5, Crew, "Watch the crew start work",
 				"Workers start running the dome and CHAP Facility on their own.",
-				"Check the food and power totals at the top of the screen."};
+				"Check the food and power totals at the top of the screen.",
+				StructureID::None, RobotTypeIndex::None, Counter::FoodAndPower};
 		}
 		if (crew->age() == 2)
 		{
 			return {5, Ore, "Check your building materials",
 				"The smelter turns ore into metals and minerals for construction.",
-				"Watch the numbers at the top left when you end this turn."};
+				"Watch the numbers at the top left when you end this turn.",
+				StructureID::None, RobotTypeIndex::None, Counter::Materials};
 		}
 		return {6, Crew, "Save your colony",
 			"Click Save game or press F2. Name your colony and click Save.",
-			"To resume, choose Continue, select your colony and click Load."};
+			"To resume, choose Continue, select your colony and click Load.",
+			StructureID::None, RobotTypeIndex::None, Counter::Orbit};
 	}
 
 
@@ -234,9 +242,31 @@ void MapViewState::refreshTutorial()
 	mMapObjectPicker.clearSelections();
 	mMapObjectPicker.clearBuildMode();
 	if (!mMapView->viewTileRect().contains(lesson.target.xy)) { centerTutorial(); }
+}
+
+
+void MapViewState::updateTutorialTarget()
+{
+	if (modalUiElementDisplayed() || mConfirmEndTutorial)
+	{
+		mTutorialControl.clear();
+		mTutorialCounter.clear();
+		mDetailMap->tutorialTarget(std::nullopt);
+		return;
+	}
+
+	const auto lesson = currentLesson(*mTileMap);
 	const auto depth = mMapView->currentDepth();
-	const auto target = useShaft(lesson, *mTileMap, depth) ? MapCoordinate{Shaft.xy, depth} : lesson.target;
-	mDetailMap->tutorialTarget(lesson.complete() ? std::nullopt : std::optional{target});
+	std::optional<MapCoordinate> target;
+	if (!lesson.complete() && useShaft(lesson, *mTileMap, depth) && !mMapObjectPicker.isInserting())
+	{
+		target = MapCoordinate{Shaft.xy, depth};
+	}
+	else if (depth == lesson.target.z && !lesson.advance() && !lesson.complete() && lesson.selected(mMapObjectPicker))
+	{
+		target = lesson.target;
+	}
+	mDetailMap->tutorialTarget(target);
 }
 
 
@@ -244,12 +274,14 @@ bool MapViewState::tutorialAllowsPlacement(const Tile& tile) const
 {
 	if (!mMapObjectPicker.isInserting()) { return true; }
 	const auto lesson = currentLesson(*mTileMap);
-	if (lesson.selected(mMapObjectPicker) && tile.xy() == lesson.target.xy && tile.depth() == lesson.target.z)
+	if (lesson.selected(mMapObjectPicker))
 	{
-		return true;
+		if (tile.xy() == lesson.target.xy && tile.depth() == lesson.target.z) { return true; }
+		doAlertMessage("Tutorial", "Click the tile outlined in gold. Use Show tile to find it.");
+		return false;
 	}
 
-	doAlertMessage("Tutorial", "Follow the gold outlines. Select the icon first, then click the map tile.");
+	doAlertMessage("Tutorial", "Click the button or icon outlined in gold first.");
 	return false;
 }
 
@@ -351,6 +383,7 @@ void MapViewState::drawTutorial(NAS2D::Renderer& renderer)
 	if (lesson.complete())
 	{
 		instruction = "Land the second crew before Orbit reaches zero.";
+		highlight = mTutorialAction;
 	}
 	else if (useShaft(lesson, *mTileMap, mMapView->currentDepth()) && !mMapObjectPicker.isInserting())
 	{
@@ -358,6 +391,7 @@ void MapViewState::drawTutorial(NAS2D::Renderer& renderer)
 	}
 	else if (mMapView->currentDepth() != lesson.target.z)
 	{
+		highlight = mTutorialAction;
 		instruction = lesson.target.z ? "Click Show tile or press 1 to go underground." : "Click Show tile or press 0 to return to the surface.";
 	}
 	else if (lesson.advance())
@@ -384,12 +418,23 @@ void MapViewState::drawTutorial(NAS2D::Renderer& renderer)
 		highlight = mRobots.itemArea(static_cast<int>(lesson.robot));
 	}
 
-	if (highlight.size.x > 0)
-	{
-		renderer.drawBox(highlight, Gold);
-		renderer.drawBox(highlight.inset(1), Gold);
-	}
 	renderer.drawText(bold, instruction, origin + NAS2D::Vector{14, 105}, Gold);
 	drawButton(renderer, mTutorialAction, lesson.complete() ? "Save game" : "Show tile");
 	drawButton(renderer, mTutorialExit, lesson.complete() ? "Play on" : "End tutorial");
+
+	NAS2D::Rectangle<int> counter{};
+	switch (lesson.counter)
+	{
+		case Counter::None: break;
+		case Counter::Materials: counter = mResourceInfoBar.materialsArea(); break;
+		case Counter::FoodAndPower: counter = mResourceInfoBar.foodAndPowerArea(); break;
+		case Counter::Population: counter = mResourceInfoBar.populationArea(); break;
+		case Counter::Orbit:
+			counter = mTooltipColonyShipOrbit.area();
+			if (!counter.empty()) { counter = counter.inset({-5, 0}); }
+			break;
+	}
+
+	mTutorialControl.drawBox(renderer, highlight);
+	mTutorialCounter.drawBox(renderer, counter);
 }

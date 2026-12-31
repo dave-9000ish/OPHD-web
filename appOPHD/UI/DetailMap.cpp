@@ -525,6 +525,16 @@ void DetailMap::update()
 }
 
 
+void DetailMap::tutorialTarget(std::optional<MapCoordinate> target)
+{
+	if (target && (!mTutorialTarget || target->xy != mTutorialTarget->xy || target->z != mTutorialTarget->z))
+	{
+		mTileHighlight.restart();
+	}
+	mTutorialTarget = target;
+}
+
+
 void DetailMap::draw(NAS2D::Renderer& renderer) const
 {
 	const double tSec = static_cast<double>(NAS2D::Timer::tick()) / 1000.0;
@@ -1206,8 +1216,8 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 				: 1.0f;
 			const float pulse = 0.65f + 0.35f * static_cast<float>(std::sin(tSec * 7.0));
 			const uint8_t alpha = static_cast<uint8_t>(std::clamp(fade * pulse * 255.0f, 0.0f, 255.0f));
-			const auto border = mTutorialTarget ? NAS2D::Color{255, 220, 92} : NAS2D::Color{255, 72, 72, alpha};
-			const auto outerBorder = mTutorialTarget ? NAS2D::Color{35, 24, 8} : NAS2D::Color{255, 120, 120, static_cast<uint8_t>(alpha / 2)};
+			const auto [expansion, border] = mTutorialTarget ? mTileHighlight.frame() : TutorialHighlight::Frame{0, {255, 72, 72, alpha}};
+			const auto outerBorder = mTutorialTarget ? NAS2D::Color{35, 24, 8, border.alpha} : NAS2D::Color{255, 120, 120, static_cast<uint8_t>(alpha / 2)};
 
 			const auto offset = target.xy - viewRect.position;
 			const auto topPt = mOriginPixelPosition + NAS2D::Vector{(offset.x - offset.y) * TileSize.x / 2, (offset.x + offset.y) * TileSize.y / 2};
@@ -1227,12 +1237,13 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 				renderer.drawLine(l, t, col);
 			};
 
-			drawDiamond({0, 0}, border);
-			drawDiamond({2, 1}, border);
-			drawDiamond({4, 2}, outerBorder);
+			const auto padding = NAS2D::Vector{expansion * 2, expansion};
+			drawDiamond(padding, border);
+			drawDiamond(padding + NAS2D::Vector{2, 1}, border);
+			drawDiamond(padding + NAS2D::Vector{4, 2}, outerBorder);
 
 			// Corner brackets framing the building footprint
-			const NAS2D::Rectangle<int> box{{topPt.x - 44, topPt.y - 26}, {88, 72}};
+			const auto box = NAS2D::Rectangle<int>{{topPt.x - 44, topPt.y - 26}, {88, 72}}.inset(-expansion);
 			constexpr int arm = 12;
 			renderer.drawLine(box.position, box.position + NAS2D::Vector{arm, 0}, border);
 			renderer.drawLine(box.position, box.position + NAS2D::Vector{0, arm}, border);

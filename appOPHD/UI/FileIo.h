@@ -1,5 +1,7 @@
 #pragma once
 
+#include "TutorialHighlight.h"
+
 #include <libControls/Window.h>
 #include <libControls/Button.h>
 #include <libControls/TextField.h>
@@ -57,6 +59,7 @@ private:
 
 	FileOperation mMode;
 	bool mGuidedSave = false;
+	mutable TutorialHighlight mSaveHighlight;
 
 	std::string mScanPath;
 

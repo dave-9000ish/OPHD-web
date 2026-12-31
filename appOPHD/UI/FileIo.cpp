@@ -99,6 +99,7 @@ void FileIo::showSave(const std::string& directory, bool guided)
 {
 	scanDirectory(directory);
 	mGuidedSave = guided;
+	mSaveHighlight.clear();
 	mMode = FileOperation::Save;
 	title(constants::WindowFileIoTitleSave);
 	mFileOperation.text(constants::WindowFileIoSave);
@@ -275,11 +276,10 @@ void FileIo::drawClientArea(NAS2D::Renderer& renderer) const
 
 	if (mGuidedSave)
 	{
-		const auto gold = NAS2D::Color{255, 220, 92};
 		const auto prompt = mFileName.isEmpty() ? "Type a name for your colony below the list." : "Click Save. To return later, choose Continue on the main menu.";
-		renderer.drawText(font, prompt, position() + NAS2D::Vector{12, sWindowTitleBarHeight + 12}, gold);
+		renderer.drawText(font, prompt, position() + NAS2D::Vector{12, sWindowTitleBarHeight + 12}, TutorialHighlight::Gold);
 		const auto& target = mFileOperation.enabled() ? mFileOperation.area() : mFileName.area();
-		renderer.drawBox(target.inset(-2), gold);
+		mSaveHighlight.drawBox(renderer, target.inset(-2));
 	}
 
 	if (mListBox.isEmpty())

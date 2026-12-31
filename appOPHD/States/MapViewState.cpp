@@ -510,6 +510,7 @@ NAS2D::State* MapViewState::update()
 
 	renderer.drawImageStretched(mBackground, windowClientRect);
 
+	if (mTutorialActive) { updateTutorialTarget(); }
 	mDetailMap->update();
 	mDetailMap->draw(renderer);
 

@@ -25,6 +25,7 @@
 #include "../UI/RobotInspector.h"
 #include "../UI/StructureInspector.h"
 #include "../UI/TileInspector.h"
+#include "../UI/TutorialHighlight.h"
 #include "../UI/WarehouseInspector.h"
 #include "../UI/ResourceInfoBar.h"
 #include "../UI/RobotDeploymentSummary.h"
@@ -155,6 +156,7 @@ private:
 
 	void centerTutorial();
 	void refreshTutorial();
+	void updateTutorialTarget();
 	void drawTutorial(NAS2D::Renderer& renderer);
 	bool onTutorialClick(NAS2D::Point<int> position);
 	bool tutorialAllowsPlacement(const Tile& tile) const;
@@ -377,6 +379,8 @@ private:
 
 	bool mTutorialActive = false;
 	bool mConfirmEndTutorial = false;
+	TutorialHighlight mTutorialControl;
+	TutorialHighlight mTutorialCounter;
 	NAS2D::Rectangle<int> mTutorialPanel{};
 	NAS2D::Rectangle<int> mTutorialAction{};
 	NAS2D::Rectangle<int> mTutorialExit{};
