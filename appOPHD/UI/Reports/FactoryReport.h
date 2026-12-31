@@ -69,7 +69,8 @@ private:
 	void onProductSelectionChange();
 	void onProductFilterSelectionChange();
 
-	void checkFactoryActionControls();
+	void refreshFactorySelection();
+	void updateActionVisibility();
 
 	void onResize() override;
 

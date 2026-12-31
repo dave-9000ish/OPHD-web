@@ -202,7 +202,7 @@ void FactoryReport::fillLists()
 	{
 		lstFactoryList.addItem(factory);
 	}
-	checkFactoryActionControls();
+	refreshFactorySelection();
 }
 
 
@@ -230,7 +230,7 @@ void FactoryReport::fillFactoryList(ProductType type)
 		}
 	}
 
-	checkFactoryActionControls();
+	refreshFactorySelection();
 }
 
 
@@ -253,7 +253,7 @@ void FactoryReport::fillFactoryList(bool surface)
 		}
 	}
 
-	checkFactoryActionControls();
+	refreshFactorySelection();
 }
 
 
@@ -272,29 +272,35 @@ void FactoryReport::fillFactoryList(StructureState state)
 		}
 	}
 
-	if (!lstFactoryList.isEmpty()) { lstFactoryList.selectedIndex(0); }
-	checkFactoryActionControls();
+	refreshFactorySelection();
 }
 
 
-/**
- * Sets visibility for factory action controls.
- */
-void FactoryReport::checkFactoryActionControls()
+void FactoryReport::refreshFactorySelection()
 {
-	bool actionControlVisible = !lstFactoryList.isEmpty();
+	if (visible() && !lstFactoryList.isEmpty() && !lstFactoryList.isItemSelected())
+	{
+		lstFactoryList.selectedIndex(0);
+		return;
+	}
 
-	btnIdle.visible(actionControlVisible);
-	btnClearProduction.visible(actionControlVisible);
-	btnTakeMeThere.visible(actionControlVisible);
-	btnApply.visible(actionControlVisible);
-	const bool modeVisible = actionControlVisible && selectedFactory != nullptr && selectedFactory->isOperable();
-	chkContinuous.visible(modeVisible);
-	btnQtyMinus.visible(modeVisible);
-	btnQtyPlus.visible(modeVisible);
-	lstProducts.visible(actionControlVisible);
+	updateActionVisibility();
+}
 
-	if (actionControlVisible) { lstFactoryList.selectedIndex(0); }
+
+void FactoryReport::updateActionVisibility()
+{
+	const bool hasSelection = visible() && selectedFactory != nullptr;
+	btnIdle.visible(hasSelection);
+	btnClearProduction.visible(hasSelection);
+	btnTakeMeThere.visible(hasSelection);
+	lstProducts.visible(hasSelection);
+
+	const bool canEdit = hasSelection && selectedFactory->isOperable();
+	btnApply.visible(canEdit);
+	chkContinuous.visible(canEdit);
+	btnQtyMinus.visible(canEdit);
+	btnQtyPlus.visible(canEdit);
 }
 
 
@@ -358,14 +364,7 @@ void FactoryReport::onResize()
 void FactoryReport::onVisibilityChange(bool visible)
 {
 	Report::onVisibilityChange(visible);
-
-	checkFactoryActionControls();
-
-	const bool canEdit = visible && selectedFactory != nullptr && selectedFactory->isOperable();
-	btnApply.visible(canEdit);
-	chkContinuous.visible(canEdit);
-	btnQtyMinus.visible(canEdit);
-	btnQtyPlus.visible(canEdit);
+	refreshFactorySelection();
 }
 
 
@@ -509,11 +508,8 @@ void FactoryReport::onListSelectionChange()
 {
 	selectedFactory = lstFactoryList.selectedFactory();
 
-	if (!selectedFactory)
-	{
-		checkFactoryActionControls();
-		return;
-	}
+	updateActionVisibility();
+	if (!selectedFactory) { return; }
 
 	if (selectedFactory->structureId() == StructureID::SeedFactory) { factoryImage = &factorySeed; }
 	else if (selectedFactory->structureId() == StructureID::SurfaceFactory) { factoryImage = &factoryAboveGround; }
@@ -534,11 +530,6 @@ void FactoryReport::onListSelectionChange()
 	}
 	lstProducts.selectIf([productType = selectedFactory->productType()](const auto& item){ return item.userData == productType; });
 
-	const bool operable = selectedFactory->isOperable();
-	btnApply.visible(operable);
-	chkContinuous.visible(operable);
-	btnQtyMinus.visible(operable);
-	btnQtyPlus.visible(operable);
 	mContinuous = selectedFactory->isContinuousProduction();
 	mQueueCount = mContinuous ? 1 : selectedFactory->productionRemaining();
 	chkContinuous.checked(mContinuous);
