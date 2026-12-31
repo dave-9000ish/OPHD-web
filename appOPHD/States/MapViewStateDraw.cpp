@@ -386,7 +386,6 @@ void MapViewState::drawPlacementBanner(NAS2D::Renderer& renderer) const
 		return;
 	}
 
-	std::string kicker;
 	std::string name;
 	std::string descLine;
 	std::string costLine;
@@ -394,7 +393,7 @@ void MapViewState::drawPlacementBanner(NAS2D::Renderer& renderer) const
 	std::string upkeepLine;
 	std::string hintLine = isSelected
 		? "Click tile to place  |  RMB / Esc: Cancel"
-		: "Click icon to select for placement";
+		: "Click to select";
 	std::string spritePath;
 	std::string spriteAction = "operational";
 	NAS2D::Color accent{64, 204, 236};
@@ -402,7 +401,6 @@ void MapViewState::drawPlacementBanner(NAS2D::Renderer& renderer) const
 
 	if (kind == PreviewKind::Tube)
 	{
-		kicker = isSelected ? "SELECTED CONNECTOR" : "COLONY TUBE";
 		name = "Tube";
 		descLine = "Connects structures to Command Center";
 		statsLine = "Required for power, air & resource flow";
@@ -416,7 +414,6 @@ void MapViewState::drawPlacementBanner(NAS2D::Renderer& renderer) const
 	else if (kind == PreviewKind::Robot)
 	{
 		accent = NAS2D::Color{82, 224, 146};
-		kicker = isSelected ? "DEPLOY ROBOT" : "FIELD ROBOT";
 		spriteAction = "running";
 		switch (robotType)
 		{
@@ -454,11 +451,6 @@ void MapViewState::drawPlacementBanner(NAS2D::Renderer& renderer) const
 		const auto adjustedCost = mResearchEffects.applyStructureCost(type.buildCost);
 		affordable = adjustedCost <= mResourcesCount;
 		accent = affordable ? NAS2D::Color{64, 204, 236} : NAS2D::Color{238, 92, 92};
-		kicker = !affordable
-			? "INSUFFICIENT RESOURCES"
-			: isSelected
-				? "SELECTED STRUCTURE"
-				: "STRUCTURE PREVIEW";
 		name = type.name;
 		descLine = structurePreviewSummary(structureId, type.description);
 		costLine = "Cost  CM:" + std::to_string(adjustedCost.resources[0]) +
@@ -500,7 +492,11 @@ void MapViewState::drawPlacementBanner(NAS2D::Renderer& renderer) const
 			}
 			upkeepLine = "Upkeep: " + upkeep + "/t";
 		}
-		if (isSelected && structureId == StructureID::Road)
+		if (!affordable)
+		{
+			hintLine = "Not enough resources";
+		}
+		else if (isSelected && structureId == StructureID::Road)
 		{
 			hintLine = "Click or Drag to place  |  RMB / Esc: Cancel";
 		}
@@ -514,9 +510,7 @@ void MapViewState::drawPlacementBanner(NAS2D::Renderer& renderer) const
 	const auto& boldFont = getFontBold();
 	const auto& titleFont = getFontMediumBold();
 
-	int maxLineW = 0;
-	maxLineW = std::max(maxLineW, boldFont.width(kicker));
-	maxLineW = std::max(maxLineW, titleFont.width(name));
+	int maxLineW = titleFont.width(name);
 	if (!descLine.empty()) { maxLineW = std::max(maxLineW, bodyFont.width(descLine)); }
 	if (!costLine.empty()) { maxLineW = std::max(maxLineW, boldFont.width(costLine)); }
 	if (!statsLine.empty()) { maxLineW = std::max(maxLineW, bodyFont.width(statsLine)); }
@@ -526,7 +520,7 @@ void MapViewState::drawPlacementBanner(NAS2D::Renderer& renderer) const
 	constexpr int minCardW = 456;
 	const int maxCardW = std::max(minCardW, renderer.size().x - 20);
 	const int cardW = std::clamp(std::max(minCardW, 152 + maxLineW + 16), minCardW, maxCardW);
-	constexpr int cardH = 180;
+	constexpr int cardH = 164;
 	const int x = 10;
 	const int y = mBottomUiRect.position.y - cardH - 8;
 	const NAS2D::Rectangle<int> card{{x, y}, {cardW, cardH}};
@@ -536,7 +530,7 @@ void MapViewState::drawPlacementBanner(NAS2D::Renderer& renderer) const
 	renderer.drawBoxFilled(NAS2D::Rectangle<int>{card.position, {card.size.x, 3}}, accent);
 
 	// Left isometric sprite pedestal
-	const NAS2D::Rectangle<int> pedestal{{card.position.x + 8, card.position.y + 10}, {132, 160}};
+	const NAS2D::Rectangle<int> pedestal{{card.position.x + 8, card.position.y + 10}, {132, cardH - 20}};
 	renderer.drawBoxFilled(pedestal, NAS2D::Color{11, 16, 24});
 	renderer.drawBox(pedestal, NAS2D::Color{40, 54, 74});
 	renderer.drawLine(
@@ -598,9 +592,6 @@ void MapViewState::drawPlacementBanner(NAS2D::Renderer& renderer) const
 	const int textX = card.position.x + 152;
 	int textY = card.position.y + 9;
 
-	renderer.drawText(boldFont, kicker, NAS2D::Point<int>{textX, textY}, accent);
-	textY += boldFont.height() + 2;
-
 	renderer.drawText(titleFont, name, NAS2D::Point<int>{textX, textY}, NAS2D::Color{240, 246, 252});
 	textY += titleFont.height() + 4;
 
@@ -634,7 +625,8 @@ void MapViewState::drawPlacementBanner(NAS2D::Renderer& renderer) const
 	}
 
 	const int hintY = std::max(textY, card.endPoint().y - bodyFont.height() - 10);
-	renderer.drawText(bodyFont, hintLine, NAS2D::Point<int>{textX, hintY}, NAS2D::Color{128, 148, 172});
+	const auto hintColor = affordable ? NAS2D::Color{128, 148, 172} : NAS2D::Color{244, 146, 146};
+	renderer.drawText(bodyFont, hintLine, NAS2D::Point<int>{textX, hintY}, hintColor);
 }
 
 
