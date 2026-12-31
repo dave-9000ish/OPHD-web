@@ -788,6 +788,13 @@ void MapViewState::onKeyDown(NAS2D::KeyCode key, NAS2D::KeyModifier mod, bool re
 }
 
 
+bool MapViewState::pointInBreakdownPanel(NAS2D::Point<int> position) const
+{
+	return (mResourceInfoBar.isResourcePanelVisible() && mResourceBreakdownPanel.area().contains(position)) ||
+		(mResourceInfoBar.isPopulationPanelVisible() && mPopulationPanel.area().contains(position));
+}
+
+
 void MapViewState::onMouseDown(NAS2D::MouseButton button, NAS2D::Point<int> position)
 {
 	if (!active()) { return; }
@@ -806,6 +813,7 @@ void MapViewState::onMouseDown(NAS2D::MouseButton button, NAS2D::Point<int> posi
 	{
 		if (mTutorialActive && onTutorialClick(position)) { return; }
 		if (mLandingSurvey && onLandingClick(position)) { return; }
+		if (mResourceInfoBar.onClick(position)) { return; }
 		if (mTooltipSystemButton.area().contains(position))
 		{
 			onSystemMenu();
@@ -860,6 +868,8 @@ void MapViewState::onMouseDown(NAS2D::MouseButton button, NAS2D::Point<int> posi
 		}
 	}
 
+	if (pointInBreakdownPanel(position)) { return; }
+
 	if ((button == NAS2D::MouseButton::Left) &&
 		isDragBuildMode() &&
 		mDetailMap->area().contains(position) &&
@@ -897,6 +907,7 @@ void MapViewState::onMouseDown(NAS2D::MouseButton button, NAS2D::Point<int> posi
 
 void MapViewState::onMouseMove(NAS2D::Point<int> position, NAS2D::Vector<int> /*relative*/)
 {
+	mResourceInfoBar.updateHover(position);
 	if (!active() || modalUiElementDisplayed())
 	{
 		mMapDragActive = false;
@@ -1106,7 +1117,7 @@ void MapViewState::onMouseDoubleClick(NAS2D::MouseButton button, NAS2D::Point<in
 	if (button == NAS2D::MouseButton::Left)
 	{
 		if (modalUiElementDisplayed() || (mTutorialActive && mTutorialPanel.contains(position))) { return; }
-		if (mWindowStack.pointInWindow(position)) { return; }
+		if (mWindowStack.pointInWindow(position) || pointInBreakdownPanel(position)) { return; }
 		mDetailMap->updateMousePosition(position);
 		if (!mDetailMap->isMouseOverTile()) { return; }
 		const auto tilePosition = mDetailMap->mouseTilePosition();

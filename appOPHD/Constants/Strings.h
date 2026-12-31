@@ -135,11 +135,11 @@ namespace constants
 	const std::string ToolTipBtnCommRange = "Command Center and robot range [R]";
 	const std::string ToolTipBtnRoutes = "Ore Haul Routes Overlay";
 	const std::string ToolTipBtnPolice = "Police Coverage Overlay";
-	const std::string ToolTipRefinedResources = "Breakdown of storage levels for Smelted Resources";
+	const std::string ToolTipRefinedResources = "Click to pin or dismiss resource details";
 	const std::string ToolTipResourceStorage = "Smelted Resources Storage. Current Level / Capacity";
 	const std::string ToolTipFoodStorage = "Food Storage. Current Level / Capacity";
 	const std::string ToolTipEnergy = "Energy Availability. Available / Total Production";
-	const std::string ToolTipPopulation = "Population and Morale details";
+	const std::string ToolTipPopulation = "Click to pin or dismiss population and morale details";
 	const std::string ToolTipCurrentTurns = "Current turn count";
 	const std::string ToolTipSystemMenu = "System Menu";
 	const std::string ToolTipStandardLab = "Standard Lab";
