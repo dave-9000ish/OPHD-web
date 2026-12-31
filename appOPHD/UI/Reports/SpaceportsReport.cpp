@@ -252,23 +252,17 @@ void SpaceportsReport::update()
 
 	if (mStructureManager.structureList(StructureID::MassDriver).empty())
 	{
-		const auto origin = area().startPoint();
-		const bool massDriverUnlocked = hasTech(mResearchTracker, SpaceProgram::TechIdMassDriver);
-		renderer.drawText(font, "No Mass Drivers constructed yet.", NAS2D::Point<int>{origin.x + LeftMargin + 12, origin.y + ListTop + 16}, reportTheme::TextSecondary);
-		renderer.drawText(
-			font,
-			massDriverUnlocked ? "Build one from the surface menu." : "Research Electromagnetic Mass Driver",
-			NAS2D::Point<int>{origin.x + LeftMargin + 12, origin.y + ListTop + 38},
-			reportTheme::StatusWarn
-		);
-		if (!massDriverUnlocked)
+		const auto hint = lstSpaceports.position() + NAS2D::Vector{12, 16};
+		renderer.drawText(font, "No Mass Drivers yet.", hint, reportTheme::TextSecondary);
+		if (hasTech(mResearchTracker, SpaceProgram::TechIdMassDriver))
 		{
-			renderer.drawText(
-				font,
-				"in the Astronomy tab (F1) first.",
-				NAS2D::Point<int>{origin.x + LeftMargin + 12, origin.y + ListTop + 56},
-				reportTheme::StatusWarn
-			);
+			renderer.drawText(font, "Build one on the surface.", hint + NAS2D::Vector{0, 24}, reportTheme::StatusWarn);
+		}
+		else
+		{
+			renderer.drawText(font, "In Astronomy, research", hint + NAS2D::Vector{0, 24}, reportTheme::StatusWarn);
+			renderer.drawText(font, "Electromagnetic Mass Driver", hint + NAS2D::Vector{0, 44}, reportTheme::StatusWarn);
+			renderer.drawText(font, "at a Hot Lab.", hint + NAS2D::Vector{0, 64}, reportTheme::StatusWarn);
 		}
 	}
 }
@@ -330,29 +324,21 @@ void SpaceportsReport::draw(NAS2D::Renderer& renderer) const
 	renderer.drawText(fontMediumBold, mdStatus, NAS2D::Point<int>{rightX, origin.y + 82}, operationalCount > 0 ? reportTheme::StatusGood : reportTheme::StatusWarn);
 	renderer.drawText(fontMediumBold, "Orbital Satellite Launches", NAS2D::Point<int>{rightX, origin.y + 112}, reportTheme::TextPrimary);
 
-	// Helper to render each satellite heading + lock badge
-	const auto drawSatHeading = [&](SatelliteType type, const std::string& label, int y) {
-		const bool unlocked = hasTech(mResearchTracker, SpaceProgram::requiredTechForSatellite(type));
-		const std::string title = label + " - Cost: " + formatCost(SpaceProgram::satelliteCost(type));
-		renderer.drawText(fontBold, title, NAS2D::Point<int>{rightX, origin.y + y}, reportTheme::TextPrimary);
-		if (!unlocked)
+	const auto drawSatellite = [&](SatelliteType type, int y) {
+		const auto heading = NAS2D::Point{rightX, origin.y + y};
+		const auto title = std::string{SpaceProgram::satelliteName(type)} + "    " + formatCost(SpaceProgram::satelliteCost(type));
+		renderer.drawText(fontBold, title, heading, reportTheme::TextPrimary);
+		if (!hasTech(mResearchTracker, SpaceProgram::requiredTechForSatellite(type)))
 		{
-			const std::string lockText = "[Locked: Research " + std::string{SpaceProgram::requiredTechNameForSatellite(type)} + "]";
-			renderer.drawText(font, lockText, NAS2D::Point<int>{rightX + fontBold.width(title) + 12, origin.y + y}, reportTheme::StatusWarn);
+			const auto requirement = "Requires " + std::string{SpaceProgram::requiredTechNameForSatellite(type)};
+			renderer.drawText(font, requirement, heading + NAS2D::Vector{fontBold.width(title) + 16, 0}, reportTheme::StatusWarn);
 		}
+		renderer.drawText(font, std::string{SpaceProgram::satelliteDescription(type)}, heading + NAS2D::Vector{224, 29}, reportTheme::TextSecondary);
 	};
 
-	// Satellite 1: Commsat
-	drawSatHeading(SatelliteType::Commsat, "Commsat", 140);
-	renderer.drawText(font, std::string{SpaceProgram::satelliteDescription(SatelliteType::Commsat)}, NAS2D::Point<int>{rightX + 224, origin.y + 169}, reportTheme::TextSecondary);
-
-	// Satellite 2: Solar PowerSat
-	drawSatHeading(SatelliteType::SolarPowerSat, "Solar PowerSat", 214);
-	renderer.drawText(font, std::string{SpaceProgram::satelliteDescription(SatelliteType::SolarPowerSat)}, NAS2D::Point<int>{rightX + 224, origin.y + 243}, reportTheme::TextSecondary);
-
-	// Satellite 3: Survey Satellite
-	drawSatHeading(SatelliteType::SurveySat, "Survey Satellite", 288);
-	renderer.drawText(font, std::string{SpaceProgram::satelliteDescription(SatelliteType::SurveySat)}, NAS2D::Point<int>{rightX + 224, origin.y + 317}, reportTheme::TextSecondary);
+	drawSatellite(SatelliteType::Commsat, 140);
+	drawSatellite(SatelliteType::SolarPowerSat, 214);
+	drawSatellite(SatelliteType::SurveySat, 288);
 
 	// Card 2: Victory payload launch section
 	const NAS2D::Rectangle<int> payloadCardRect{{cardX, origin.y + 368}, {cardW, 224}};
