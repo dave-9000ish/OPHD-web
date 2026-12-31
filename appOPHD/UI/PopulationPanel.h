@@ -4,10 +4,10 @@
 
 #include <NAS2D/Renderer/RectangleSkin.h>
 
+#include <string>
 #include <vector>
 
 
-struct MoraleChangeEntry;
 class ColonyHistory;
 class PopulationModel;
 class PopulationPool;
@@ -41,7 +41,12 @@ private:
 	const NAS2D::Image& mIcons;
 	NAS2D::RectangleSkin mSkin;
 
-	std::vector<MoraleChangeEntry> mMoraleChangeReasons;
+	struct MoraleRow
+	{
+		std::vector<std::string> lines;
+		int value;
+	};
+	std::vector<MoraleRow> mMoraleRows;
 
 	const PopulationModel& mPopulationModel;
 	const PopulationPool& mPopulationPool;

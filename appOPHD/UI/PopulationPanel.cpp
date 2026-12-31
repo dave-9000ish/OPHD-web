@@ -23,12 +23,35 @@
 
 #include <algorithm>
 #include <array>
+#include <string_view>
 
 
 namespace
 {
 	static constexpr int IconSize = 32;
 	static constexpr int ChartHeight = 54;
+	constexpr int ContinuationIndent = 2 * constants::Margin;
+
+
+	std::vector<std::string> wrapMoraleDescription(const NAS2D::Font& font, std::string_view text, int width)
+	{
+		std::vector<std::string> lines;
+		do
+		{
+			const int available = lines.empty() ? width : width - ContinuationIndent;
+			auto count = font.widthBoundedSubstringLength(text, available);
+			if (count < text.size())
+			{
+				const auto space = text.rfind(' ', count);
+				if (space != std::string_view::npos && space > 0) { count = space; }
+				if (count == 0) { count = 1; }
+			}
+			lines.emplace_back(text.substr(0, count));
+			text.remove_prefix(count);
+			while (text.starts_with(' ')) { text.remove_prefix(1); }
+		} while (!text.empty());
+		return lines;
+	}
 
 
 	static std::size_t moraleIndex(int morale)
@@ -91,15 +114,20 @@ PopulationPanel::~PopulationPanel()
 
 void PopulationPanel::refreshMorale()
 {
-	mMoraleChangeReasons.clear();
+	mMoraleRows.clear();
+	const int rowWidth = size().x - mPopulationPanelWidth - 2 * constants::Margin;
+	constexpr int summaryLines = 5;
+	int lines = summaryLines;
 	for (const auto& entry : mMorale.moraleChangeJournal())
 	{
-		if (entry.value != 0) { mMoraleChangeReasons.push_back(entry); }
+		if (entry.value == 0) { continue; }
+		const int labelWidth = rowWidth - mFont.width(formatDiff(entry.value)) - 2 * constants::Margin;
+		const auto& row = mMoraleRows.emplace_back(wrapMoraleDescription(mFont, entry.description, labelWidth), entry.value);
+		lines += static_cast<int>(row.lines.size());
 	}
-	std::ranges::stable_sort(mMoraleChangeReasons, std::ranges::greater{}, &MoraleChangeEntry::value);
+	std::ranges::stable_sort(mMoraleRows, std::ranges::greater{}, &MoraleRow::value);
 
 	// Leave room for the largest penalties at the bottom of long lists.
-	const auto lines = 5 + static_cast<int>(mMoraleChangeReasons.size());
 	const auto moraleHeight = mFontBold.height() + lines * mFont.height() + 4 * constants::Margin;
 	height(std::max(mMinimumHeight, moraleHeight + ChartHeight));
 }
@@ -208,15 +236,17 @@ void PopulationPanel::draw(NAS2D::Renderer& renderer) const
 
 	position.y += constants::Margin;
 
-	for (const auto& entry : mMoraleChangeReasons)
+	for (const auto& row : mMoraleRows)
 	{
-		renderer.drawText(mFont, entry.description, position);
-
-		const auto text = formatDiff(entry.value);
-		const NAS2D::Point<int> labelPosition = {area().position.x + area().size.x - mFont.width(text) - 5 , position.y};
-
-		drawTrendLabel(renderer, mFont, entry.value, labelPosition);
-		position.y += fontHeight;
+		const int valueX = area().endPoint().x - constants::Margin - mFont.width(formatDiff(row.value));
+		drawTrendLabel(renderer, mFont, row.value, {valueX, position.y});
+		int indent = 0;
+		for (const auto& line : row.lines)
+		{
+			renderer.drawText(mFont, line, position + NAS2D::Vector{indent, 0});
+			position.y += fontHeight;
+			indent = ContinuationIndent;
+		}
 	}
 
 	// 30-turn quick-glance sparklines
