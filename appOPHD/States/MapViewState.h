@@ -207,6 +207,7 @@ private:
 
 	void updateRouteOverlay();
 	void updateCommRangeOverlay();
+	void showCommRangeOverlay();
 	void updatePoliceOverlay();
 	void updateConnectedness();
 	void changeViewDepth(int);
@@ -490,6 +491,7 @@ private:
 
 	std::vector<Tile*> mTruckRouteOverlay;
 	std::vector<Tile*> mConnectednessOverlay;
+	std::vector<Tile*> mCommandRangeOverlay;
 	std::vector<Tile*> mCommRangeOverlay;
 	std::vector<std::vector<Tile*>> mPoliceOverlays;
 

@@ -1,6 +1,7 @@
 #include "MiniMap.h"
 
 #include "../CacheImage.h"
+#include "../Constants/UiConstants.h"
 #include "../Map/OreHaulRoutes.h"
 #include "../Map/Route.h"
 #include "../Map/Tile.h"
@@ -163,22 +164,25 @@ void MiniMap::draw(NAS2D::Renderer& renderer) const
 			renderer.drawBoxFilled(NAS2D::Rectangle<int>{{miniMapOffset.x + span.x, miniMapOffset.y + span.y}, {span.w, 1}}, span.color);
 		}
 	}
-	for (const auto& ccPosition : mStructureManager.operationalCommandCenterPositions())
+
+	const bool globalComms = mStructureManager.spaceProgram().hasGlobalComms();
+	for (const auto* tower : mStructureManager.getStructures<CommTower>())
 	{
-		const auto ccOffsetPosition = ccPosition.xy + miniMapOffset;
-		const auto ccCommRangeImageRect = NAS2D::Rectangle<int>{{166, 226}, {30, 30}};
-		renderer.drawSubImage(mUiIcons, ccOffsetPosition - ccCommRangeImageRect.size / 2, ccCommRangeImageRect);
-		renderer.drawBoxFilled(NAS2D::Rectangle{ccOffsetPosition - NAS2D::Vector{1, 1}, {3, 3}}, NAS2D::Color::White);
+		const auto range = mStructureManager.effectiveCommRange(*tower);
+		if (range == 0) { continue; }
+		const auto center = tower->xyz().xy + miniMapOffset;
+		if (!globalComms)
+		{
+			renderer.drawCircle(center.to<float>(), static_cast<float>(range), constants::RobotRangeColor, 48);
+		}
+		renderer.drawPoint(center, constants::RobotRangeColor);
 	}
 
-	for (const auto* commTower : mStructureManager.getStructures<CommTower>())
+	for (const auto* command : mStructureManager.activeCommandCenters())
 	{
-		if (commTower->operational())
-		{
-			const auto commTowerPosition = commTower->xyz().xy;
-			const auto commTowerRangeImageRect = NAS2D::Rectangle<int>{{146, 236}, {20, 20}};
-			renderer.drawSubImage(mUiIcons, commTowerPosition + miniMapOffset - commTowerRangeImageRect.size / 2, commTowerRangeImageRect);
-		}
+		const auto center = command->xyz().xy + miniMapOffset;
+		renderer.drawCircle(center.to<float>(), static_cast<float>(command->commRange()), constants::CommandRangeColor, 48);
+		renderer.drawBoxFilled(NAS2D::Rectangle{center - NAS2D::Vector{1, 1}, {3, 3}}, NAS2D::Color::White);
 	}
 
 	for (const auto* massDriver : mStructureManager.structureList(StructureID::MassDriver))
@@ -231,9 +235,9 @@ void MiniMap::draw(NAS2D::Renderer& renderer) const
 	renderer.drawBox(viewTileRect.translate(miniMapOffset + NAS2D::Vector{1, 1}), NAS2D::Color{0, 0, 0, 180});
 	renderer.drawBox(viewTileRect.translate(miniMapOffset), NAS2D::Color::White);
 
-	if (mStructureManager.spaceProgram().hasGlobalComms())
+	if (globalComms)
 	{
-		renderer.drawBox(mRect.inset(1), NAS2D::Color{64, 204, 236, 180});
+		renderer.drawBox(mRect.inset(1), constants::RobotRangeColor);
 	}
 
 	renderer.clipRectClear();

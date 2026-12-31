@@ -104,9 +104,8 @@ namespace
 	}
 
 
-	NAS2D::Rectangle<int> buildTileRectFromCenter(const NAS2D::Point<int>& centerPoint, int radius)
+	NAS2D::Rectangle<int> buildTileRectFromCenter(const NAS2D::Rectangle<int>& mapRect, const NAS2D::Point<int>& centerPoint, int radius)
 	{
-		const auto mapRect = NAS2D::Rectangle<int>{{0, 0}, {299, 149}};
 		const auto offset = NAS2D::Vector{radius, radius};
 		const auto areaStartPoint = clampPointToRect(centerPoint - offset, mapRect);
 		const auto areaEndPoint = clampPointToRect(centerPoint + offset + NAS2D::Vector{1, 1}, mapRect);
@@ -118,7 +117,7 @@ namespace
 	{
 		const auto center = centerTile.xy();
 		const auto depth = centerTile.depth();
-		auto tileRect = buildTileRectFromCenter(center, range);
+		auto tileRect = buildTileRectFromCenter(tileMap.area(), center, range);
 
 		for (const auto point : NAS2D::PointInRectangleRange(tileRect))
 		{
@@ -555,6 +554,7 @@ NAS2D::State* MapViewState::update()
 		mVictoryDialog.show();
 		updateModalActionButtons();
 	}
+	mDetailMap->showRange(mBtnToggleCommRangeOverlay.isPressed(), mSpaceProgram.hasGlobalComms());
 	mDetailMap->update();
 	mDetailMap->draw(renderer);
 
@@ -602,7 +602,7 @@ void MapViewState::onWindowResized(NAS2D::Vector<int> newSize)
 /**
  * Key down event handler.
  */
-void MapViewState::onKeyDown(NAS2D::KeyCode key, NAS2D::KeyModifier mod, bool /*repeat*/)
+void MapViewState::onKeyDown(NAS2D::KeyCode key, NAS2D::KeyModifier mod, bool repeat)
 {
 	if (!active()) { return; }
 
@@ -731,6 +731,14 @@ void MapViewState::onKeyDown(NAS2D::KeyCode key, NAS2D::KeyModifier mod, bool /*
 
 		case NAS2D::KeyCode::O:
 			onToggleObjectivesDialog();
+			break;
+
+		case NAS2D::KeyCode::R:
+			if (!repeat && mBtnToggleCommRangeOverlay.enabled())
+			{
+				mBtnToggleCommRangeOverlay.toggle(!mBtnToggleCommRangeOverlay.isPressed());
+				onToggleCommRangeOverlay();
+			}
 			break;
 
 		case NAS2D::KeyCode::I:
@@ -2196,8 +2204,13 @@ void MapViewState::updateConnectedness()
 void MapViewState::updateCommRangeOverlay()
 {
 	const bool showCommRange = mBtnToggleCommRangeOverlay.isPressed();
-	if (showCommRange) { clearOverlay(mCommRangeOverlay); }
+	if (showCommRange)
+	{
+		clearOverlay(mCommandRangeOverlay);
+		clearOverlay(mCommRangeOverlay);
+	}
 
+	mCommandRangeOverlay.clear();
 	mCommRangeOverlay.clear();
 
 	for (const auto* structure : mStructureManager.allStructures())
@@ -2205,12 +2218,12 @@ void MapViewState::updateCommRangeOverlay()
 		const auto commRange = mStructureManager.effectiveCommRange(*structure);
 		if (commRange > 0)
 		{
-			const auto& centerTile = structure->tile();
-			fillOverlayCircle(*mTileMap, mCommRangeOverlay, centerTile, commRange);
+			auto& tiles = structure->isCommand() ? mCommandRangeOverlay : mCommRangeOverlay;
+			fillOverlayCircle(*mTileMap, tiles, structure->tile(), commRange);
 		}
 	}
 
-	if (showCommRange) { setOverlay(mCommRangeOverlay, Tile::Overlay::Communications); }
+	if (showCommRange) { showCommRangeOverlay(); }
 }
 
 

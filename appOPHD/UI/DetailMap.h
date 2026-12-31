@@ -47,6 +47,7 @@ public:
 	void oreHaulRoutes(const OreHaulRoutes* routes) { mOreHaulRoutes = routes; }
 	void ambientEffects(bool enabled) { mAmbientEffects = enabled; }
 	bool ambientEffects() const { return mAmbientEffects; }
+	void showRange(bool show, bool globalComms) { mShowRange = show; mGlobalComms = globalComms; }
 	void showIntegrityBars(bool show) { mShowIntegrityBars = show; }
 	bool showIntegrityBars() const { return mShowIntegrityBars; }
 	void leggedRobots(bool enabled) { mLeggedRobots = enabled; }
@@ -81,6 +82,8 @@ protected:
 	void onMouseMove(NAS2D::Point<int> position, NAS2D::Vector<int> relative);
 
 	void drawLandingPreview(NAS2D::Renderer& renderer) const;
+	void drawRange(NAS2D::Renderer& renderer) const;
+	void drawRangeLabel(NAS2D::Renderer& renderer) const;
 	void drawGrid(NAS2D::Renderer& renderer) const;
 	void updateLayout(bool preserveCenter);
 
@@ -103,6 +106,8 @@ private:
 	NAS2D::Point<int> mMouseTilePosition;
 	float mZoom = 1.0f;
 	bool mAmbientEffects = true;
+	bool mShowRange = false;
+	bool mGlobalComms = false;
 	bool mShowIntegrityBars = false;
 	bool mLeggedRobots = false;
 	bool mClassicTerrain = false;

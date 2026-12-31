@@ -17,6 +17,7 @@ class Tile
 public:
 	enum class Overlay
 	{
+		Command,
 		Communications,
 		Connectedness,
 		TruckingRoutes,

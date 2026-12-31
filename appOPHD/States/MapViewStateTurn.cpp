@@ -767,7 +767,6 @@ void MapViewState::updateOverlays()
 
 	if (mBtnToggleRouteOverlay.isPressed()) { onToggleRouteOverlay(); }
 	if (mBtnToggleConnectedness.isPressed()) { onToggleConnectedness(); }
-	if (mBtnToggleCommRangeOverlay.isPressed()) { onToggleCommRangeOverlay(); }
 	if (mBtnTogglePoliceOverlay.isPressed()) { onTogglePoliceOverlay(); }
 }
 

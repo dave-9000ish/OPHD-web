@@ -67,6 +67,7 @@ namespace
 			"- Ctrl + Scroll, Shift + Scroll, + / - keys, or the zoom pill zoom out/in (45%-150%, Backspace resets to 100%).\n"
 			"- W / A / S / D or Arrow keys pan the camera (hold Shift for 5-tile steps).\n"
 			"- C or the CC [C] / Lander [C] HUD pill jumps straight to your Command Center.\n"
+			"- Press R or click the antenna beside the minimap to see Command Center range in cyan and extra robot coverage in gold.\n"
 			"- 0 jumps to Surface, 1-4 select underground levels, Page Up / Down step one level.\n"
 			"- Click an Air Shaft to descend or ascend (Shift + click to move up).\n"
 			"\n"
