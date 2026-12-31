@@ -10,6 +10,12 @@ WARN_EXTRA="-Werror" make -j$(nproc) --keep-going driver
 
 Outputs `.build/Linux/x86_64/Debug/headless_driver/headless_driver`.
 
+## Gameplay tests
+
+Run `WARN_EXTRA="-Werror" make -j$(nproc) checkGameplay` from the repository root to run the GoogleTest scenarios in `testGameplay/` and the original 30-turn Mars playthrough on medium difficulty with seed 1. The playthrough must reach victory or finish all 30 turns with a living colony. Both checks also run under `make check`.
+
+Use `make checkGameplay GTEST_OPTIONS=--gtest_filter=Colony.*Maintenance*` to select individual GoogleTest cases. The seeded playthrough still runs. The sweep runner reports outcomes for exploratory runs and accepts `--require-survival` for the same failure conditions as CI.
+
 ## Single Run Examples
 
 Run from the repository root so `data/`, `assets/`, and `audio/` mount cleanly:

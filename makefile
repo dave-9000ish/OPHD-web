@@ -8,10 +8,10 @@
 all: ophd test demoLibControls
 
 .PHONY: test
-test: testLibOPHD testLibControls
+test: testLibOPHD testLibControls testGameplay
 
 .PHONY: check
-check: all checkOPHD checkControls
+check: all checkOPHD checkControls checkGameplay
 
 
 # Determine OS (Linux, Darwin, ...)
@@ -285,12 +285,34 @@ driver_PROJECT_FLAGS := $(driver_CPPFLAGS) $(CXXFLAGS)
 .PHONY: driver
 driver: $(driver_OUTPUT)
 
-$(driver_OUTPUT): $(driver_OBJS) $(filter-out $(ophd_OBJDIR)main.o,$(ophd_OBJS)) $(libOPHD_OUTPUT) $(libControls_OUTPUT) $(NAS2DLIB)
+simulation_OBJS := $(filter-out $(ophd_OBJDIR)main.o,$(ophd_OBJS)) $(libOPHD_OUTPUT) $(libControls_OUTPUT) $(NAS2DLIB)
+$(driver_OUTPUT): $(driver_OBJS) $(simulation_OBJS)
 
 $(driver_OBJS): PROJECT_FLAGS := $(driver_PROJECT_FLAGS)
 $(driver_OBJS): $(driver_OBJDIR)%.o : $(driver_SRCDIR)%.cpp $(driver_OBJDIR)%.d
 
 include $(wildcard $(patsubst %.o,%.d,$(driver_OBJS)))
+
+## Headless gameplay tests ##
+
+gameplay_OBJDIR := $(BUILDDIRPREFIX)testGameplay/Intermediate/
+gameplay_OUTPUT := $(BUILDDIRPREFIX)testGameplay/testGameplay$(ExeSuffix)
+gameplay_OBJS := $(patsubst testGameplay/%.cpp,$(gameplay_OBJDIR)%.o,$(wildcard testGameplay/*.cpp))
+
+.PHONY: testGameplay checkGameplay
+testGameplay: $(gameplay_OUTPUT)
+checkGameplay: $(gameplay_OUTPUT) $(driver_OUTPUT)
+	XDG_DATA_HOME="$(abspath $(BUILDDIRPREFIX)testGameplay)" SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy $(RunPrefix) $(gameplay_OUTPUT) $(GTEST_OPTIONS)
+	XDG_DATA_HOME="$(abspath $(BUILDDIRPREFIX)testGameplay)" python3 tools/headless_driver/run_sweep.py --bin $(driver_OUTPUT) --seeds 1 --turns 30 --planet mars --difficulties medium --require-survival
+
+$(gameplay_OUTPUT): PROJECT_LINKFLAGS := $(LDFLAGS) -lgtest_main -lgtest -lpthread $(LDLIBS)
+$(gameplay_OUTPUT): $(gameplay_OBJS) $(driver_OBJDIR)HeadlessRuntime.o $(simulation_OBJS)
+
+# Only the fixture needs access to the turn loop and internal state.
+$(gameplay_OBJS): PROJECT_FLAGS := $(driver_PROJECT_FLAGS) -fno-access-control
+$(gameplay_OBJS): $(gameplay_OBJDIR)%.o : testGameplay/%.cpp $(gameplay_OBJDIR)%.d
+include $(wildcard $(gameplay_OBJS:.o=.d))
+
 
 .PHONY: run
 run: $(ophd_OUTPUT)
@@ -336,6 +358,7 @@ clean:
 	-rm -fr $(demoLibControls_OBJDIR)
 	-rm -fr $(ophd_OBJDIR)
 	-rm -fr $(driver_OBJDIR)
+	-rm -fr $(gameplay_OBJDIR)
 clean-all:
 	-rm -rf $(ROOTBUILDDIR)
 	-rm -f $(ophd_OUTPUT)

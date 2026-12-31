@@ -115,6 +115,7 @@ def main() -> int:
     parser.add_argument("--load-save", default=None, help="Optional XML save path to continue instead of starting fresh.")
     parser.add_argument("--jobs", type=int, default=None, help="Parallel workers (default: min(runs, cpu_count)).")
     parser.add_argument("--out", type=Path, default=None, help="Optional path to write full JSON results.")
+    parser.add_argument("--require-survival", action="store_true", help="Fail if a colony collapses or stops before the requested turns.")
     args = parser.parse_args()
 
     binary = args.bin.resolve()
@@ -137,7 +138,12 @@ def main() -> int:
         }
         for fut in concurrent.futures.as_completed(future_map):
             try:
-                results.append(fut.result())
+                result = fut.result()
+                results.append(result)
+                if args.require_survival and result["outcome"] != "VICTORY":
+                    elapsed_turns = result["end_turn"] - result["start_turn"]
+                    if result["outcome"] == "COLLAPSED" or elapsed_turns < args.turns or result["pop_final"] <= 0:
+                        errors.append(f"seed={seed} diff={diff}: {result['outcome']} after {elapsed_turns} turns, population {result['pop_final']}")
             except Exception as exc:
                 errors.append(str(exc))
 
