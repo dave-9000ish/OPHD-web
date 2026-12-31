@@ -73,6 +73,15 @@ ResourceInfoBar::ResourceInfoBar(const StorableResources& resources, const Struc
 	mFood{food},
 	mUiIcons{getImage("ui/icons.png")}
 {
+	// Double the two pins once with nearest-neighbor sampling to keep their edges sharp.
+	for (int y = 0; y < PinSize; ++y)
+	{
+		for (int x = 0; x < 2 * PinSize; ++x)
+		{
+			mPinPixels[static_cast<std::size_t>(y * 2 * PinSize + x)] = mUiIcons.pixelColor({x / 2, 72 + y / 2});
+		}
+	}
+
 	const auto fontHeight = Control::getDefaultFont().height();
 	const auto contentHeight = std::max(fontHeight, constants::ResourceIconSize);
 	height(contentHeight + constants::MarginTight * 2);
@@ -144,9 +153,7 @@ void ResourceInfoBar::draw(NAS2D::Renderer& renderer) const
 	renderer.drawLine(NAS2D::Point{1, 0}, NAS2D::Point{renderer.size().x - 1, 0}, NAS2D::Color{54, 68, 88});
 
 	// Resources
-	int x = constants::MarginTight + 12;
-	int offsetX = constants::ResourceIconSize + 40;
-	auto position = NAS2D::Point{x, constants::MarginTight};
+	auto position = NAS2D::Point{20, constants::MarginTight};
 	constexpr auto textOffset = NAS2D::Vector{constants::ResourceIconSize + constants::Margin, 3 - constants::MarginTight};
 
 	const auto drawIcon = [&renderer, &icons = mUiIcons, height = mRect.size.y](NAS2D::Point<int> iconPosition, NAS2D::Rectangle<int> imageRect)
@@ -155,31 +162,27 @@ void ResourceInfoBar::draw(NAS2D::Renderer& renderer) const
 		renderer.drawSubImage(icons, iconPosition + imageOffset, imageRect);
 	};
 
-	const auto unpinnedImageRect = NAS2D::Rectangle<int>{{0, 72}, {8, 8}};
-	const auto pinnedImageRect = NAS2D::Rectangle<int>{{8, 72}, {8, 8}};
-
-	drawIcon(NAS2D::Point{2, 2}, mResourcePanel.pinned() ? unpinnedImageRect : pinnedImageRect);
-	drawIcon(NAS2D::Point{675, 2}, mPopulationPanel.pinned() ? unpinnedImageRect : pinnedImageRect);
+	const auto drawPin = [&](NAS2D::Rectangle<int> area, bool pinned)
+	{
+		const auto source = NAS2D::Rectangle<int>{{pinned ? 0 : PinSize, 0}, {PinSize, PinSize}};
+		const auto origin = area.position + NAS2D::Vector{2, (area.size.y - PinSize) / 2 + 1};
+		const auto color = pinned ? NAS2D::Color{64, 204, 236} : NAS2D::Color::White;
+		renderer.drawSubImage(mPinIcons, origin, source, color);
+	};
+	drawPin(materialsArea(), mResourcePanel.pinned());
+	drawPin(populationArea(), mPopulationPanel.pinned());
 
 	const auto glowIntensity = calcGlowIntensity();
 	const auto glowColor = NAS2D::Color{255, glowIntensity, glowIntensity};
 
-	const std::array resources
-	{
-		std::tuple{ResourceImageRectsRefined[0], mResourcesCount.resources[0], offsetX},
-		std::tuple{ResourceImageRectsRefined[1], mResourcesCount.resources[1], x + offsetX},
-		std::tuple{ResourceImageRectsRefined[2], mResourcesCount.resources[2], x + offsetX},
-		std::tuple{ResourceImageRectsRefined[3], mResourcesCount.resources[3], 0},
-	};
-
 	const auto& font = Control::getDefaultFont();
-
-	for (const auto& [imageRect, amount, spacing] : resources)
+	for (std::size_t i = 0; i < ResourceImageRectsRefined.size(); ++i)
 	{
-		drawIcon(position, imageRect);
+		const auto amount = mResourcesCount.resources[i];
+		drawIcon(position, ResourceImageRectsRefined[i]);
 		const auto color = (amount <= 10 && !mIgnoreGlow) ? glowColor : NAS2D::Color::White;
 		renderer.drawText(font, std::to_string(amount), position + textOffset, color);
-		position.x += spacing;
+		position.x += 65;
 	}
 
 	// Capacity (Storage, Food, Energy)
@@ -193,18 +196,17 @@ void ResourceInfoBar::draw(NAS2D::Renderer& renderer) const
 		std::tuple{powerIconRect, energyAvailable, mStructureManager.totalEnergyProduction(), energyAvailable <= 5}
 	};
 
-	position.x += x + offsetX;
 	for (const auto& [imageRect, parts, total, isHighlighted] : storageCapacities)
 	{
 		drawIcon(position, imageRect);
 		const auto color = (isHighlighted  && !mIgnoreGlow) ? glowColor : NAS2D::Color::White;
 		const auto text = std::to_string(parts) + " / " + std::to_string(total);
 		renderer.drawText(font, text, position + textOffset, color);
-		position.x += (x + offsetX) * 2;
+		position.x += 140;
 	}
 
 	// Population / Morale
-	position.x -= 13;
+	position.x = populationArea().position.x + 20;
 	int popMoraleDeltaImageOffsetX = mMorale.currentMorale() < mMorale.previousMorale() ? 0 : (mMorale.currentMorale() > mMorale.previousMorale() ? 8 : 16);
 	const auto popMoraleDirectionImageRect = NAS2D::Rectangle<int>{{popMoraleDeltaImageOffsetX, 64}, {8, 8}};
 	drawIcon(position, popMoraleDirectionImageRect);

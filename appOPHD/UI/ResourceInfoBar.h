@@ -3,10 +3,14 @@
 #include <libControls/ControlContainer.h>
 #include <libControls/ToolTip.h>
 
+#include <NAS2D/Renderer/Color.h>
+#include <NAS2D/Resource/Image.h>
+
+#include <array>
+
 
 namespace NAS2D
 {
-	class Image;
 	template <typename BaseType> struct Point;
 	template <typename BaseType> struct Vector;
 }
@@ -57,6 +61,10 @@ private:
 	const int& mFood;
 
 	const NAS2D::Image& mUiIcons;
+
+	static constexpr int PinSize = 16;
+	std::array<NAS2D::Color, 2 * PinSize * PinSize> mPinPixels{};
+	const NAS2D::Image mPinIcons{mPinPixels.data(), sizeof(NAS2D::Color), {2 * PinSize, PinSize}};
 
 	// Bare Control's use for ToolTips
 	Control mTooltipRobots;
