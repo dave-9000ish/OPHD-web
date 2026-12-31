@@ -383,6 +383,7 @@ void Structure::processTurn(float decayReduction, float breakdownReduction)
 {
 	if (destroyed()) { return; }
 	incrementAge();
+	if (destroyed()) { return; }
 	updateIntegrityDecay(decayReduction, breakdownReduction);
 }
 

@@ -295,4 +295,28 @@ namespace
 			}
 		}
 	}
+
+
+	TEST_F(Colony, ConstructionCompletesOnlyOnceAndDestructionIsPermanent)
+	{
+		auto& tile = map.mTileMap->getTile({{43, 40}, 0});
+		tile.bulldoze();
+		stock(5, 5);
+		map.placeStructure(tile, StructureID::Road);
+		ASSERT_TRUE(tile.hasStructure());
+		auto& road = *tile.structure();
+		EXPECT_TRUE(map.mResourcesCount.isEmpty());
+		map.nextTurn();
+		EXPECT_TRUE(road.underConstruction());
+		map.nextTurn();
+		EXPECT_TRUE(road.operational());
+		EXPECT_TRUE(road.isNew());
+		ASSERT_GT(road.maxAge(), 0);
+		road.age(road.maxAge() - 1);
+		map.nextTurn();
+		EXPECT_TRUE(road.destroyed());
+		EXPECT_FALSE(road.repairable());
+		map.nextTurn();
+		EXPECT_TRUE(road.destroyed());
+	}
 }
