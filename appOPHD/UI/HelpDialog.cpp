@@ -130,6 +130,7 @@ namespace
 			"## Housing & Morale\n"
 			"- Build Residences underground via Air Shafts and Tubes.\n"
 			"- Parks, Recreation Centers, Commercial structures, and research upgrades raise morale and support population growth.\n"
+			"- Civic Amenities: Colonists expect 1 operational Park per 85 pop, 1 Recreation Center per 125 pop (tech-unlocked), and 1 Commercial facility per 140 pop (tech-unlocked). Each missing amenity gives -2 morale/turn (Civic Amenities Shortage, capped at -10).\n"
 			"- Nurseries boost birth rates (+15% each, up to +45%) and protect children; Universities scale scientist graduation (40-50%) and upskill surplus idle workers into scientists.\n"
 			"- Food complexity scales with colony growth (10 colonists/food up to 60 pop, 9 up to 120, 8 above 120, and -1 further with Administration Facility's enriched diet, floor 7).\n"
 			"- Roads halve truck haul cost (cost 2.0 vs 6.0-10.0 on rough/difficult terrain) when maintained above 75% integrity.\n"
@@ -197,7 +198,9 @@ namespace
 			"Inspired by Sierra On-Line's classic colony strategy game Outpost (1994).\n"
 			"\n"
 			"## Unofficial Community Web Fork\n"
-			"This browser edition is an unofficial community fork built on the Outpost Universe team's work. Please support and follow the upstream OutpostHD project on GitHub."
+			"OutpostHD Web Edition (v0.8.10-web.103) is an unofficial community web fork built on upstream OutpostHD v0.8.10.\n"
+			"- Web Edition GitHub: https://github.com/dave-9000ish/OPHD-web\n"
+			"Please support and follow the upstream OutpostHD project on GitHub."
 		},
 	};
 

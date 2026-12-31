@@ -18,6 +18,15 @@ Avoid landing colonists before you can support them, or before you have a use fo
 
 You'll need a CHAP to support the operation of many other structures. Be aware that it takes resources to run the CHAP, so if you completely run out of resources you may be in a difficult spot. Early on, you can gain extra resources by bulldozing landers to reclaim the materials.
 
+## Morale & Civic Amenities
+
+As your colony grows, colonists expect **Civic Amenities** to scale with total population:
+- **Parks:** 1 operational Park per **85** colonists
+- **Recreation Centers:** 1 operational Recreation Center per **125** colonists *(unlocked via research)*
+- **Commercial:** 1 operational Commercial facility per **140** colonists *(unlocked via research)*
+
+Each missing operational amenity incurs a **-2** morale penalty per turn (**Civic Amenities Shortage**, capped at **-10**).
+
 ## Key Bindings
 
 F1: Reports view

@@ -318,12 +318,21 @@ void MapViewState::updateMorale()
 	mMorale.journalMoraleChange({moraleString(MoraleIndexs::StructuresDestroyed), -std::min(structuresDestroyed, 8)});
 	mMorale.journalMoraleChange({"Food Production Issues", -foodProductionHit});
 
-	const int amenityDeficit = std::max(0, expectedParks - parkCount) +
-		std::max(0, expectedRec - recreationCount) +
-		std::max(0, expectedComm - commercialCount);
+	const int parkDeficit = std::max(0, expectedParks - parkCount);
+	const int recDeficit = std::max(0, expectedRec - recreationCount);
+	const int commDeficit = std::max(0, expectedComm - commercialCount);
+	const int amenityDeficit = parkDeficit + recDeficit + commDeficit;
 	if (amenityDeficit > 0)
 	{
-		mMorale.journalMoraleChange({"Civic Amenities Shortage", -std::min(amenityDeficit * 2, 10)});
+		std::string missing;
+		auto appendMissing = [&missing](const char* label) {
+			if (!missing.empty()) { missing += '/'; }
+			missing += label;
+		};
+		if (parkDeficit > 0) { appendMissing("Park"); }
+		if (recDeficit > 0) { appendMissing("Rec"); }
+		if (commDeficit > 0) { appendMissing("Comm"); }
+		mMorale.journalMoraleChange({"Civic Amenities Shortage (" + missing + ")", -std::min(amenityDeficit * 2, 10)});
 	}
 
 	const int chapCap = static_cast<int>(std::lround(static_cast<float>(mStructureManager.totalChapCapacity()) * mTerraforming.chapCapacityMultiplier()));
