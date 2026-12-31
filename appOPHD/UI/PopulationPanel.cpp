@@ -28,6 +28,7 @@
 namespace
 {
 	static constexpr int IconSize = 32;
+	static constexpr int ChartHeight = 54;
 
 
 	static std::size_t moraleIndex(int morale)
@@ -60,7 +61,7 @@ PopulationPanel::PopulationPanel(const PopulationModel& pop, const PopulationPoo
 	constexpr int edgeBuffer = constants::Margin * 2;
 	const int rightColumnHeight = mFontBold.height() + (mFont.height() * linesOfText) + (edgeBuffer * 2);
 	const int leftColumnHeight = edgeBuffer + mFontBold.height() + constants::Margin + 5 * (IconSize + constants::Margin) + constants::Margin * 2 + 2 * (mFontBold.height() + constants::Margin) + edgeBuffer;
-	const int windowHeight = std::max(rightColumnHeight, leftColumnHeight);
+	mMinimumHeight = std::max(rightColumnHeight, leftColumnHeight) + ChartHeight;
 
 	int largestStringLength = mFontBold.width(constants::MoraleBreakdown);
 	for (std::size_t i = 0; i < moraleStringTableCount(); ++i)
@@ -79,13 +80,28 @@ PopulationPanel::PopulationPanel(const PopulationModel& pop, const PopulationPoo
 	mPopulationPanelWidth = mFontBold.width(constants::PopulationBreakdown) + edgeBuffer;
 	const int windowWidth = largestStringLength + edgeBuffer + mPopulationPanelWidth;
 
-
-	size({windowWidth, windowHeight + 54});
+	size({windowWidth, mMinimumHeight});
 }
 
 
 PopulationPanel::~PopulationPanel()
 {
+}
+
+
+void PopulationPanel::refreshMorale()
+{
+	mMoraleChangeReasons.clear();
+	for (const auto& entry : mMorale.moraleChangeJournal())
+	{
+		if (entry.value != 0) { mMoraleChangeReasons.push_back(entry); }
+	}
+	std::ranges::stable_sort(mMoraleChangeReasons, std::ranges::greater{}, &MoraleChangeEntry::value);
+
+	// Leave room for the largest penalties at the bottom of long lists.
+	const auto lines = 5 + static_cast<int>(mMoraleChangeReasons.size());
+	const auto moraleHeight = mFontBold.height() + lines * mFont.height() + 4 * constants::Margin;
+	height(std::max(mMinimumHeight, moraleHeight + ChartHeight));
 }
 
 
@@ -149,7 +165,7 @@ void PopulationPanel::draw(NAS2D::Renderer& renderer) const
 
 	// DIVIDER LINE Between population statistics and morale statistics
 	position = this->position() + NAS2D::Vector{mPopulationPanelWidth, constants::Margin};
-	renderer.drawLine(position, position + NAS2D::Vector<int>{0, area().size.y - constants::Margin * 2 - 54}, NAS2D::Color{44, 58, 76});
+	renderer.drawLine(position, position + NAS2D::Vector<int>{0, area().size.y - constants::Margin * 2 - ChartHeight}, NAS2D::Color{44, 58, 76});
 
 	// MORALE
 	position.x += constants::Margin;
@@ -192,11 +208,9 @@ void PopulationPanel::draw(NAS2D::Renderer& renderer) const
 
 	position.y += constants::Margin;
 
-	for (auto& entry : mMorale.moraleChangeJournal())
+	for (const auto& entry : mMoraleChangeReasons)
 	{
-		if (entry.value == 0) { continue; }
-		if (position.y + fontHeight > area().endPoint().y - constants::Margin - 54) { break; }
-		renderer.drawText(mFont, entry.description , position);
+		renderer.drawText(mFont, entry.description, position);
 
 		const auto text = formatDiff(entry.value);
 		const NAS2D::Point<int> labelPosition = {area().position.x + area().size.x - mFont.width(text) - 5 , position.y};
@@ -206,7 +220,7 @@ void PopulationPanel::draw(NAS2D::Renderer& renderer) const
 	}
 
 	// 30-turn quick-glance sparklines
-	const int sparkY = area().endPoint().y - 50;
+	const int sparkY = area().endPoint().y - ChartHeight + 4;
 	const int sparkGap = 8;
 	const int sparkW = (area().size.x - constants::Margin * 2 - sparkGap) / 2;
 	std::vector<int> moraleVals;

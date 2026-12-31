@@ -1679,6 +1679,7 @@ void MapViewState::nextTurn()
 	populateStructureMenu();
 
 	mMorale.commitMoraleChanges();
+	mPopulationPanel.refreshMorale();
 
 	mTurnCount++;
 	refreshTutorial();

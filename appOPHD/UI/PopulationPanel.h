@@ -29,6 +29,7 @@ public:
 	void chapCapacity(int val) { mChapCapacity = val; }
 	void openAirWorld(bool val) { mOpenAirWorld = val; }
 
+	void refreshMorale();
 	void crimeRate(int val) { mCrimeRate = val; }
 	int crimeRate() const { return mCrimeRate; }
 	void colonyHistory(const ColonyHistory* history) { mColonyHistory = history; }
@@ -52,4 +53,5 @@ private:
 	bool mOpenAirWorld{false};
 	int mCrimeRate{0};
 	int mPopulationPanelWidth{0};
+	int mMinimumHeight{0};
 };
