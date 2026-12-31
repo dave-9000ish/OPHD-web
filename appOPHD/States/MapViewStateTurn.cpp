@@ -1495,11 +1495,12 @@ void MapViewState::nextTurn()
 	for (auto* factory : factories)
 	{
 		factory->updateProduction();
-		if (applyFactorySpeedBonus)
-		{
-			factory->advanceBonusTurn();
-		}
 		updatePlayerResources();
+		if (applyFactorySpeedBonus && factory->operational() && factory->productType() != ProductType::PRODUCT_NONE)
+		{
+			factory->updateProduction(true);
+			updatePlayerResources();
+		}
 		if (factory->isIdle() && factory->idleReason() == IdleReason::FactoryInsufficientResources)
 		{
 			if (factoriesShortOfResources == 0)

@@ -576,24 +576,25 @@ void FactoryReport::drawDetailPane(NAS2D::Renderer& renderer) const
 	reportTheme::drawCard(renderer, headerCard, stateColor);
 
 	const auto startPoint = headerCard.position;
-	renderer.drawImage(*factoryImage, NAS2D::Point<int>{startPoint.x + 16, startPoint.y + 42});
+	const bool compact = btnIdle.position().x - startPoint.x < 420;
+	renderer.drawImage(*factoryImage, NAS2D::Point<int>{startPoint.x + 16, startPoint.y + 42}, compact ? 0.5f : 1.0f);
 	renderer.drawText(fontBigBold, selectedFactory->name(), NAS2D::Point<int>{startPoint.x + 16, startPoint.y + 8}, reportTheme::TextPrimary);
 
-	const auto infoX = startPoint.x + 164;
+	const auto infoX = startPoint.x + (compact ? 100 : 164);
 	renderer.drawText(fontMediumBold, "Status:", NAS2D::Point<int>{infoX, startPoint.y + 44}, reportTheme::TextSecondary);
 	renderer.drawText(fontMediumBold, selectedFactory->stateDescription(), NAS2D::Point<int>{infoX + fontMediumBold.width("Status:") + 10, startPoint.y + 44}, stateColor);
 
-	renderer.drawText(fontMediumBold, "Resources Required", NAS2D::Point<int>{infoX, startPoint.y + 76}, reportTheme::AccentCyan);
+	renderer.drawText(fontMediumBold, "Materials per unit", NAS2D::Point<int>{infoX, startPoint.y + 76}, reportTheme::AccentCyan);
 
-	const auto labelWidth = fontMediumBold.width("Resources Required") + 16;
+	const auto labelWidth = fontMediumBold.width("Materials per unit") + 16;
 
 	// MINERAL RESOURCES
-	const ProductionCost& productionCost = productCost(selectedFactory->productType());
+	const auto totalCost = productCost(selectedFactory->productType()).totalCost();
 	const std::array requiredResources{
-		std::pair{ResourceNamesRefined[0], productionCost.resourceCost.resources[0]},
-		std::pair{ResourceNamesRefined[1], productionCost.resourceCost.resources[1]},
-		std::pair{ResourceNamesRefined[2], productionCost.resourceCost.resources[2]},
-		std::pair{ResourceNamesRefined[3], productionCost.resourceCost.resources[3]},
+		std::pair{ResourceNamesRefined[0], totalCost.resources[0]},
+		std::pair{ResourceNamesRefined[1], totalCost.resources[1]},
+		std::pair{ResourceNamesRefined[2], totalCost.resources[2]},
+		std::pair{ResourceNamesRefined[3], totalCost.resources[3]},
 	};
 	auto pos = NAS2D::Point<int>{infoX, startPoint.y + 100};
 	for (auto [title, value] : requiredResources)

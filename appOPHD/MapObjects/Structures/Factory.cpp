@@ -135,18 +135,9 @@ ProductType Factory::pullProduct()
 /**
  * Production update loop.
  */
-void Factory::updateProduction()
+void Factory::updateProduction(bool bonusTurn)
 {
-	/**
-	 * A few check conditions to see if we're doing any processing.
-	 *
-	 * \fixme	Most of these can be combined into a single
-	 *			compound conditional statement.
-	 */
-	if (!operational())
-	{
-		return;
-	}
+	if (!operational()) { return; }
 
 	if (mProductWaiting != ProductType::PRODUCT_NONE)
 	{
@@ -166,22 +157,21 @@ void Factory::updateProduction()
 		return;
 	}
 
-	if (!enoughResourcesAvailable())
+	if (mTurnsCompleted < mTurnsToComplete)
 	{
-		idle(IdleReason::FactoryInsufficientResources);
-		return;
+		if (!enoughResourcesAvailable())
+		{
+			if (!bonusTurn) { idle(IdleReason::FactoryInsufficientResources); }
+			return;
+		}
+
+		auto cost = productCost(mProduct).resourceCost;
+		removeRefinedResources(cost);
+		if (!cost.isEmpty()) { throw std::runtime_error("Factory::updateProduction(): Production cost not empty"); }
+		++mTurnsCompleted;
 	}
 
-	const auto& productionCost = productCost(mProduct);
-	auto cost = productionCost.resourceCost;
-
-	removeRefinedResources(cost);
-
-	if (!cost.isEmpty()) { throw std::runtime_error("Factory::updateProduction(): Production cost not empty"); }
-
-	++mTurnsCompleted;
-
-	if (mTurnsCompleted > mTurnsToComplete)
+	if (mTurnsCompleted >= mTurnsToComplete)
 	{
 		completeProductionUnit();
 	}
@@ -201,22 +191,6 @@ void Factory::completeProductionUnit()
 		}
 	}
 	if (mProductionCompleteHandler) { mProductionCompleteHandler(*this); }
-}
-
-
-void Factory::advanceBonusTurn()
-{
-	if (!operational() || mProduct == ProductType::PRODUCT_NONE || mProductWaiting != ProductType::PRODUCT_NONE)
-	{
-		return;
-	}
-
-	++mTurnsCompleted;
-
-	if (mTurnsCompleted > mTurnsToComplete)
-	{
-		completeProductionUnit();
-	}
 }
 
 
