@@ -1,11 +1,13 @@
 #include "DetailMap.h"
 
+#include "../Map/Connections.h"
 #include "../Map/Tile.h"
 #include "../Map/TileMap.h"
 #include "../Map/MapView.h"
 #include "../Map/OreHaulRoutes.h"
 #include "../MapObjects/MapObject.h"
 #include "../MapObjects/Structure.h"
+#include "../MapObjects/Structures/Tube.h"
 #include "../CacheFont.h"
 #include "../Constants/UiConstants.h"
 #include "../CacheImage.h"
@@ -1468,13 +1470,21 @@ void DetailMap::drawLandingPreview(NAS2D::Renderer& renderer) const
 			{
 				const auto tile = site.center + offset;
 				if (!view.contains(tile)) { continue; }
-				const bool tube = id == StructureID::Tube;
-				const auto image = tube ? "structures/tubes.png" :
-					id == StructureID::CommandCenter ? "structures/command_center.png" :
+				const auto position = tileTop(tile) - TileDrawOffset;
+				constexpr NAS2D::Color tint{170, 235, 255, 174};
+				if (id == StructureID::Tube)
+				{
+					// Only the outward side of each tube is open in the lander's 3x3 footprint.
+					const auto mask = connectionMask([&](const auto& direction) { return direction != offset; });
+					NAS2D::Sprite sprite{getAnimationSet("structures/tubes.sprite"), Tube::animationName(mask)};
+					sprite.color(tint);
+					sprite.draw(position);
+					continue;
+				}
+				const auto image = id == StructureID::CommandCenter ? "structures/command_center.png" :
 					id == StructureID::SeedSmelter ? "structures/seed_smelter.png" :
 					id == StructureID::SeedFactory ? "structures/seed_factory.png" : "structures/seed_1.png";
-				const auto position = tileTop(tile) - TileDrawOffset - NAS2D::Vector{0, tube ? 0 : 64};
-				renderer.drawSubImage(getImage(image), position, NAS2D::Rectangle<int>{{0, 0}, {128, tube ? 64 : 128}}, NAS2D::Color{170, 235, 255, 174});
+				renderer.drawSubImage(getImage(image), position - NAS2D::Vector{0, 64}, NAS2D::Rectangle<int>{{0, 0}, {128, 128}}, tint);
 			}
 			if (survey.mode == LandingSurvey::Mode::Manual && view.contains(site.center))
 			{

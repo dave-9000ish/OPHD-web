@@ -1305,6 +1305,7 @@ void MapViewState::executeDragBuild()
 				mStructureManager.isInCcRange(coord.xy) && roadCost <= mResourcesCount)
 			{
 				mStructureManager.create(StructureID::Road, tile);
+				updateSurroundingTubeConnectorDir(coord);
 				auto mutableCost = roadCost;
 				removeRefinedResources(mutableCost);
 				++placed;
@@ -1714,6 +1715,7 @@ void MapViewState::placeStructure(Tile& tile, StructureID structureID)
 		if (!validLanderSite(tile)) { playSoundEffect(SoundEffect::InvalidAction); return; }
 
 		auto& s = mStructureManager.create<ColonistLander>(tile);
+		updateSurroundingTubeConnectorDir(tile.xyz());
 		s.deployHandler({this, &MapViewState::onDeployColonistLander});
 		playSoundEffect(SoundEffect::LanderDeploy);
 
@@ -1729,6 +1731,7 @@ void MapViewState::placeStructure(Tile& tile, StructureID structureID)
 		if (!validLanderSite(tile)) { playSoundEffect(SoundEffect::InvalidAction); return; }
 
 		auto& cargoLander = mStructureManager.create<CargoLander>(tile);
+		updateSurroundingTubeConnectorDir(tile.xyz());
 		cargoLander.deployHandler({this, &MapViewState::onDeployCargoLander});
 		playSoundEffect(SoundEffect::LanderDeploy);
 

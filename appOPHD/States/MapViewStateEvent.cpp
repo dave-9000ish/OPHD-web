@@ -173,6 +173,8 @@ void MapViewState::onDeploySeedLander(NAS2D::Point<int> point)
 		}
 	}
 
+	updateAllTubeConnectorDir();
+
 	mRobotPool.addRobot(RobotTypeIndex::Dozer).taskCompleteHandler({this, &MapViewState::onDozerTaskComplete});
 	mRobotPool.addRobot(RobotTypeIndex::Digger).taskCompleteHandler({this, &MapViewState::onDiggerTaskComplete});
 	mRobotPool.addRobot(RobotTypeIndex::Miner).taskCompleteHandler({this, &MapViewState::onMinerTaskComplete});
@@ -233,6 +235,8 @@ void MapViewState::onMinerTaskComplete(Robot& robot)
 	auto& miner = dynamic_cast<Robominer&>(robot);
 
 	auto& mineFacility = miner.buildMine(*mTileMap, robotTile.xyz());
+	updateSurroundingTubeConnectorDir(robotTile.xyz());
+	updateSurroundingTubeConnectorDir(robotTile.xyz().translate(MapOffsetDown));
 	mineFacility.deepCoreUnlocked(mResearchEffects.deepCoreMiningUnlocked);
 	mineFacility.extensionCompleteHandler({this, &MapViewState::onMineFacilityExtend});
 }
@@ -299,6 +303,7 @@ void MapViewState::onMineFacilityExtend(MineFacility* mineFacility)
 		mineDepthTile.bulldoze();
 		mineDepthTile.excavate();
 		mStructureManager.create(StructureID::MineShaft, mineDepthTile);
+		updateSurroundingTubeConnectorDir(mineDepthTile.xyz());
 	}
 	else
 	{
