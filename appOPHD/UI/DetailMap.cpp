@@ -7,6 +7,7 @@
 #include "../Map/OreHaulRoutes.h"
 #include "../MapObjects/MapObject.h"
 #include "../MapObjects/Structure.h"
+#include "../MapObjects/Structures/Road.h"
 #include "../CacheFont.h"
 #include "../Constants/UiConstants.h"
 #include "../CacheImage.h"
@@ -34,21 +35,6 @@
 
 
 namespace {
-	bool followsDiagonalRoad(const TileMap& tileMap, const std::vector<NAS2D::Point<int>>& path, std::size_t index)
-	{
-		if (index == 0 || index + 1 >= path.size()) { return false; }
-		const auto previous = path[index - 1] - path[index];
-		const auto next = path[index + 1] - path[index];
-		if (previous + next == DirectionCenter) { return false; }
-
-		// A haul route can also enter or leave the road across open terrain.
-		const MapCoordinate position{path[index], 0};
-		const auto mask = roadConnectionMask(tileMap, position);
-		const auto routeMask = connectionMask([&](const auto& side) { return side == previous || side == next; });
-		return mask == routeMask && roadDiagonalIndex(tileMap, position, mask).has_value();
-	}
-
-
 	const auto TileSize = NAS2D::Vector{128, 55};
 	const auto TileDrawSize = NAS2D::Vector{128, 64};
 	const auto TileDrawOffset = NAS2D::Vector{TileDrawSize.x / 2, TileDrawSize.y - TileSize.y};
@@ -924,7 +910,14 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 
 			if (tile.mapObject())
 			{
-				tile.mapObject()->draw(position);
+				// Half of a 55-pixel tile rounds down on odd rows. Align both halves of a horizontal road.
+				auto drawPosition = position;
+				if ((offset.x + offset.y) % 2 != 0)
+				{
+					const auto* road = dynamic_cast<const Road*>(tile.mapObject());
+					if (road && road->connectsDiagonally(DirectionWest, DirectionNorth)) { ++drawPosition.y; }
+				}
+				tile.mapObject()->draw(drawPosition);
 				if (const auto* structure = dynamic_cast<const Structure*>(tile.mapObject()))
 				{
 					// Cap Road edges bordering water with concrete seawall guardrails so asphalt never overhangs
@@ -1183,7 +1176,9 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 				auto a = tileCenter(pts[idx]);
 				auto b = tileCenter(pts[idx + 1]);
 				float progress = frac;
-				const bool diagonal = structure && followsDiagonalRoad(mTileMap, pts, nearest);
+				const auto* road = dynamic_cast<const Road*>(structure);
+				const bool diagonal = road && nearest > 0 && nearest < segs &&
+					road->connectsDiagonally(pts[nearest - 1] - pts[nearest], pts[nearest + 1] - pts[nearest]);
 				if (diagonal)
 				{
 					// Cross the tile between edge midpoints, keeping the same travel time.
