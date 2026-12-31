@@ -99,13 +99,11 @@ After they're moved to a Warehouse, you'll need to have a Robot Command Center w
 
 **Q: There are mines that are distant from my colony that I can't place robots on. Why?**
 
-A: All robots and structures must be placed within the communications range of the Command Center or a Communications Tower. These are denoted on your minimap as a light blue circle.
-
-You can extend your communications range by building Communications Towers on the edges of your comm range.
+A: Press **R** or click the antenna beside the minimap to check the deposit. Robots can reach tiles inside the cyan Command Center boundary and the gold areas beyond it. Build Communications Towers to extend their reach or launch a Commsat for planet-wide coverage.
 
 **Q: I've built Comm. Towers far away from my colony but I can't place structures, only robots. Why?**
 
-A: Structures must be built within the comm range of a Command Center. This is the large comm circle on your minimap.
+A: Most buildings need to be inside the cyan Command Center boundary. Towers and satellites extend robot coverage only. Press **R** and point at a tile to check its range.
 
 **Q: I have a question that's not answered here. How can I get help?**
 

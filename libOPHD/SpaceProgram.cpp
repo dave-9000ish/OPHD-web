@@ -78,11 +78,11 @@ std::string_view SpaceProgram::satelliteDescription(SatelliteType type)
 	switch (type)
 	{
 	case SatelliteType::Commsat:
-		return "Provides global planetary communications across the entire map.";
+		return "Robots can work anywhere on the planet.";
 	case SatelliteType::SolarPowerSat:
-		return "+250 energy each (+500 per operational Receiver Array, up to 4 sats).";
+		return "+250 energy each. First 4 add +500 per active Receiver Array.";
 	case SatelliteType::SurveySat:
-		return "+2 colony morale each (capped at +6 morale).";
+		return "+2 morale each, up to +6.";
 	}
 
 	return {};

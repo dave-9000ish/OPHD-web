@@ -3,11 +3,14 @@
 #include <libControls/ControlContainer.h>
 #include <libControls/ToolTip.h>
 
+#include <NAS2D/Renderer/Color.h>
+#include <NAS2D/Resource/Image.h>
+
+#include <array>
+
 
 namespace NAS2D
 {
-	enum class MouseButton;
-	class Image;
 	template <typename BaseType> struct Point;
 	template <typename BaseType> struct Vector;
 }
@@ -23,10 +26,11 @@ class ResourceInfoBar : public ControlContainer
 {
 public:
 	ResourceInfoBar(const StorableResources& resources, const StructureManager& structureManager, const PopulationModel& population, const Morale& morale, const RobotPool& robotPool, const int& food);
-	~ResourceInfoBar() override;
 
-	bool isResourcePanelVisible() const;
-	bool isPopulationPanelVisible() const;
+	bool isResourcePanelVisible() const { return mResourcePanel.visible(); }
+	bool isPopulationPanelVisible() const { return mPopulationPanel.visible(); }
+	bool onClick(NAS2D::Point<int> position);
+	void updateHover(NAS2D::Point<int> position);
 
 	void ignoreGlow(const bool ignore);
 
@@ -37,11 +41,18 @@ public:
 	void update() override;
 	void draw(NAS2D::Renderer& renderer) const override;
 
-protected:
-	void onMouseDown(NAS2D::MouseButton button, NAS2D::Point<int> position);
-	void onMouseMove(NAS2D::Point<int> position, NAS2D::Vector<int> relative);
-
 private:
+	struct PanelToggle
+	{
+		enum class State { Hidden, Preview, Pinned, Dismissed };
+		State state = State::Hidden;
+
+		bool pinned() const { return state == State::Pinned; }
+		bool visible() const { return pinned() || state == State::Preview; }
+		void toggle() { state = pinned() ? State::Dismissed : State::Pinned; }
+		void hover(bool inside);
+	};
+
 	const StorableResources& mResourcesCount;
 	const StructureManager& mStructureManager;
 	const PopulationModel& mPopulationModel;
@@ -50,6 +61,10 @@ private:
 	const int& mFood;
 
 	const NAS2D::Image& mUiIcons;
+
+	static constexpr int PinSize = 16;
+	std::array<NAS2D::Color, 2 * PinSize * PinSize> mPinPixels{};
+	const NAS2D::Image mPinIcons{mPinPixels.data(), sizeof(NAS2D::Color), {2 * PinSize, PinSize}};
 
 	// Bare Control's use for ToolTips
 	Control mTooltipRobots;
@@ -61,9 +76,7 @@ private:
 
 	ToolTip mToolTip;
 
-	bool mPinResourcePanel = false;
-	bool mPinPopulationPanel = false;
-	bool mHoverResourcePanel = false;
-	bool mHoverPopulationPanel = false;
+	PanelToggle mResourcePanel;
+	PanelToggle mPopulationPanel;
 	bool mIgnoreGlow = false;
 };

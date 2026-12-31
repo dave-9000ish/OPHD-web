@@ -7,6 +7,7 @@
 #include "../MapObjects/MapObject.h"
 #include "../MapObjects/Structure.h"
 #include "../CacheFont.h"
+#include "../Constants/UiConstants.h"
 #include "../CacheImage.h"
 #include "../Map/LandingSurvey.h"
 
@@ -40,7 +41,8 @@ namespace {
 	const std::map<Tile::Overlay, NAS2D::Color> OverlayColors =
 	{
 		{Tile::Overlay::None, NAS2D::Color::Normal},
-		{Tile::Overlay::Communications, {125, 200, 255}},
+		{Tile::Overlay::Command, {125, 215, 255}},
+		{Tile::Overlay::Communications, {255, 203, 107}},
 		{Tile::Overlay::Connectedness, NAS2D::Color::Green},
 		{Tile::Overlay::TruckingRoutes, NAS2D::Color::Orange},
 		{Tile::Overlay::Police, NAS2D::Color::Red}
@@ -49,7 +51,8 @@ namespace {
 	const std::map<Tile::Overlay, NAS2D::Color> OverlayHighlightColors =
 	{
 		{Tile::Overlay::None, NAS2D::Color{232, 244, 255}},
-		{Tile::Overlay::Communications, {100, 180, 230}},
+		{Tile::Overlay::Command, {100, 180, 230}},
+		{Tile::Overlay::Communications, {255, 181, 73}},
 		{Tile::Overlay::Connectedness, NAS2D::Color{71, 224, 146}},
 		{Tile::Overlay::TruckingRoutes, NAS2D::Color{125, 200, 255}},
 		{Tile::Overlay::Police, NAS2D::Color{100, 180, 230}}
@@ -58,11 +61,22 @@ namespace {
 	const std::map<Tile::Overlay, NAS2D::Color> ClassicOverlayHighlightColors =
 	{
 		{Tile::Overlay::None, NAS2D::Color{125, 200, 255}},
-		{Tile::Overlay::Communications, {100, 180, 230}},
+		{Tile::Overlay::Command, {100, 180, 230}},
+		{Tile::Overlay::Communications, {255, 181, 73}},
 		{Tile::Overlay::Connectedness, NAS2D::Color{71, 224, 146}},
 		{Tile::Overlay::TruckingRoutes, NAS2D::Color{125, 200, 255}},
 		{Tile::Overlay::Police, NAS2D::Color{100, 180, 230}}
 	};
+
+
+	// Both placement rules use surface coordinates, even underground.
+	Tile::Overlay rangeAt(const TileMap& map, NAS2D::Point<int> point, bool globalComms)
+	{
+		if (!map.area().contains(point)) { return Tile::Overlay::None; }
+		const auto overlay = map.getTile({point, 0}).overlay();
+		if (overlay == Tile::Overlay::Command) { return overlay; }
+		return globalComms ? Tile::Overlay::Communications : overlay;
+	}
 
 
 	const NAS2D::Color& overlayColor(Tile::Overlay overlay, bool isHighlighted, bool useSeamless)
@@ -804,6 +818,11 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 		}
 	};
 
+	const auto terrainColor = [&](const Tile& tile, bool highlighted) {
+		const auto overlay = mShowRange ? rangeAt(mTileMap, tile.xy(), mGlobalComms) : tile.overlay();
+		return overlayColor(overlay, highlighted, useSeamless);
+	};
+
 	const auto viewRect = mMapView.viewTileRect();
 	// Pass 1: draw all non-Dozed terrain tiles (water, coastal shelves, wilderness rock/tundra/shorelines)
 	for (const auto tilePosition : NAS2D::PointInRectangleRange{viewRect})
@@ -817,7 +836,7 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 			const auto position = mOriginPixelPosition - TileDrawOffset + NAS2D::Vector{(offset.x - offset.y) * TileSize.x / 2, (offset.x + offset.y) * TileSize.y / 2};
 			const bool isTileHighlighted = tilePosition == mMouseTilePosition;
 
-			drawSeamlessTerrain(tilePosition, tile, position, overlayColor(tile.overlay(), isTileHighlighted, useSeamless));
+			drawSeamlessTerrain(tilePosition, tile, position, terrainColor(tile, isTileHighlighted));
 		}
 	}
 
@@ -845,7 +864,7 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 				const auto offset = tilePosition - viewRect.position;
 				const auto position = mOriginPixelPosition - TileDrawOffset + NAS2D::Vector{(offset.x - offset.y) * TileSize.x / 2, (offset.x + offset.y) * TileSize.y / 2};
 				const bool isTileHighlighted = tilePosition == mMouseTilePosition;
-				renderer.drawSubImage(*mTerraformOverlay, position, NAS2D::Rectangle{{vWallMask * TileDrawSize.x, 6 * TileDrawSize.y}, TileDrawSize}, overlayColor(tile.overlay(), isTileHighlighted, useSeamless));
+				renderer.drawSubImage(*mTerraformOverlay, position, NAS2D::Rectangle{{vWallMask * TileDrawSize.x, 6 * TileDrawSize.y}, TileDrawSize}, terrainColor(tile, isTileHighlighted));
 			}
 		}
 	}
@@ -862,7 +881,7 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 			const auto position = mOriginPixelPosition - TileDrawOffset + NAS2D::Vector{(offset.x - offset.y) * TileSize.x / 2, (offset.x + offset.y) * TileSize.y / 2};
 			const bool isTileHighlighted = tilePosition == mMouseTilePosition;
 
-			drawSeamlessTerrain(tilePosition, tile, position, overlayColor(tile.overlay(), isTileHighlighted, useSeamless));
+			drawSeamlessTerrain(tilePosition, tile, position, terrainColor(tile, isTileHighlighted));
 		}
 	}
 
@@ -911,7 +930,7 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 						if (wetNb(0, -1)) { wetMask |= 8; }
 						if (wetMask != 0)
 						{
-							renderer.drawSubImage(*mTerraformOverlay, position, NAS2D::Rectangle{{wetMask * TileDrawSize.x, 5 * TileDrawSize.y}, TileDrawSize}, overlayColor(tile.overlay(), isTileHighlighted, useSeamless));
+							renderer.drawSubImage(*mTerraformOverlay, position, NAS2D::Rectangle{{wetMask * TileDrawSize.x, 5 * TileDrawSize.y}, TileDrawSize}, terrainColor(tile, isTileHighlighted));
 						}
 					}
 					drawStructureEffects(renderer, *structure, position, tilePosition, tSec, mShowIntegrityBars, mAmbientEffects);
@@ -1010,6 +1029,8 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 			}
 		}
 	}
+
+	if (mShowRange) { drawRange(renderer); }
 
 	// Subtle Factorio-style hover diamond outline & soft neighbor grid ticks (seamless mode only)
 	if (useSeamless && isMouseOverTile() && mDragPreviewTiles.empty() && mTileMap.getTile(mouseTilePosition()).excavated())
@@ -1295,6 +1316,8 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 		renderer.clipRectClear();
 	}
 
+	if (mShowRange) { drawRangeLabel(renderer); }
+
 	if (!mDragPreviewBadge.empty())
 	{
 		const auto& font = getFontBold();
@@ -1318,6 +1341,57 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 		drawAmbientDustMotes(renderer, mRect, tSec, mSurfaceDustTint);
 		renderer.clipRectClear();
 	}
+}
+
+
+void DetailMap::drawRange(NAS2D::Renderer& renderer) const
+{
+	const auto view = mMapView.viewTileRect();
+	for (const auto point : NAS2D::PointInRectangleRange{view})
+	{
+		const auto range = rangeAt(mTileMap, point, mGlobalComms);
+		if (range == Tile::Overlay::None) { continue; }
+
+		const auto offset = point - view.position;
+		const auto top = mOriginPixelPosition + NAS2D::Vector{(offset.x - offset.y) * TileSize.x / 2, (offset.x + offset.y) * TileSize.y / 2};
+		const auto right = top + NAS2D::Vector{TileSize.x / 2, TileSize.y / 2};
+		const auto bottom = top + NAS2D::Vector{0, TileSize.y};
+		const auto left = top + NAS2D::Vector{-TileSize.x / 2, TileSize.y / 2};
+
+		const auto edge = [&](NAS2D::Vector<int> step, NAS2D::Point<int> a, NAS2D::Point<int> b) {
+			const auto neighbor = rangeAt(mTileMap, point + step, mGlobalComms);
+			if (neighbor == range || neighbor == Tile::Overlay::Command) { return; }
+			const auto color = range == Tile::Overlay::Command ? constants::CommandRangeColor : constants::RobotRangeColor;
+			const auto pixel = NAS2D::Vector{0, 1};
+			renderer.drawLine(a - pixel, b - pixel, NAS2D::Color::Black);
+			renderer.drawLine(a, b, color);
+			renderer.drawLine(a + pixel, b + pixel, color);
+		};
+		edge({0, -1}, top, right);
+		edge({1, 0}, right, bottom);
+		edge({0, 1}, bottom, left);
+		edge({-1, 0}, left, top);
+	}
+}
+
+
+void DetailMap::drawRangeLabel(NAS2D::Renderer& renderer) const
+{
+	const auto hovered = isMouseOverTile();
+	const auto point = hovered ? mMouseTilePosition : mMapView.viewTileRect().center();
+	const auto range = rangeAt(mTileMap, point, mGlobalComms);
+	const auto color = range == Tile::Overlay::Command ? constants::CommandRangeColor :
+		range == Tile::Overlay::Communications ? constants::RobotRangeColor : NAS2D::Color::White;
+	const std::string location = hovered ? "Tile " : "Center ";
+	const auto label = location + std::to_string(point.x) + ", " + std::to_string(point.y) +
+		(range == Tile::Overlay::Command ? "   Command Center + robot range" :
+			range == Tile::Overlay::Communications ? "   Robot range only" : "   Out of range");
+	const auto& font = getFontBold();
+	const auto width = font.width(label) + 24;
+	const auto box = NAS2D::Rectangle<int>{{mRect.center().x - width / 2, mRect.position.y + 8}, {width, font.height() + 10}};
+	renderer.drawBoxFilled(box, NAS2D::Color{14, 22, 34, 240});
+	renderer.drawBox(box, color);
+	renderer.drawText(font, label, box.position + NAS2D::Vector{12, 5}, color);
 }
 
 

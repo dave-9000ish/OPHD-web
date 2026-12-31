@@ -485,6 +485,7 @@ void MapViewState::load(SavedGameFile& savedGameFile)
 	readTurns(root->firstChildElement("turns"));
 
 	readMoraleChanges(root->firstChildElement("morale_change"));
+	mPopulationPanel.refreshMorale();
 
 	updateConnectedness();
 

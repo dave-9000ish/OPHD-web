@@ -176,16 +176,16 @@ namespace
 	}
 
 
-	StringTable commTowerStringTable(const Structure& structure, const StructureManager& structureManager)
+	StringTable commRangeStringTable(const Structure& structure, const StructureManager& structureManager)
 	{
 		StringTable stringTable(2, 1);
 
-		stringTable[{0, 0}].text = "Communication Range:";
+		stringTable[{0, 0}].text = structure.isCommand() ? "Building range [R]:" : "Robot range [R]:";
 
 		const auto baseRange = structure.commRange();
 		const auto effectiveRange = structureManager.effectiveCommRange(structure);
 		const auto bonus = effectiveRange - baseRange;
-		stringTable[{1, 0}].text = std::to_string(effectiveRange);
+		stringTable[{1, 0}].text = std::to_string(effectiveRange) + " tiles";
 		if (bonus > 0)
 		{
 			stringTable[{1, 0}].text += " (+" + std::to_string(bonus) + " research)";
@@ -410,7 +410,7 @@ namespace
 	{
 		const auto structureId = structure.structureId();
 
-		if (structureId == StructureID::CommTower) { return commTowerStringTable(structure, structureManager); }
+		if (structure.isCommand() || structureId == StructureID::CommTower) { return commRangeStringTable(structure, structureManager); }
 		if (structureId == StructureID::RobotCommand) { return robotCommandStringTable(structure, structureManager); }
 		if (structureId == StructureID::MassDriver) { return massDriverStringTable(structure); }
 		if (const auto* maintenance = dynamic_cast<const MaintenanceFacility*>(&structure)) { return maintenanceFacilityStringTable(*maintenance); }

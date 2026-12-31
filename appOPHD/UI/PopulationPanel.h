@@ -4,10 +4,10 @@
 
 #include <NAS2D/Renderer/RectangleSkin.h>
 
+#include <string>
 #include <vector>
 
 
-struct MoraleChangeEntry;
 class ColonyHistory;
 class PopulationModel;
 class PopulationPool;
@@ -29,6 +29,7 @@ public:
 	void chapCapacity(int val) { mChapCapacity = val; }
 	void openAirWorld(bool val) { mOpenAirWorld = val; }
 
+	void refreshMorale();
 	void crimeRate(int val) { mCrimeRate = val; }
 	int crimeRate() const { return mCrimeRate; }
 	void colonyHistory(const ColonyHistory* history) { mColonyHistory = history; }
@@ -40,7 +41,12 @@ private:
 	const NAS2D::Image& mIcons;
 	NAS2D::RectangleSkin mSkin;
 
-	std::vector<MoraleChangeEntry> mMoraleChangeReasons;
+	struct MoraleRow
+	{
+		std::vector<std::string> lines;
+		int value;
+	};
+	std::vector<MoraleRow> mMoraleRows;
 
 	const PopulationModel& mPopulationModel;
 	const PopulationPool& mPopulationPool;
@@ -52,4 +58,5 @@ private:
 	bool mOpenAirWorld{false};
 	int mCrimeRate{0};
 	int mPopulationPanelWidth{0};
+	int mMinimumHeight{0};
 };

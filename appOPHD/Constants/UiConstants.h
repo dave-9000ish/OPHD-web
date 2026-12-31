@@ -19,6 +19,9 @@ namespace constants
 
 	const NAS2D::Color SecondaryColor{185, 185, 0};
 
+	inline constexpr NAS2D::Color CommandRangeColor{84, 231, 255};
+	inline constexpr NAS2D::Color RobotRangeColor{255, 200, 79};
+
 	const NAS2D::Color HighlightColor{0, 185, 185, 100};
 
 	const NAS2D::Color PrimaryTextColor{PrimaryColor};

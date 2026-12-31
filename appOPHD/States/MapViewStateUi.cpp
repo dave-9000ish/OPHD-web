@@ -482,6 +482,7 @@ void MapViewState::clearOverlays()
 {
 	clearOverlay(mTruckRouteOverlay);
 	clearOverlay(mConnectednessOverlay);
+	clearOverlay(mCommandRangeOverlay);
 	clearOverlay(mCommRangeOverlay);
 	clearOverlay(mPoliceOverlays[static_cast<std::size_t>(mMapView->currentDepth())]);
 }
@@ -534,9 +535,17 @@ void MapViewState::onToggleCommRangeOverlay()
 		mBtnToggleConnectedness.toggle(false);
 		mBtnTogglePoliceOverlay.toggle(false);
 
-		setOverlay(mCommRangeOverlay, Tile::Overlay::Communications);
+		showCommRangeOverlay();
 	}
 }
+
+
+void MapViewState::showCommRangeOverlay()
+{
+	setOverlay(mCommRangeOverlay, Tile::Overlay::Communications);
+	setOverlay(mCommandRangeOverlay, Tile::Overlay::Command);
+}
+
 
 void MapViewState::onTogglePoliceOverlay()
 {

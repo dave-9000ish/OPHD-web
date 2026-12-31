@@ -132,14 +132,14 @@ namespace constants
 	const std::string ToolTipBtnTurns = "Next turn";
 	const std::string ToolTipBtnHeightmap = "Terrain Height Map";
 	const std::string ToolTipBtnConnectedness = "Tube Connection Overlay";
-	const std::string ToolTipBtnCommRange = "Communications Range Overlay";
+	const std::string ToolTipBtnCommRange = "Command Center and robot range [R]";
 	const std::string ToolTipBtnRoutes = "Ore Haul Routes Overlay";
 	const std::string ToolTipBtnPolice = "Police Coverage Overlay";
-	const std::string ToolTipRefinedResources = "Breakdown of storage levels for Smelted Resources";
+	const std::string ToolTipRefinedResources = "Click to pin or dismiss resource details";
 	const std::string ToolTipResourceStorage = "Smelted Resources Storage. Current Level / Capacity";
 	const std::string ToolTipFoodStorage = "Food Storage. Current Level / Capacity";
 	const std::string ToolTipEnergy = "Energy Availability. Available / Total Production";
-	const std::string ToolTipPopulation = "Population and Morale details";
+	const std::string ToolTipPopulation = "Click to pin or dismiss population and morale details";
 	const std::string ToolTipCurrentTurns = "Current turn count";
 	const std::string ToolTipSystemMenu = "System Menu";
 	const std::string ToolTipStandardLab = "Standard Lab";
@@ -178,7 +178,7 @@ namespace constants
 	const std::string AlertMaxDigDepth = "The maximum digging depth for this planet has already been reached.";
 	const std::string AlertStructureInWay = "A " + Robodigger + " cannot be placed on a Structure.";
 
-	const std::string AlertOutOfCommRange = "The selected tile is out of communications range.";
+	const std::string AlertOutOfCommRange = "Your robots cannot reach this tile. Press R to see their range.";
 
 	const std::string AlertLanderLocation = "Lander Location";
 
@@ -186,7 +186,7 @@ namespace constants
 	const std::string AlertLanderTerrain = "Landers cannot be placed on Impassable Terrain.";
 	const std::string AlertLanderCommRange = "Landers must be placed within communications range.";
 
-	const std::string AlertStructureOutOfRange = "Cannot build structures outside of Command Center communications range.";
+	const std::string AlertStructureOutOfRange = "This building needs to be within Command Center range. Press R to see the boundary.";
 	const std::string AlertStructureTileObstructed = "The selected tile already has a structure on it. You must bulldoze the existing structure in order to build here.";
 	const std::string AlertStructureTileMapObject = "The selected tile is occupied by another object.";
 	const std::string AlertStructureTerrain = "The selected tile is not bulldozed. Structures can only be built on bulldozed tiles.";
