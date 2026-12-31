@@ -169,7 +169,7 @@ void MaintenanceFacility::repairStructure(Structure* structure)
 		++mAssignedPersonnel;
 		if (structure->integrityLevel() >= IntegrityLevel::Worn)
 		{
-			structure->integrity(100);
+			structure->completeRepair();
 			structure->enable();
 		}
 		else
@@ -185,12 +185,7 @@ void MaintenanceFacility::repairStructure(Structure* structure)
 
 		--mMaterialsLevel;
 		++mAssignedPersonnel;
-		structure->integrity(100);
-
-		if (structure->isRoad())
-		{
-			structure->rebuild();
-		}
+		structure->completeRepair();
 	}
 }
 
