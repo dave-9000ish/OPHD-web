@@ -75,7 +75,7 @@ namespace
 
 	StringTable factoryProductionStringTable(const ProductionCost& productionCost, int turnsCompleted)
 	{
-		const auto totalCost = productionCost.resourceCost * productionCost.turnsToBuild;
+		const auto totalCost = productionCost.totalCost();
 
 		StringTable stringTable(2, 5);
 		stringTable.setColumnJustification(1, StringTable::Justification::Right);

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "TutorialHighlight.h"
+
 #include "../Map/PlanetaryHydrology.h"
 
 #include <libControls/Control.h>
@@ -20,6 +22,7 @@ class Tile;
 class TileMap;
 class MapView;
 class OreHaulRoutes;
+class LandingSurvey;
 
 
 class DetailMap : public Control
@@ -59,6 +62,8 @@ public:
 	void surfaceDustTint(NAS2D::Color tint) { mSurfaceDustTint = tint; }
 	void highlightTile(const MapCoordinate& coord, uint64_t durationMs = 4500);
 	void clearHighlight();
+	void landingSurvey(const LandingSurvey* survey) { mLandingSurvey = survey; }
+	void tutorialTarget(std::optional<MapCoordinate> target);
 
 	struct DragPreviewTile
 	{
@@ -75,6 +80,7 @@ protected:
 	void onResize() override;
 	void onMouseMove(NAS2D::Point<int> position, NAS2D::Vector<int> relative);
 
+	void drawLandingPreview(NAS2D::Renderer& renderer) const;
 	void drawGrid(NAS2D::Renderer& renderer) const;
 	void updateLayout(bool preserveCenter);
 
@@ -104,6 +110,9 @@ private:
 	float mTerraformWaterPct = 0.0f;
 	float mTerraformBiomassPct = 0.0f;
 	NAS2D::Color mSurfaceDustTint{215, 165, 128};
+	const LandingSurvey* mLandingSurvey = nullptr;
+	std::optional<MapCoordinate> mTutorialTarget;
+	TutorialHighlight mTileHighlight;
 	MapCoordinate mHighlightCoord{{-1, -1}, -1};
 	mutable NAS2D::Timer mHighlightTimer;
 	uint64_t mHighlightDurationMs{0};

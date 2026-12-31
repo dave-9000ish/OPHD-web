@@ -279,7 +279,7 @@ void MapViewState::unhideUi()
 	mBtnToggleAnimations.visible(true);
 	mBtnToggleClassicTerrain.visible(true);
 
-	mMapObjectPicker.show();
+	mMapObjectPicker.visible(!mLandingSurvey);
 
 	mGameOverDialog.enabled(true);
 	mGameOptionsDialog.enabled(true);
@@ -437,7 +437,7 @@ void MapViewState::drawUI()
 
 	mResourceInfoBar.update();
 	drawSystemButton();
-	drawPlacementBanner(renderer);
+	if (!mTutorialActive && !mLandingSurvey) { drawPlacementBanner(renderer); }
 
 	mNotificationArea.update();
 
@@ -454,6 +454,8 @@ void MapViewState::drawUI()
 
 	// Menus
 	mMapObjectPicker.update();
+	if (mLandingSurvey) { drawLandingSurvey(renderer); }
+	if (mTutorialActive && !modalUiElementDisplayed()) { drawTutorial(renderer); }
 
 	// Windows
 	mFileIoDialog.update();
@@ -689,7 +691,7 @@ void MapViewState::onDiggerSelectionDialog(Direction direction, Tile& tile)
 void MapViewState::onOpenSaveGameDialog()
 {
 	mGameOptionsDialog.hide();
-	mFileIoDialog.showSave(constants::SaveGamePath);
+	mFileIoDialog.showSave(constants::SaveGamePath, mTutorialActive);
 	updateModalActionButtons();
 }
 

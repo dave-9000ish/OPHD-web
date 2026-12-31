@@ -7,6 +7,10 @@
 #include "../MapObjects/MapObject.h"
 #include "../MapObjects/Structure.h"
 #include "../CacheFont.h"
+#include "../CacheImage.h"
+#include "../Map/LandingSurvey.h"
+
+#include <libOPHD/MapObjects/OreDeposit.h>
 
 #include <libOPHD/EnumStructureID.h>
 
@@ -518,6 +522,16 @@ void DetailMap::update()
 			tile.mapObject()->updateAnimation();
 		}
 	}
+}
+
+
+void DetailMap::tutorialTarget(std::optional<MapCoordinate> target)
+{
+	if (target && (!mTutorialTarget || target->xy != mTutorialTarget->xy || target->z != mTutorialTarget->z))
+	{
+		mTileHighlight.restart();
+	}
+	mTutorialTarget = target;
 }
 
 
@@ -1185,25 +1199,27 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 		}
 	}
 
-	// Highlight target tile from "Take Me There" with pulsing red diamond border
-	if (mHighlightActive && mHighlightCoord.z == mMapView.currentDepth() && viewRect.contains(mHighlightCoord.xy))
+	if (mLandingSurvey && currentDepth == 0) { drawLandingPreview(renderer); }
+
+	const auto target = mTutorialTarget.value_or(mHighlightCoord);
+	if ((mTutorialTarget || mHighlightActive) && target.z == mMapView.currentDepth() && viewRect.contains(target.xy))
 	{
 		const auto elapsed = mHighlightTimer.elapsedTicks().milliseconds;
-		if (elapsed >= mHighlightDurationMs)
+		if (!mTutorialTarget && elapsed >= mHighlightDurationMs)
 		{
 			mHighlightActive = false;
 		}
 		else
 		{
-			const float fade = (elapsed > mHighlightDurationMs - 1000)
+			const float fade = (!mTutorialTarget && elapsed + 1000 > mHighlightDurationMs)
 				? (static_cast<float>(mHighlightDurationMs - elapsed) / 1000.0f)
 				: 1.0f;
 			const float pulse = 0.65f + 0.35f * static_cast<float>(std::sin(tSec * 7.0));
 			const uint8_t alpha = static_cast<uint8_t>(std::clamp(fade * pulse * 255.0f, 0.0f, 255.0f));
-			const NAS2D::Color redMain{255, 72, 72, alpha};
-			const NAS2D::Color redGlow{255, 120, 120, static_cast<uint8_t>(alpha / 2)};
+			const auto [expansion, border] = mTutorialTarget ? mTileHighlight.frame() : TutorialHighlight::Frame{0, {255, 72, 72, alpha}};
+			const auto outerBorder = mTutorialTarget ? NAS2D::Color{35, 24, 8, border.alpha} : NAS2D::Color{255, 120, 120, static_cast<uint8_t>(alpha / 2)};
 
-			const auto offset = mHighlightCoord.xy - viewRect.position;
+			const auto offset = target.xy - viewRect.position;
 			const auto topPt = mOriginPixelPosition + NAS2D::Vector{(offset.x - offset.y) * TileSize.x / 2, (offset.x + offset.y) * TileSize.y / 2};
 			const auto rightPt = topPt + NAS2D::Vector{TileSize.x / 2, TileSize.y / 2};
 			const auto bottomPt = topPt + NAS2D::Vector{0, TileSize.y};
@@ -1221,21 +1237,22 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 				renderer.drawLine(l, t, col);
 			};
 
-			drawDiamond({0, 0}, redMain);
-			drawDiamond({2, 1}, redMain);
-			drawDiamond({4, 2}, redGlow);
+			const auto padding = NAS2D::Vector{expansion * 2, expansion};
+			drawDiamond(padding, border);
+			drawDiamond(padding + NAS2D::Vector{2, 1}, border);
+			drawDiamond(padding + NAS2D::Vector{4, 2}, outerBorder);
 
 			// Corner brackets framing the building footprint
-			const NAS2D::Rectangle<int> box{{topPt.x - 44, topPt.y - 26}, {88, 72}};
+			const auto box = NAS2D::Rectangle<int>{{topPt.x - 44, topPt.y - 26}, {88, 72}}.inset(-expansion);
 			constexpr int arm = 12;
-			renderer.drawLine(box.position, box.position + NAS2D::Vector{arm, 0}, redMain);
-			renderer.drawLine(box.position, box.position + NAS2D::Vector{0, arm}, redMain);
-			renderer.drawLine(box.crossXPoint(), box.crossXPoint() + NAS2D::Vector{-arm, 0}, redMain);
-			renderer.drawLine(box.crossXPoint(), box.crossXPoint() + NAS2D::Vector{0, arm}, redMain);
-			renderer.drawLine(box.crossYPoint(), box.crossYPoint() + NAS2D::Vector{arm, 0}, redMain);
-			renderer.drawLine(box.crossYPoint(), box.crossYPoint() + NAS2D::Vector{0, -arm}, redMain);
-			renderer.drawLine(box.endPoint(), box.endPoint() + NAS2D::Vector{-arm, 0}, redMain);
-			renderer.drawLine(box.endPoint(), box.endPoint() + NAS2D::Vector{0, -arm}, redMain);
+			renderer.drawLine(box.position, box.position + NAS2D::Vector{arm, 0}, border);
+			renderer.drawLine(box.position, box.position + NAS2D::Vector{0, arm}, border);
+			renderer.drawLine(box.crossXPoint(), box.crossXPoint() + NAS2D::Vector{-arm, 0}, border);
+			renderer.drawLine(box.crossXPoint(), box.crossXPoint() + NAS2D::Vector{0, arm}, border);
+			renderer.drawLine(box.crossYPoint(), box.crossYPoint() + NAS2D::Vector{arm, 0}, border);
+			renderer.drawLine(box.crossYPoint(), box.crossYPoint() + NAS2D::Vector{0, -arm}, border);
+			renderer.drawLine(box.endPoint(), box.endPoint() + NAS2D::Vector{-arm, 0}, border);
+			renderer.drawLine(box.endPoint(), box.endPoint() + NAS2D::Vector{0, -arm}, border);
 		}
 	}
 
@@ -1340,4 +1357,73 @@ void DetailMap::updateMousePosition(NAS2D::Point<int> position)
 void DetailMap::onMouseMove(NAS2D::Point<int> position, NAS2D::Vector<int> /*relative*/)
 {
 	updateMousePosition(position);
+}
+
+
+void DetailMap::drawLandingPreview(NAS2D::Renderer& renderer) const
+{
+	const auto& survey = *mLandingSurvey;
+	const auto view = mMapView.viewTileRect();
+	const auto tileTop = [&](NAS2D::Point<int> tile) {
+		const auto delta = tile - view.position;
+		return mOriginPixelPosition + NAS2D::Vector{(delta.x - delta.y) * TileSize.x / 2, (delta.x + delta.y) * TileSize.y / 2};
+	};
+	const auto outline = [&](NAS2D::Point<int> tile, NAS2D::Color color) {
+		if (!view.contains(tile)) { return; }
+		const auto top = tileTop(tile);
+		const auto left = top + NAS2D::Vector{-TileSize.x / 2, TileSize.y / 2};
+		const auto right = top + TileSize / 2;
+		const auto bottom = top + NAS2D::Vector{0, TileSize.y};
+		renderer.drawLine(top, right, color);
+		renderer.drawLine(right, bottom, color);
+		renderer.drawLine(bottom, left, color);
+		renderer.drawLine(left, top, color);
+	};
+
+	constexpr NAS2D::Color gold{255, 216, 96};
+	if (survey.site)
+	{
+		const auto& site = *survey.site;
+		for (const auto offset : DirectionScan3x3)
+		{
+			outline(site.center + offset, site.obstruction ? NAS2D::Color{255, 104, 90} : NAS2D::Color{102, 222, 248});
+		}
+		if (!site.obstruction)
+		{
+			for (const auto& [offset, id] : seed::Structures)
+			{
+				const auto tile = site.center + offset;
+				if (!view.contains(tile)) { continue; }
+				const bool tube = id == StructureID::Tube;
+				const auto image = tube ? "structures/tubes.png" :
+					id == StructureID::CommandCenter ? "structures/command_center.png" :
+					id == StructureID::SeedSmelter ? "structures/seed_smelter.png" :
+					id == StructureID::SeedFactory ? "structures/seed_factory.png" : "structures/seed_1.png";
+				const auto position = tileTop(tile) - TileDrawOffset - NAS2D::Vector{0, tube ? 0 : 64};
+				renderer.drawSubImage(getImage(image), position, NAS2D::Rectangle<int>{{0, 0}, {128, tube ? 64 : 128}}, NAS2D::Color{170, 235, 255, 174});
+			}
+			if (survey.mode == LandingSurvey::Mode::Manual && view.contains(site.center))
+			{
+				const auto position = tileTop(site.center) - TileDrawOffset - NAS2D::Vector{0, 64};
+				renderer.drawImage(getImage("structures/seed_0.png"), position, 1.0f, NAS2D::Color{170, 235, 255, 174});
+			}
+			for (const auto& mine : site.mines)
+			{
+				outline(mine.deposit->location(), gold);
+			}
+		}
+	}
+
+	if (survey.mode != LandingSurvey::Mode::Suggested) { return; }
+	for (std::size_t i = 0; i < survey.suggestions.size(); ++i)
+	{
+		const auto center = survey.suggestions[i].center;
+		if (!view.contains(center)) { continue; }
+		const NAS2D::Rectangle<int> badge{tileTop(center) + NAS2D::Vector{-14, 12}, {28, 30}};
+		renderer.drawBoxFilled(badge, NAS2D::Color{14, 24, 36});
+		renderer.drawBox(badge, gold);
+		const auto label = std::to_string(i + 1);
+		const auto& font = getFontMediumBold();
+		renderer.drawText(font, label, badge.position + (badge.size - font.size(label)) / 2, gold);
+	}
 }

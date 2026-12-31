@@ -30,6 +30,10 @@ public:
 
 	void ignoreGlow(const bool ignore);
 
+	NAS2D::Rectangle<int> materialsArea() const { return mTooltipResourceBreakdown.area(); }
+	NAS2D::Rectangle<int> populationArea() const { return mTooltipPopulation.area(); }
+	NAS2D::Rectangle<int> foodAndPowerArea() const;
+
 	void update() override;
 	void draw(NAS2D::Renderer& renderer) const override;
 

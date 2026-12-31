@@ -29,6 +29,7 @@ public:
 	int getRouteCost(const MineFacility& mineFacility) const;
 	int getOreHaulCapacity(const MineFacility& mineFacility) const;
 
+	static int haulCapacity(int routeCost, int trucks);
 	void removeMine(const MineFacility& mineFacility);
 	void clear();
 

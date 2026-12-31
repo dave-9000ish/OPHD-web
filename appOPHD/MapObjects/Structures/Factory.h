@@ -37,8 +37,7 @@ public:
 public:
 	Factory(StructureID id, std::vector<ProductType> products, Tile& tile);
 
-	virtual void updateProduction();
-	void advanceBonusTurn();
+	void updateProduction(bool bonusTurn = false);
 
 	void resourcePool(const StorableResources* resources);
 

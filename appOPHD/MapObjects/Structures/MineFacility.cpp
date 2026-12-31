@@ -14,7 +14,6 @@
 
 namespace
 {
-	constexpr int BaseMineProductionRate{10};
 	constexpr int DeepCoreProductionRate{6};
 	constexpr int BaseMineExtensionTime{10};
 	constexpr int DeepCoreExtensionTime{15};
@@ -192,19 +191,19 @@ int MineFacility::assignedTrucks() const
 
 int MineFacility::maxTruckCount() const
 {
-	return mMaxTruckCount;
+	return MaxTruckCount;
 }
 
 
 void MineFacility::addTruck()
 {
-	mAssignedTrucks = std::clamp(mAssignedTrucks + 1, 1, mMaxTruckCount);
+	mAssignedTrucks = std::clamp(mAssignedTrucks + 1, 1, MaxTruckCount);
 }
 
 
 void MineFacility::removeTruck()
 {
-	mAssignedTrucks = std::clamp(mAssignedTrucks - 1, 1, mMaxTruckCount);
+	mAssignedTrucks = std::clamp(mAssignedTrucks - 1, 1, MaxTruckCount);
 }
 
 

@@ -60,8 +60,8 @@ protected:
 	void onAddTruck();
 	void onRemoveTruck();
 
-	void drawMineFacilityPane(NAS2D::Renderer& renderer, const NAS2D::Point<int>& origin) const;
-	void drawStatusPane(NAS2D::Renderer& renderer, const NAS2D::Point<int>& origin) const;
+	int drawMineFacilityPane(NAS2D::Renderer& renderer, const NAS2D::Point<int>& origin) const;
+	void drawHaulRoute(const NAS2D::Point<int>& origin, int labelWidth, NAS2D::Vector<int> valueSpacing) const;
 	void drawOreProductionPane(NAS2D::Renderer& renderer, const NAS2D::Point<int>& origin) const;
 
 private:

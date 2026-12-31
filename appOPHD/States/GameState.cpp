@@ -46,10 +46,10 @@ GameState::GameState(const std::string& savedGameFilename) :
 {}
 
 
-GameState::GameState(const PlanetAttributes& planetAttributes, Difficulty selectedDifficulty) :
+GameState::GameState(const PlanetAttributes& planetAttributes, Difficulty selectedDifficulty, GameMode mode) :
 	mStructureManager{NAS2D::Utility<StructureManager>::get()},
 	mReportsState{mStructureManager, {this, &GameState::onTakeMeThere}, {this, &GameState::onShowReports}, {this, &GameState::onHideReports}},
-	mMapViewState{*this, planetAttributes, selectedDifficulty, {this, &GameState::onQuit}},
+	mMapViewState{*this, planetAttributes, selectedDifficulty, mode, {this, &GameState::onQuit}},
 	mColonyShip{},
 	mFileIoDialog{{this, &GameState::onLoadGame}, {this, &GameState::onSaveGame}}
 {}
@@ -408,16 +408,22 @@ void GameState::onLoadGame(const std::string& saveGameName)
 void GameState::onSaveGame(const std::string& saveGameName)
 {
 	mFileIoDialog.hide();
-	auto saveGamePath = constants::SaveGamePath + saveGameName + ".xml";
-	SavedGameFile savedGameFile;
-	mMapViewState.save(savedGameFile);
+	try
+	{
+		const auto saveGamePath = constants::SaveGamePath + saveGameName + ".xml";
+		SavedGameFile savedGameFile;
+		mMapViewState.save(savedGameFile);
 
-	// Write out the XML file.
-	NAS2D::Xml::XmlMemoryBuffer buff;
-	savedGameFile.savedGameDocument().accept(&buff);
-
-	NAS2D::Utility<NAS2D::Filesystem>::get().writeFile(NAS2D::VirtualPath{saveGamePath}, buff.buffer());
-	syncWebPersistence();
+		NAS2D::Xml::XmlMemoryBuffer buff;
+		savedGameFile.savedGameDocument().accept(&buff);
+		NAS2D::Utility<NAS2D::Filesystem>::get().writeFile(NAS2D::VirtualPath{saveGamePath}, buff.buffer());
+		syncWebPersistence();
+		mMapViewState.onGameSaved();
+	}
+	catch (const std::exception& error)
+	{
+		doNonFatalErrorMessage("Save failed", error.what());
+	}
 }
 
 

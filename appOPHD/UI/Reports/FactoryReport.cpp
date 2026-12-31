@@ -202,7 +202,7 @@ void FactoryReport::fillLists()
 	{
 		lstFactoryList.addItem(factory);
 	}
-	checkFactoryActionControls();
+	refreshFactorySelection();
 }
 
 
@@ -230,7 +230,7 @@ void FactoryReport::fillFactoryList(ProductType type)
 		}
 	}
 
-	checkFactoryActionControls();
+	refreshFactorySelection();
 }
 
 
@@ -253,7 +253,7 @@ void FactoryReport::fillFactoryList(bool surface)
 		}
 	}
 
-	checkFactoryActionControls();
+	refreshFactorySelection();
 }
 
 
@@ -272,29 +272,35 @@ void FactoryReport::fillFactoryList(StructureState state)
 		}
 	}
 
-	if (!lstFactoryList.isEmpty()) { lstFactoryList.selectedIndex(0); }
-	checkFactoryActionControls();
+	refreshFactorySelection();
 }
 
 
-/**
- * Sets visibility for factory action controls.
- */
-void FactoryReport::checkFactoryActionControls()
+void FactoryReport::refreshFactorySelection()
 {
-	bool actionControlVisible = !lstFactoryList.isEmpty();
+	if (visible() && !lstFactoryList.isEmpty() && !lstFactoryList.isItemSelected())
+	{
+		lstFactoryList.selectedIndex(0);
+		return;
+	}
 
-	btnIdle.visible(actionControlVisible);
-	btnClearProduction.visible(actionControlVisible);
-	btnTakeMeThere.visible(actionControlVisible);
-	btnApply.visible(actionControlVisible);
-	const bool modeVisible = actionControlVisible && selectedFactory != nullptr && selectedFactory->isOperable();
-	chkContinuous.visible(modeVisible);
-	btnQtyMinus.visible(modeVisible);
-	btnQtyPlus.visible(modeVisible);
-	lstProducts.visible(actionControlVisible);
+	updateActionVisibility();
+}
 
-	if (actionControlVisible) { lstFactoryList.selectedIndex(0); }
+
+void FactoryReport::updateActionVisibility()
+{
+	const bool hasSelection = visible() && selectedFactory != nullptr;
+	btnIdle.visible(hasSelection);
+	btnClearProduction.visible(hasSelection);
+	btnTakeMeThere.visible(hasSelection);
+	lstProducts.visible(hasSelection);
+
+	const bool canEdit = hasSelection && selectedFactory->isOperable();
+	btnApply.visible(canEdit);
+	chkContinuous.visible(canEdit);
+	btnQtyMinus.visible(canEdit);
+	btnQtyPlus.visible(canEdit);
 }
 
 
@@ -358,14 +364,7 @@ void FactoryReport::onResize()
 void FactoryReport::onVisibilityChange(bool visible)
 {
 	Report::onVisibilityChange(visible);
-
-	checkFactoryActionControls();
-
-	const bool canEdit = visible && selectedFactory != nullptr && selectedFactory->isOperable();
-	btnApply.visible(canEdit);
-	chkContinuous.visible(canEdit);
-	btnQtyMinus.visible(canEdit);
-	btnQtyPlus.visible(canEdit);
+	refreshFactorySelection();
 }
 
 
@@ -509,11 +508,8 @@ void FactoryReport::onListSelectionChange()
 {
 	selectedFactory = lstFactoryList.selectedFactory();
 
-	if (!selectedFactory)
-	{
-		checkFactoryActionControls();
-		return;
-	}
+	updateActionVisibility();
+	if (!selectedFactory) { return; }
 
 	if (selectedFactory->structureId() == StructureID::SeedFactory) { factoryImage = &factorySeed; }
 	else if (selectedFactory->structureId() == StructureID::SurfaceFactory) { factoryImage = &factoryAboveGround; }
@@ -534,11 +530,6 @@ void FactoryReport::onListSelectionChange()
 	}
 	lstProducts.selectIf([productType = selectedFactory->productType()](const auto& item){ return item.userData == productType; });
 
-	const bool operable = selectedFactory->isOperable();
-	btnApply.visible(operable);
-	chkContinuous.visible(operable);
-	btnQtyMinus.visible(operable);
-	btnQtyPlus.visible(operable);
 	mContinuous = selectedFactory->isContinuousProduction();
 	mQueueCount = mContinuous ? 1 : selectedFactory->productionRemaining();
 	chkContinuous.checked(mContinuous);
@@ -585,24 +576,25 @@ void FactoryReport::drawDetailPane(NAS2D::Renderer& renderer) const
 	reportTheme::drawCard(renderer, headerCard, stateColor);
 
 	const auto startPoint = headerCard.position;
-	renderer.drawImage(*factoryImage, NAS2D::Point<int>{startPoint.x + 16, startPoint.y + 42});
+	const bool compact = btnIdle.position().x - startPoint.x < 420;
+	renderer.drawImage(*factoryImage, NAS2D::Point<int>{startPoint.x + 16, startPoint.y + 42}, compact ? 0.5f : 1.0f);
 	renderer.drawText(fontBigBold, selectedFactory->name(), NAS2D::Point<int>{startPoint.x + 16, startPoint.y + 8}, reportTheme::TextPrimary);
 
-	const auto infoX = startPoint.x + 164;
+	const auto infoX = startPoint.x + (compact ? 100 : 164);
 	renderer.drawText(fontMediumBold, "Status:", NAS2D::Point<int>{infoX, startPoint.y + 44}, reportTheme::TextSecondary);
 	renderer.drawText(fontMediumBold, selectedFactory->stateDescription(), NAS2D::Point<int>{infoX + fontMediumBold.width("Status:") + 10, startPoint.y + 44}, stateColor);
 
-	renderer.drawText(fontMediumBold, "Resources Required", NAS2D::Point<int>{infoX, startPoint.y + 76}, reportTheme::AccentCyan);
+	renderer.drawText(fontMediumBold, "Materials per unit", NAS2D::Point<int>{infoX, startPoint.y + 76}, reportTheme::AccentCyan);
 
-	const auto labelWidth = fontMediumBold.width("Resources Required") + 16;
+	const auto labelWidth = fontMediumBold.width("Materials per unit") + 16;
 
 	// MINERAL RESOURCES
-	const ProductionCost& productionCost = productCost(selectedFactory->productType());
+	const auto totalCost = productCost(selectedFactory->productType()).totalCost();
 	const std::array requiredResources{
-		std::pair{ResourceNamesRefined[0], productionCost.resourceCost.resources[0]},
-		std::pair{ResourceNamesRefined[1], productionCost.resourceCost.resources[1]},
-		std::pair{ResourceNamesRefined[2], productionCost.resourceCost.resources[2]},
-		std::pair{ResourceNamesRefined[3], productionCost.resourceCost.resources[3]},
+		std::pair{ResourceNamesRefined[0], totalCost.resources[0]},
+		std::pair{ResourceNamesRefined[1], totalCost.resources[1]},
+		std::pair{ResourceNamesRefined[2], totalCost.resources[2]},
+		std::pair{ResourceNamesRefined[3], totalCost.resources[3]},
 	};
 	auto pos = NAS2D::Point<int>{infoX, startPoint.y + 100};
 	for (auto [title, value] : requiredResources)

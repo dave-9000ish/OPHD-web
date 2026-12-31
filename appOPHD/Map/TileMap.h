@@ -4,6 +4,8 @@
 
 #include <NAS2D/Math/Vector.h>
 
+#include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 #include <array>
@@ -31,7 +33,7 @@ class TileMap
 public:
 	using OreDepositYields = std::array<int, 3>; // {low, med, high}
 
-	TileMap(const std::string& mapPath, int maxDepth, std::size_t oreDepositCount, const OreDepositYields& oreDepositYields, Difficulty difficulty = Difficulty::Medium);
+	TileMap(const std::string& mapPath, int maxDepth, std::size_t oreDepositCount, const OreDepositYields& oreDepositYields, Difficulty difficulty = Difficulty::Medium, std::optional<uint32_t> seed = std::nullopt);
 	TileMap(const std::string& mapPath, int maxDepth, Difficulty difficulty = Difficulty::Medium);
 	TileMap(const TileMap&) = delete;
 	TileMap& operator=(const TileMap&) = delete;

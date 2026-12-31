@@ -13,4 +13,6 @@ struct ProductionCost
 {
 	int turnsToBuild{0};
 	StorableResources resourceCost;
+
+	StorableResources totalCost() const { return resourceCost * turnsToBuild; }
 };

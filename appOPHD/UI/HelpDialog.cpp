@@ -39,7 +39,10 @@ namespace
 			"COLONY HANDBOOK",
 			"Getting Started",
 			"## First Colony Turn\n"
-			"- Place the SEED Lander on a flat surface tile near 2-3 ore deposits. Leave at least 4 tiles from the map edges and keep adjacent tiles clear.\n"
+			"- Choose Tutorial under New Game on the main menu for a guided landing on Mars. Save with F2 and resume from Continue.\n"
+			"- The landing survey favors short routes and a good supply of both common metals and common minerals. Use Choose manually to pick your own site.\n"
+			"- Gold outlines mark reachable ore. Open Details for first-level reserves and truck estimates on the two lowest-cost routes.\n"
+			"- Select Land here to place the SEED Lander. Keep the center four tiles from the edge and the 3x3 footprint clear of ore and impassable terrain.\n"
 			"- Advance the turn (Enter or Next Turn button) to deploy a 3x3 SEED cluster connected by Tubes:\n"
 			"  NW: SEED Power (+50 energy, unmanned)  |  NE: Command Center\n"
 			"  SW: SEED Factory (builds robots/trucks)  |  SE: SEED Smelter (refines ore)\n"
@@ -88,10 +91,10 @@ namespace
 			"Pre-Lander Checklist",
 			"## Ready for Colonists?\n"
 			"Check every item below before bringing Colonist Landers down from orbit:\n"
-			"- CHAP Facility operational and connected to the Command Center.\n"
+			"- CHAP Facility built and connected to the Command Center. It needs workers from your first lander.\n"
 			"- Positive power surplus with margin for upcoming buildings.\n"
-			"- At least one operational Agricultural Dome producing food.\n"
-			"- Air Shaft dug underground with at least one connected Residence.\n"
+			"- An Agricultural Dome ready for workers and enough food from Cargo Landers to feed the first crew.\n"
+			"- An Air Shaft with two connected Residential Facilities for each group of 50 colonists.\n"
 			"- Storage Tanks built before salvaging spent landers.\n"
 			"- Operational Warehouse ready for Trucks, Clothing, Medicine, Maintenance Parts, and overflow Robots.\n"
 			"\n"

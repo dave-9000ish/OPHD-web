@@ -173,6 +173,16 @@ void IconGrid::setSelectionByMeta(int selectionMetaValue)
 }
 
 
+NAS2D::Rectangle<int> IconGrid::itemArea(int meta) const
+{
+	for (Index i = 0; i < mIconItemList.size(); ++i)
+	{
+		if (mIconItemList[i].meta == meta) { return indexToArea(i); }
+	}
+	return {};
+}
+
+
 void IconGrid::headerTitle(std::string title)
 {
 	mHeaderTitle = std::move(title);

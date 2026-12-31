@@ -108,48 +108,6 @@ bool validLanderSite(Tile& tile)
 
 
 /**
- * Check landing site for obstructions such as mining beacons, structures,
- * robots, and impassable terrain.
- *
- * This is used for the SEED Lander only.
- *
- * \note	This function will trigger modal dialog boxes to alert
- *			the user as to why the landing site isn't suitable.
- */
-bool landingSiteSuitable(TileMap& tilemap, NAS2D::Point<int> position)
-{
-	for (const auto& offset : DirectionScan3x3)
-	{
-		const MapCoordinate checkPos{position + offset, 0};
-		if (!tilemap.isValidPosition(checkPos))
-		{
-			doAlertMessage(constants::AlertLanderLocation, constants::AlertSeedTerrain);
-			return false;
-		}
-		auto& tile = tilemap.getTile(checkPos);
-
-		if (tile.isImpassable())
-		{
-			doAlertMessage(constants::AlertLanderLocation, constants::AlertSeedTerrain);
-			return false;
-		}
-		else if (tile.oreDeposit())
-		{
-			doAlertMessage(constants::AlertLanderLocation, constants::AlertSeedOreDeposit);
-			return false;
-		}
-		else if (tile.mapObject())
-		{
-			// This is a case that should never happen. If it does, blow up loudly.
-			throw std::runtime_error("Tile obstructed by a MapObject other than a Mine.");
-		}
-	}
-
-	return true;
-}
-
-
-/**
  * Indicates that a given StructureID is a Lander of sorts.
  */
 bool structureIsLander(StructureID id)

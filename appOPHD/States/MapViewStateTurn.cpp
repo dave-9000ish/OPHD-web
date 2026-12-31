@@ -160,10 +160,6 @@ namespace
 
 void MapViewState::updatePopulation()
 {
-	auto foodProducers = mStructureManager.getStructures<FoodProduction>();
-	const auto& commandCenters = mStructureManager.getStructures<CommandCenter>();
-	foodProducers.insert(foodProducers.end(), commandCenters.begin(), commandCenters.end());
-
 	mMedicineSupplied = mPopulationModel.getPopulations().size() > 0 &&
 		pullProductFromWarehouses(mStructureManager, ProductType::PRODUCT_MEDICINE, 1) > 0;
 
@@ -180,7 +176,8 @@ void MapViewState::updatePopulation()
 			mResearchEffects.enrichedDiet
 		});
 
-	consumeFood(foodProducers, amountToConsume);
+	consumeFood(mStructureManager.getStructures<FoodProduction>(), amountToConsume);
+	mFood = std::max(0, mFood - amountToConsume);
 }
 
 
@@ -640,16 +637,11 @@ void MapViewState::updateFood()
 {
 	mFood = 0;
 
-	auto foodProducers = mStructureManager.getStructures<FoodProduction>();
-	const auto& command = mStructureManager.getStructures<CommandCenter>();
-
-	foodProducers.insert(foodProducers.begin(), command.begin(), command.end());
-
-	for (const auto* foodProdcer : foodProducers)
+	for (const auto* producer : mStructureManager.getStructures<FoodProduction>())
 	{
-		if (!foodProdcer->destroyed() && !foodProdcer->underConstruction())
+		if (!producer->destroyed() && !producer->underConstruction())
 		{
-			mFood += foodProdcer->foodLevel();
+			mFood += producer->foodLevel();
 		}
 	}
 }
@@ -657,7 +649,8 @@ void MapViewState::updateFood()
 
 void MapViewState::transferFoodToCommandCenter()
 {
-	const auto& foodProducers = mStructureManager.getStructures<FoodProduction>();
+	auto foodProducers = mStructureManager.getStructures<FoodProduction>();
+	std::erase_if(foodProducers, [](const auto* producer) { return producer->isCommand(); });
 	const auto& commandCenters = mStructureManager.getStructures<CommandCenter>();
 
 	auto foodProducerIterator = foodProducers.begin();
@@ -1502,11 +1495,12 @@ void MapViewState::nextTurn()
 	for (auto* factory : factories)
 	{
 		factory->updateProduction();
-		if (applyFactorySpeedBonus)
-		{
-			factory->advanceBonusTurn();
-		}
 		updatePlayerResources();
+		if (applyFactorySpeedBonus && factory->operational() && factory->productType() != ProductType::PRODUCT_NONE)
+		{
+			factory->updateProduction(true);
+			updatePlayerResources();
+		}
 		if (factory->isIdle() && factory->idleReason() == IdleReason::FactoryInsufficientResources)
 		{
 			if (factoriesShortOfResources == 0)
@@ -1679,6 +1673,7 @@ void MapViewState::nextTurn()
 	mMorale.commitMoraleChanges();
 
 	mTurnCount++;
+	refreshTutorial();
 	recordColonySnapshot();
 
 	mResourceInfoBar.ignoreGlow(false);

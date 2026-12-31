@@ -245,6 +245,10 @@ void MapViewState::save(SavedGameFile& savedGameFile)
 	auto* root = &savedGameFile.root();
 
 	root->linkEndChild(serializeProperties());
+	if (mTutorialActive && !tutorialComplete())
+	{
+		root->linkEndChild(new NAS2D::Xml::XmlElement("tutorial"));
+	}
 	mTileMap->serialize(root);
 	mMapView->serialize(root);
 	root->linkEndChild(mStructureManager.serialize());
@@ -370,6 +374,7 @@ void MapViewState::load(SavedGameFile& savedGameFile)
 
 	auto* root = &savedGameFile.root();
 
+	mTutorialActive = root->firstChildElement("tutorial") != nullptr;
 	NAS2D::Xml::XmlElement* map = root->firstChildElement("properties");
 	const auto dictionary = NAS2D::attributesToDictionary(*map);
 
@@ -483,6 +488,7 @@ void MapViewState::load(SavedGameFile& savedGameFile)
 
 	updateConnectedness();
 
+	updateResearch();
 	mStructureManager.updateEnergy();
 	mStructureManager.assignColonistsToResidences(mPopulationPool);
 
@@ -494,7 +500,6 @@ void MapViewState::load(SavedGameFile& savedGameFile)
 	mOreHaulRoutes->updateRoutes();
 	updateFood();
 	updatePlayerResources();
-	updateResearch();
 
 	if (!mMineTruckHintShown)
 	{

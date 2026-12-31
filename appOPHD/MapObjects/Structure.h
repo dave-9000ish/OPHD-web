@@ -152,7 +152,7 @@ public:
 
 	void forcedStateChange(StructureState, DisabledReason, IdleReason);
 
-	void rebuild();
+	void completeRepair();
 
 	virtual void processTurn(float decayReduction = 0.0f, float breakdownReduction = 0.0f);
 	virtual void think() {}

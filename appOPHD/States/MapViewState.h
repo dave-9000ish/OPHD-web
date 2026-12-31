@@ -25,6 +25,7 @@
 #include "../UI/RobotInspector.h"
 #include "../UI/StructureInspector.h"
 #include "../UI/TileInspector.h"
+#include "../UI/TutorialHighlight.h"
 #include "../UI/WarehouseInspector.h"
 #include "../UI/ResourceInfoBar.h"
 #include "../UI/RobotDeploymentSummary.h"
@@ -83,6 +84,7 @@ class Tile;
 class TileMap;
 class OreHaulRoutes;
 class MapView;
+class LandingSurvey;
 class DetailMap;
 class MiniMap;
 class NavControl;
@@ -93,6 +95,9 @@ class ColonyShip;
 class SavedGameFile;
 
 
+enum class GameMode { Standard, Tutorial };
+
+
 class MapViewState : public Wrapper
 {
 public:
@@ -100,7 +105,7 @@ public:
 
 public:
 	MapViewState(GameState& gameState, SavedGameFile& saveGameFile, EventDelegate quitHandler);
-	MapViewState(GameState& gameState, const PlanetAttributes& planetAttributes, Difficulty selectedDifficulty, EventDelegate quitHandler);
+	MapViewState(GameState& gameState, const PlanetAttributes& planetAttributes, Difficulty selectedDifficulty, GameMode mode, EventDelegate quitHandler);
 	~MapViewState() override;
 
 	void mapChangedHandler(EventDelegate newMapChangedHandler) { mMapChangedHandler = newMapChangedHandler; }
@@ -122,6 +127,7 @@ public:
 	State* update() override;
 
 	void save(SavedGameFile&);
+	void onGameSaved();
 
 private:
 	void onDeactivate() override;
@@ -142,6 +148,20 @@ private:
 	void onInspectTile(Tile& tile);
 
 	void onClickMap();
+
+	void startLandingSurvey();
+	void showSuggestedSite(std::size_t index);
+	void drawLandingSurvey(NAS2D::Renderer& renderer) const;
+	bool onLandingClick(NAS2D::Point<int> position);
+
+	void centerTutorial();
+	void refreshTutorial();
+	void updateTutorialTarget();
+	void drawTutorial(NAS2D::Renderer& renderer);
+	bool onTutorialClick(NAS2D::Point<int> position);
+	bool tutorialAllowsPlacement(const Tile& tile) const;
+	bool tutorialComplete() const;
+	void endTutorial();
 
 	void onSystemMenu();
 
@@ -354,6 +374,16 @@ private:
 
 	// ROUTING
 	std::unique_ptr<OreHaulRoutes> mOreHaulRoutes;
+
+	std::unique_ptr<LandingSurvey> mLandingSurvey;
+
+	bool mTutorialActive = false;
+	bool mConfirmEndTutorial = false;
+	TutorialHighlight mTutorialControl;
+	TutorialHighlight mTutorialCounter;
+	NAS2D::Rectangle<int> mTutorialPanel{};
+	NAS2D::Rectangle<int> mTutorialAction{};
+	NAS2D::Rectangle<int> mTutorialExit{};
 
 	bool mLoadingExisting = false;
 	SavedGameFile* mExistingToLoad = nullptr;

@@ -98,7 +98,11 @@ void MapViewState::drawSystemButton() const
 	if (!mColonyShip.crashed() && (mColonyShip.colonistLanders() > 0 || mColonyShip.cargoLanders() > 0))
 	{
 		const int turnsLeft = mColonyShip.turnsOfManeuveringFuel();
-		const auto orbitText = "Orbit: " + std::to_string(turnsLeft) + (turnsLeft == 1 ? " turn" : " turns");
+		auto orbitText = "Orbit: " + std::to_string(turnsLeft);
+		if (rightEdgeX - font.width(orbitText + " turns") >= 830)
+		{
+			orbitText += turnsLeft == 1 ? " turn" : " turns";
+		}
 		const auto orbitColor = (turnsLeft <= 5) ? NAS2D::Color::Red : (turnsLeft <= 10) ? NAS2D::Color{242, 188, 78} : NAS2D::Color::White;
 		const auto orbitWidth = font.width(orbitText);
 		const auto orbitPosition = NAS2D::Point{rightEdgeX - orbitWidth, position.y};

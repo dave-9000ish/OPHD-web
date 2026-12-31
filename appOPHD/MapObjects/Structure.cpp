@@ -359,18 +359,14 @@ void Structure::onConstructionComplete()
 }
 
 
-void Structure::rebuild()
+void Structure::completeRepair()
 {
-	mSprite.play(StructureStateConstruction);
-	mSprite.resume();
-	mSprite.color(NAS2D::Color::White);
-	mStructureState = StructureState::UnderConstruction;
-	mDisabledReason = DisabledReason::None;
-	mIdleReason = IdleReason::None;
-	mForcedIdle = false;
 	mIntegrity = 100;
-
-	age(1);
+	if (isRoad())
+	{
+		// Renew the road's lifespan past the turn that marks new construction.
+		mAge = turnsToBuild() + 1;
+	}
 }
 
 

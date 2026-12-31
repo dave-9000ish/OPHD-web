@@ -16,7 +16,7 @@
 #include <NAS2D/Resource/Image.h>
 
 #include <algorithm>
-#include <functional>
+#include <random>
 #include <numeric>
 #include <array>
 
@@ -46,12 +46,12 @@ namespace {
 	}
 
 
-	std::vector<NAS2D::Point<int>> generateOreDeposits(NAS2D::Vector<int> mapSize, std::size_t oreDepositCount)
+	std::vector<NAS2D::Point<int>> generateOreDeposits(NAS2D::Vector<int> mapSize, std::size_t oreDepositCount, const auto& roll)
 	{
-		auto randPoint = [mapSize]() {
+		auto randPoint = [mapSize, &roll]() {
 			return NAS2D::Point{
-				randomNumber.generate<int>(5, mapSize.x - 5),
-				randomNumber.generate<int>(5, mapSize.y - 5)
+				roll(5, mapSize.x - 5),
+				roll(5, mapSize.y - 5)
 			};
 		};
 
@@ -81,15 +81,15 @@ namespace {
 	}
 
 
-	std::vector<OreDeposit*> placeOreDeposits(TileMap& tileMap, const std::vector<NAS2D::Point<int>>& locations, const TileMap::OreDepositYields& oreDepositYields, Difficulty difficulty)
+	std::vector<OreDeposit*> placeOreDeposits(TileMap& tileMap, const std::vector<NAS2D::Point<int>>& locations, const TileMap::OreDepositYields& oreDepositYields, Difficulty difficulty, const auto& roll)
 	{
 		std::vector<OreDeposit*> oreDeposits;
 		oreDeposits.reserve(locations.size());
 
 		const auto total = std::accumulate(oreDepositYields.begin(), oreDepositYields.end(), 0);
 
-		const auto randYield = [oreDepositYields, total]() {
-			const auto randValue = randomNumber.generate<int>(1, total);
+		const auto randYield = [oreDepositYields, total, &roll]() {
+			const auto randValue = roll(1, total);
 			return (randValue <= oreDepositYields[0]) ? OreDepositYield::Low :
 				(randValue <= oreDepositYields[0] + oreDepositYields[1]) ? OreDepositYield::Medium :
 				OreDepositYield::High;
@@ -168,10 +168,19 @@ namespace {
 }
 
 
-TileMap::TileMap(const std::string& mapPath, int maxDepth, std::size_t oreDepositCount, const OreDepositYields& oreDepositYields, Difficulty difficulty) :
+TileMap::TileMap(const std::string& mapPath, int maxDepth, std::size_t oreDepositCount, const OreDepositYields& oreDepositYields, Difficulty difficulty, std::optional<uint32_t> seed) :
 	TileMap{mapPath, maxDepth, difficulty}
 {
-	mOreDeposits = placeOreDeposits(*this, generateOreDeposits(mSizeInTiles, oreDepositCount), oreDepositYields, mDifficulty);
+	std::optional<std::mt19937> seeded;
+	if (seed) { seeded.emplace(*seed); }
+
+	const auto roll = [&seeded](int low, int high) {
+		if (!seeded) { return randomNumber.generate(low, high); }
+		// Standard library distributions can differ between native and WebAssembly builds.
+		return low + static_cast<int>((*seeded)() % static_cast<unsigned>(high - low + 1));
+	};
+	const auto locations = generateOreDeposits(mSizeInTiles, oreDepositCount, roll);
+	mOreDeposits = placeOreDeposits(*this, locations, oreDepositYields, mDifficulty, roll);
 }
 
 

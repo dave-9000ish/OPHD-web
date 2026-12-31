@@ -40,7 +40,7 @@ class GameState : public NAS2D::State
 {
 public:
 	GameState(const std::string& savedGameFilename);
-	GameState(const PlanetAttributes& planetAttributes, Difficulty selectedDifficulty);
+	GameState(const PlanetAttributes& planetAttributes, Difficulty selectedDifficulty, GameMode mode = GameMode::Standard);
 	~GameState() override;
 
 	State* update() override;
