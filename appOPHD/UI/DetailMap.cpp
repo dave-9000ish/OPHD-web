@@ -34,6 +34,21 @@
 
 
 namespace {
+	bool followsDiagonalRoad(const TileMap& tileMap, const std::vector<NAS2D::Point<int>>& path, std::size_t index)
+	{
+		if (index == 0 || index + 1 >= path.size()) { return false; }
+		const auto previous = path[index - 1] - path[index];
+		const auto next = path[index + 1] - path[index];
+		if (previous + next == DirectionCenter) { return false; }
+
+		// A haul route can also enter or leave the road across open terrain.
+		const MapCoordinate position{path[index], 0};
+		const auto mask = roadConnectionMask(tileMap, position);
+		const auto routeMask = connectionMask([&](const auto& side) { return side == previous || side == next; });
+		return mask == routeMask && roadDiagonalIndex(tileMap, position, mask).has_value();
+	}
+
+
 	const auto TileSize = NAS2D::Vector{128, 55};
 	const auto TileDrawSize = NAS2D::Vector{128, 64};
 	const auto TileDrawOffset = NAS2D::Vector{TileDrawSize.x / 2, TileDrawSize.y - TileSize.y};
@@ -1147,9 +1162,9 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 				const float frac = static_cast<float>(pathT - static_cast<double>(idx));
 
 				// Hide when passing under/through tubes or non-road structures
-				const auto nearestTile = (frac < 0.5f) ? pts[idx] : pts[idx + 1];
-				if (const auto* s = mTileMap.getTile({nearestTile, 0}).structure();
-					s && s->structureId() != StructureID::Road)
+				const auto nearest = (frac < 0.5f) ? idx : idx + 1;
+				const auto* structure = mTileMap.getTile({pts[nearest], 0}).structure();
+				if (structure && !structure->isRoad())
 				{
 					continue;
 				}
@@ -1165,8 +1180,18 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 					continue;
 				}
 
-				const auto a = tileCenter(pts[idx]);
-				const auto b = tileCenter(pts[idx + 1]);
+				auto a = tileCenter(pts[idx]);
+				auto b = tileCenter(pts[idx + 1]);
+				float progress = frac;
+				const bool diagonal = structure && followsDiagonalRoad(mTileMap, pts, nearest);
+				if (diagonal)
+				{
+					// Cross the tile between edge midpoints, keeping the same travel time.
+					const auto center = tileCenter(pts[nearest]);
+					a = center + (tileCenter(pts[nearest - 1]) - center) * 0.5f;
+					b = center + (tileCenter(pts[nearest + 1]) - center) * 0.5f;
+					progress = static_cast<float>(pathT - static_cast<double>(nearest) + 0.5);
+				}
 				const float dirSign = loaded ? 1.0f : -1.0f;
 				const float dx = (b.x - a.x) * dirSign;
 				const float dy = (b.y - a.y) * dirSign;
@@ -1176,10 +1201,10 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 
 				// Subtle right-hand lane offset so outbound and inbound haulers pass cleanly
 				const float laneX = -uy * 4.5f;
-				const float laneY = ux * 4.5f;
+				const float laneY = ux * (diagonal ? 2.0f : 4.5f);
 
-				const int px = static_cast<int>(a.x + (b.x - a.x) * frac + laneX);
-				const int py = static_cast<int>(a.y + (b.y - a.y) * frac + laneY);
+				const int px = static_cast<int>(a.x + (b.x - a.x) * progress + laneX);
+				const int py = static_cast<int>(a.y + (b.y - a.y) * progress + laneY);
 
 				// Subtle trailing tire/foot dust puffs
 				for (int p = 0; p < 2; ++p)

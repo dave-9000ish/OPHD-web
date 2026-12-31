@@ -1,6 +1,7 @@
 <sprite version="0.99">
 	<imagesheet id="main" src="roads.png" />
 	<imagesheet id="junctions" src="road_junctions.png" />
+	<imagesheet id="diagonals" src="road_diagonals.png" />
 	<imagesheet id="construction" src="construction_01.png" />
 
 	<action name="construction">
@@ -41,6 +42,22 @@
 
 	<action name="bend-wn">
 		<frame sheetid="junctions" x="384" y="0" width="128" height="64" anchorx="0" anchory="0" />
+	</action>
+
+	<action name="diagonal-ne">
+		<frame sheetid="diagonals" x="0" y="0" width="128" height="64" anchorx="0" anchory="0" />
+	</action>
+
+	<action name="diagonal-es">
+		<frame sheetid="diagonals" x="128" y="0" width="128" height="64" anchorx="0" anchory="0" />
+	</action>
+
+	<action name="diagonal-sw">
+		<frame sheetid="diagonals" x="256" y="0" width="128" height="64" anchorx="0" anchory="0" />
+	</action>
+
+	<action name="diagonal-wn">
+		<frame sheetid="diagonals" x="384" y="0" width="128" height="64" anchorx="0" anchory="0" />
 	</action>
 
 	<action name="tee-nes">
@@ -87,6 +104,22 @@
 		<frame sheetid="junctions" x="384" y="64" width="128" height="64" anchorx="0" anchory="0" />
 	</action>
 
+	<action name="diagonal-ne-decayed">
+		<frame sheetid="diagonals" x="0" y="64" width="128" height="64" anchorx="0" anchory="0" />
+	</action>
+
+	<action name="diagonal-es-decayed">
+		<frame sheetid="diagonals" x="128" y="64" width="128" height="64" anchorx="0" anchory="0" />
+	</action>
+
+	<action name="diagonal-sw-decayed">
+		<frame sheetid="diagonals" x="256" y="64" width="128" height="64" anchorx="0" anchory="0" />
+	</action>
+
+	<action name="diagonal-wn-decayed">
+		<frame sheetid="diagonals" x="384" y="64" width="128" height="64" anchorx="0" anchory="0" />
+	</action>
+
 	<action name="tee-nes-decayed">
 		<frame sheetid="junctions" x="512" y="64" width="128" height="64" anchorx="0" anchory="0" />
 	</action>
@@ -129,6 +162,22 @@
 
 	<action name="bend-wn-destroyed">
 		<frame sheetid="junctions" x="384" y="128" width="128" height="64" anchorx="0" anchory="0" />
+	</action>
+
+	<action name="diagonal-ne-destroyed">
+		<frame sheetid="diagonals" x="0" y="128" width="128" height="64" anchorx="0" anchory="0" />
+	</action>
+
+	<action name="diagonal-es-destroyed">
+		<frame sheetid="diagonals" x="128" y="128" width="128" height="64" anchorx="0" anchory="0" />
+	</action>
+
+	<action name="diagonal-sw-destroyed">
+		<frame sheetid="diagonals" x="256" y="128" width="128" height="64" anchorx="0" anchory="0" />
+	</action>
+
+	<action name="diagonal-wn-destroyed">
+		<frame sheetid="diagonals" x="384" y="128" width="128" height="64" anchorx="0" anchory="0" />
 	</action>
 
 	<action name="tee-nes-destroyed">

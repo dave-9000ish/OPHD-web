@@ -1595,10 +1595,14 @@ void MapViewState::updateLocalConnections(const MapCoordinate& updatedLocation)
 		}
 	};
 
-	refresh(updatedLocation);
-	for (const auto& offset : DirectionClockwise4)
+	// Diagonal roads depend on the connections of their immediate neighbors.
+	for (const auto& offset : DirectionScan3x3)
 	{
 		refresh(updatedLocation.translate(offset));
+	}
+	for (const auto& offset : DirectionClockwise4)
+	{
+		refresh(updatedLocation.translate(offset * 2));
 	}
 }
 

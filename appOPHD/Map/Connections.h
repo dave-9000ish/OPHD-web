@@ -3,6 +3,7 @@
 #include <libOPHD/DirectionOffset.h>
 
 #include <cstddef>
+#include <optional>
 #include <string>
 
 
@@ -25,4 +26,5 @@ constexpr std::size_t connectionMask(Predicate isConnected)
 
 std::size_t tubeConnectionMask(const TileMap& tileMap, const MapCoordinate& mapCoordinate);
 std::size_t roadConnectionMask(const TileMap& tileMap, const MapCoordinate& mapCoordinate);
+std::optional<std::size_t> roadDiagonalIndex(const TileMap& tileMap, const MapCoordinate& position, std::size_t mask);
 const std::string& connectionAnimationName(std::size_t mask);

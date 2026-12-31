@@ -37,6 +37,26 @@ std::size_t roadConnectionMask(const TileMap& tileMap, const MapCoordinate& mapC
 }
 
 
+std::optional<std::size_t> roadDiagonalIndex(const TileMap& tileMap, const MapCoordinate& position, std::size_t mask)
+{
+	for (std::size_t i = 0; i < DirectionClockwise4.size(); ++i)
+	{
+		const auto next = (i + 1) % DirectionClockwise4.size();
+		if (mask != ((1u << i) | (1u << next))) { continue; }
+
+		// Opposite bends sharing an edge form a staircase.
+		const auto opposite = mask ^ 0b1111;
+		for (auto side : {i, next})
+		{
+			const auto neighbor = position.translate(DirectionClockwise4[side]);
+			if (roadConnectionMask(tileMap, neighbor) == opposite) { return i; }
+		}
+		break;
+	}
+	return std::nullopt;
+}
+
+
 const std::string& connectionAnimationName(std::size_t mask)
 {
 	// A single neighbor selects a straight segment along its axis.
