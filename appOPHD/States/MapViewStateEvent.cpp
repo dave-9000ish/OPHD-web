@@ -204,6 +204,8 @@ void MapViewState::onDiggerTaskComplete(Robot& robot)
 
 		mStructureManager.create(StructureID::AirShaft, tile);
 		mStructureManager.create(StructureID::AirShaft, bottomTile);
+		updateSurroundingTubeConnectorDir(position);
+		updateSurroundingTubeConnectorDir(newPosition);
 	}
 
 	for (const auto& offset : DirectionScan3x3)

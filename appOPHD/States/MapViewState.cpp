@@ -1341,7 +1341,7 @@ void MapViewState::executeDragBuild()
 			if (isRuin)
 			{
 				mStructureInspector.hideStructure(*tile.structure());
-				mStructureManager.removeStructure(*tile.structure());
+				removeStructure(tile);
 			}
 			mRobotPool.deployDozer(tile);
 			++deployed;
@@ -1604,6 +1604,13 @@ void MapViewState::updateSurroundingTubeConnectorDir(const MapCoordinate& update
 }
 
 
+void MapViewState::removeStructure(Tile& tile)
+{
+	mStructureManager.removeStructure(*tile.structure());
+	updateSurroundingTubeConnectorDir(tile.xyz());
+}
+
+
 void MapViewState::insertTube(Tile& tile)
 {
 	const auto& newTubeLocation = tile.xyz();
@@ -1833,7 +1840,7 @@ void MapViewState::placeRobodozer(Tile& tile)
 			auto& mineShaftTile = mTileMap->getTile({tilePosition, i});
 			if (mineShaftTile.hasStructure())
 			{
-				mStructureManager.removeStructure(*mineShaftTile.structure());
+				removeStructure(mineShaftTile);
 			}
 		}
 		mTileMap->removeOreDepositLocation(tilePosition);
@@ -1894,7 +1901,7 @@ void MapViewState::placeRobodozer(Tile& tile)
 			StructureCatalog::costToBuild(structureId)
 		);
 
-		mStructureManager.removeStructure(*structure);
+		removeStructure(tile);
 
 		const auto& wastedResources = addRefinedResources(rescuedStorage + recycledResources);
 

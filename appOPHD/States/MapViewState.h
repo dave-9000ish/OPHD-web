@@ -191,6 +191,7 @@ private:
 
 	void updateAllTubeConnectorDir();
 	void updateSurroundingTubeConnectorDir(const MapCoordinate& updatedLocation);
+	void removeStructure(Tile& tile);
 	void insertTube(Tile& tile);
 	void placeTubes(Tile& tile);
 	void placeStructure(Tile& tile, StructureID structureID);
