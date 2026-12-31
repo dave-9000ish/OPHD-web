@@ -446,6 +446,30 @@ void MapViewState::onActivate()
 }
 
 
+void MapViewState::triggerMassDriverLaunchAnimation()
+{
+	const Structure* targetDriver = nullptr;
+	for (const auto* massDriver : mStructureManager.structureList(StructureID::MassDriver))
+	{
+		if (massDriver && massDriver->operational())
+		{
+			targetDriver = massDriver;
+			break;
+		}
+	}
+	if (!targetDriver) { return; }
+
+	mGameState.showMapView();
+	if (mMapView)
+	{
+		changeViewDepth(0);
+		mMapView->centerOn(targetDriver->xyz().xy);
+	}
+	mPendingMassDriverFire = true;
+	mMassDriverFireTimer.reset();
+}
+
+
 void MapViewState::onDeactivate()
 {
 	clearBuildDrag();
@@ -511,6 +535,26 @@ NAS2D::State* MapViewState::update()
 	renderer.drawImageStretched(mBackground, windowClientRect);
 
 	if (mTutorialActive) { updateTutorialTarget(); }
+	if (mPendingMassDriverFire && mMassDriverFireTimer.elapsedTicks().milliseconds >= 250)
+	{
+		mPendingMassDriverFire = false;
+		playSoundEffect(SoundEffect::MassDriverLaunch);
+		for (auto* massDriver : mStructureManager.structureList(StructureID::MassDriver))
+		{
+			if (massDriver && massDriver->operational())
+			{
+				massDriver->triggerAnimation("firing");
+			}
+		}
+	}
+	if (mPendingVictoryDialog && mVictoryDialogTimer.elapsedTicks().milliseconds >= 1350)
+	{
+		mPendingVictoryDialog = false;
+		playSoundEffect(SoundEffect::VictoryFanfare);
+		mVictoryDialog.setSummary(mPendingVictorySummary);
+		mVictoryDialog.show();
+		updateModalActionButtons();
+	}
 	mDetailMap->update();
 	mDetailMap->draw(renderer);
 

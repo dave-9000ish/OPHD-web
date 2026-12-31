@@ -368,6 +368,15 @@ void GameState::onHideReports()
 }
 
 
+void GameState::showMapView()
+{
+	if (mActiveState != nullptr && mActiveState != &mMapViewState)
+	{
+		onHideReports();
+	}
+}
+
+
 void GameState::onMapChange()
 {
 	mReportsState.clearLists();

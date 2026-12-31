@@ -359,6 +359,15 @@ void Structure::onConstructionComplete()
 }
 
 
+void Structure::triggerAnimation(const std::string& action)
+{
+	if (operational())
+	{
+		mSprite.play(action);
+	}
+}
+
+
 void Structure::completeRepair()
 {
 	mIntegrity = 100;

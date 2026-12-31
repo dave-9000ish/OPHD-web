@@ -51,6 +51,7 @@ public:
 	StructureManager& structureManager() { return mStructureManager; }
 	ColonyShip& colonyShip() { return mColonyShip; }
 	bool quickLoad();
+	void showMapView();
 
 protected:
 	void initializeGameState();

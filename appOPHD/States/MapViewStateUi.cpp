@@ -928,7 +928,7 @@ void MapViewState::onLaunchSatellite(SatelliteType type)
 	updateStructuresAvailability();
 	updateCommRangeOverlay();
 
-	playSoundEffect(SoundEffect::MassDriverLaunch);
+	triggerMassDriverLaunchAnimation();
 	mNotificationArea.push({
 		"Satellite Launched",
 		std::string{SpaceProgram::satelliteName(type)} + " successfully inserted into orbit! (" + std::to_string(mSpaceProgram.totalSatellites()) + " total in orbit)",
@@ -985,8 +985,7 @@ void MapViewState::onLaunchOrbitalColonyPayload()
 	updatePlayerResources();
 	updateStructuresAvailability();
 
-	playSoundEffect(SoundEffect::MassDriverLaunch);
-	playSoundEffect(SoundEffect::VictoryFanfare);
+	triggerMassDriverLaunchAnimation();
 	mNotificationArea.push({
 		"Orbital Colony Victory!",
 		"The Mass Driver fired the Orbital Colony Payload on Turn " + std::to_string(mTurnCount) + "!",
@@ -1005,9 +1004,9 @@ void MapViewState::onLaunchOrbitalColonyPayload()
 		", Solar: " + std::to_string(mSpaceProgram.solarPowerSats) +
 		", Survey: " + std::to_string(mSpaceProgram.surveySats) + ")";
 
-	mVictoryDialog.setSummary(summary);
-	mVictoryDialog.show();
-	updateModalActionButtons();
+	mPendingVictorySummary = summary;
+	mPendingVictoryDialog = true;
+	mVictoryDialogTimer.reset();
 }
 
 
@@ -1051,7 +1050,7 @@ void MapViewState::onLaunchOrbitalMirror()
 	updatePlayerResources();
 	updateStructuresAvailability();
 	syncPlanetaryVisuals();
-	playSoundEffect(SoundEffect::MassDriverLaunch);
+	triggerMassDriverLaunchAnimation();
 	const int chance = Terraforming::mirrorSuccessChancePct(mSpaceProgram.commSats, mSpaceProgram.surveySats, mResearchTracker.isCompleted(5069));
 	mNotificationArea.push({
 		std::string{Terraforming::mirrorLabel(mTerraforming.planet)} + " Launched",
@@ -1102,7 +1101,7 @@ void MapViewState::onLaunchCometRedirect()
 	updatePlayerResources();
 	updateStructuresAvailability();
 	syncPlanetaryVisuals();
-	playSoundEffect(SoundEffect::MassDriverLaunch);
+	triggerMassDriverLaunchAnimation();
 	const int chance = Terraforming::cometSuccessChancePct(mSpaceProgram.commSats, mSpaceProgram.surveySats, mResearchTracker.isCompleted(5069));
 	mNotificationArea.push({
 		"Ice Comet Redirect Launched",

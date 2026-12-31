@@ -152,6 +152,8 @@ public:
 
 	void forcedStateChange(StructureState, DisabledReason, IdleReason);
 
+	void triggerAnimation(const std::string& action);
+
 	void completeRepair();
 
 	virtual void processTurn(float decayReduction = 0.0f, float breakdownReduction = 0.0f);

@@ -57,6 +57,7 @@
 #include <NAS2D/Signal/Delegate.h>
 #include <NAS2D/Math/Rectangle.h>
 #include <NAS2D/Renderer/Fade.h>
+#include <NAS2D/Timer.h>
 
 #include <string>
 #include <memory>
@@ -257,6 +258,7 @@ private:
 
 	void checkAgingStructures();
 	void checkNewlyBuiltStructures();
+	void triggerMassDriverLaunchAnimation();
 
 	// SAVE GAME MANAGEMENT FUNCTIONS
 	void readRobots(NAS2D::Xml::XmlElement* element);
@@ -393,6 +395,11 @@ private:
 	bool mMetalSupplyWarningShown{false};
 	bool mSeedSmelterAgingWarningShown{false};
 	bool mMetalDecliningWarningShown{false};
+	bool mPendingMassDriverFire{false};
+	NAS2D::Timer mMassDriverFireTimer;
+	bool mPendingVictoryDialog{false};
+	NAS2D::Timer mVictoryDialogTimer;
+	std::string mPendingVictorySummary;
 	int mCrimeRisingAlertCooldown{0};
 	int mFoodDrainAlertCooldown{0};
 	int mPowerMarginAlertCooldown{0};
