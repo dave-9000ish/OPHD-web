@@ -57,22 +57,20 @@ namespace
 	};
 
 
-	Lesson prepareSite(const Tile& site, int chapter, const char* title, const char* tip, StructureID building)
+	Lesson prepareSite(const Tile& site, int chapter, const char* title, const char* purpose, const char* tip, StructureID building)
 	{
 		if (site.hasRobot())
 		{
-			return {chapter, site.xyz(), "Finish clearing the site",
-				"The dozer returns to Robots when the ground is ready.",
-				"Construction can start as soon as the dozer moves off."};
+			return {chapter, site.xyz(), "Wait for the Robodozer",
+				"You can build here once the Robodozer clears the ground.",
+				"Then you can select it again in Robots."};
 		}
 		if (!site.isBulldozed())
 		{
-			return {chapter, site.xyz(), title,
-				"Clear the ground with the Robodozer before building.",
-				tip, StructureID::None, RobotTypeIndex::Dozer};
+			return {chapter, site.xyz(), title, purpose,
+				"Clear the ground with the Robodozer before you build.", StructureID::None, RobotTypeIndex::Dozer};
 		}
-		return {chapter, site.xyz(), title, tip,
-			"Select the building in Structures, then place it on the cleared tile.", building};
+		return {chapter, site.xyz(), title, purpose, tip, building};
 	}
 
 
@@ -83,35 +81,35 @@ namespace
 		{
 			if (!map.getTile(Landing).hasStructure())
 			{
-				return {1, Landing, "Land your first colony",
-					"Your crew is waiting in orbit. Send the automated SEED first.",
-					"This flat site has room to unfold and an ore deposit nearby.", StructureID::SeedLander};
+				return {1, Landing, "Start your base on Mars",
+					"The SEED Lander builds your base while your crew waits in orbit.",
+					"The gold outline marks a flat spot near ore you can mine.", StructureID::SeedLander};
 			}
-			return {1, Landing, "Unpack the SEED",
-				"Time only passes when you end a turn. Take a look around.",
-				"Your first turn unfolds the lander into a base linked by tubes."};
+			return {1, Landing, "End your first turn",
+				"Time passes only when you end a turn.",
+				"On this turn, the lander connects your new buildings with tubes."};
 		}
 		if (command->underConstruction())
 		{
-			return {1, Command, "Bring the Command Center online",
-				"The Command Center directs robots and stores supplies.",
-				"Keep advancing turns until construction is complete."};
+			return {1, Command, "Finish the Command Center",
+				"The Command Center controls your robots and stores supplies.",
+				"Once construction ends, you can put your robots to work."};
 		}
 		if (!map.getTile(Cargo).hasStructure())
 		{
-			return {2, Cargo, "Bring down supplies",
+			return {2, Cargo, "Land your supplies",
 				"Each Cargo Lander carries food and building materials.",
-				"Land clear of the tubes so there is room to expand.", StructureID::CargoLander};
+				"Leave space beside the tubes so you can add buildings later.", StructureID::CargoLander};
 		}
 		if (!map.getTile(Supplies).hasStructure())
 		{
-			return {2, Supplies, "Land the second cargo shipment",
-				"We need both shipments for life support, food and housing.",
-				"You can give several orders in one turn.", StructureID::CargoLander};
+			return {2, Supplies, "Deliver the second shipment",
+				"You can give several orders in one turn.",
+				"Send the second Cargo Lander now, before you end this turn.", StructureID::CargoLander};
 		}
 		return {2, Ore, "Open a mine",
-			"The beacon marks ore. The Robominer becomes a mine here.",
-			"Leave a clear path so trucks can haul ore to the smelter.", StructureID::None, RobotTypeIndex::Miner};
+			"Send the Robominer to the ore marker. It can build only one mine.",
+			"Keep the path to the smelter clear so trucks can deliver ore.", StructureID::None, RobotTypeIndex::Miner};
 	}
 
 
@@ -121,22 +119,24 @@ namespace
 		if (!shaft.hasMapObject())
 		{
 			return {3, Shaft, "Dig an air shaft",
-				"Colonists live underground. A shaft beside a tube connects",
-				"their homes to the base. Dig while the miner works.", StructureID::None, RobotTypeIndex::Digger};
+				"Your colonists will live underground. The shaft carries air to them.",
+				"Dig beside a tube to connect the shaft to your base.", StructureID::None, RobotTypeIndex::Digger};
 		}
 		if (!map.getTile(Air).hasStructure())
 		{
-			return prepareSite(map.getTile(Air), 3, "Make breathable air",
-				"The CHAP Facility supplies air through connected tubes.", StructureID::Chap);
+			return prepareSite(map.getTile(Air), 3, "Supply air to the colony",
+				"The CHAP Facility supplies breathable air to your colony.",
+				"Build it next to a tube so air can reach the rest of the base.", StructureID::Chap);
 		}
 		if (!map.getTile(Food).hasStructure())
 		{
 			return prepareSite(map.getTile(Food), 3, "Grow food",
-				"The Agricultural Dome needs air and a worker to grow food.", StructureID::Agridome);
+				"The Agricultural Dome grows food for your colonists.",
+				"It needs air from the CHAP Facility and one worker.", StructureID::Agridome);
 		}
 		return {3, Shaft, "Finish the air shaft",
-			"The digger is opening a room one level down. Red buildings",
-			"above ground need workers. Leave them in place for now."};
+			"The Robodigger is clearing space for homes one level underground.",
+			"Leave the red buildings in place. They need workers."};
 	}
 
 
@@ -144,17 +144,19 @@ namespace
 	{
 		if (!map.getTile(Housing).hasStructure())
 		{
-			return prepareSite(map.getTile(Housing), 4, "Build underground housing",
-				"Build beside the shaft to connect a home to life support.", StructureID::Residence);
+			return prepareSite(map.getTile(Housing), 4, "Build your first home",
+				"Each Residential Facility houses 25 people underground.",
+				"Build beside the shaft so the home gets air and power.", StructureID::Residence);
 		}
 		if (!map.getTile(MoreHousing).hasStructure())
 		{
-			return prepareSite(map.getTile(MoreHousing), 4, "Make room for everyone",
-				"Each Residential Facility holds 25 people. Our crew has 50.", StructureID::Residence);
+			return prepareSite(map.getTile(MoreHousing), 4, "Build a second home",
+				"The first 50 colonists need two homes.",
+				"You can connect both homes to the same shaft.", StructureID::Residence);
 		}
-		return {4, MoreHousing, "Finish the new homes",
-			"Both homes will draw air and power through the shaft.",
-			"Advance turns until the second home is built."};
+		return {4, MoreHousing, "Finish both homes",
+			"Wait until both homes are ready before you land the first crew.",
+			"Check Orbit at the top right for the time left to land both crews."};
 	}
 
 
@@ -169,31 +171,31 @@ namespace
 		const auto* crew = map.getTile(Crew).structure();
 		if (!crew)
 		{
-			return {5, Crew, "Welcome the first crew",
-				"Air, food and housing are ready for workers. Land 50 people",
-				"now and leave the second crew in orbit for the moment.", StructureID::ColonistLander};
+			return {5, Crew, "Land the first 50 colonists",
+				"You have room for one crew. Leave the other crew in orbit for now.",
+				"When Orbit reaches zero, anyone still on the ship dies.", StructureID::ColonistLander};
 		}
 		if (crew->underConstruction())
 		{
-			return {5, Crew, "Unload the lander",
-				"End the turn to bring the crew inside. The number beside",
-				"the face at the top shows how many people live here."};
+			return {5, Crew, "Move the crew into their homes",
+				"Your colonists move in when you end this turn.",
+				"The number beside the face at the top shows your population."};
 		}
 		if (crew->isNew())
 		{
-			return {5, Crew, "Put the crew to work",
-				"Workers take jobs automatically. Watch the power and food",
-				"totals change as the dome and life support come online."};
+			return {5, Crew, "Watch the crew start work",
+				"Workers start running the dome and CHAP Facility on their own.",
+				"Check the food and power totals at the top of the screen."};
 		}
 		if (crew->age() == 2)
 		{
-			return {5, Ore, "Turn ore into building materials",
-				"The smelter now has workers and ore. Advance a turn and",
-				"watch the metals and minerals rise in the top left."};
+			return {5, Ore, "Check your building materials",
+				"The smelter turns ore into metals and minerals for construction.",
+				"Watch the numbers at the top left when you end this turn."};
 		}
 		return {6, Crew, "Save your colony",
-			"Choose Save game or press F2. Enter a new name and click Save.",
-			"To return, choose Continue, select the colony and click Load."};
+			"Click Save game or press F2. Name your colony and click Save.",
+			"To resume, choose Continue, select your colony and click Load."};
 	}
 
 
@@ -247,7 +249,7 @@ bool MapViewState::tutorialAllowsPlacement(const Tile& tile) const
 		return true;
 	}
 
-	doAlertMessage("Tutorial", "Follow the highlighted order, or choose End tutorial to build freely.");
+	doAlertMessage("Tutorial", "Follow the gold outlines. Select the icon first, then click the map tile.");
 	return false;
 }
 
@@ -276,11 +278,11 @@ void MapViewState::onGameSaved()
 	if (tutorialComplete())
 	{
 		endTutorial();
-		doAlertMessage("Colony saved", "Build two more homes beside the shaft and land the last crew before Orbit reaches zero. Press H for the guide.");
+		doAlertMessage("Colony saved", "Build two more homes beside the shaft. Land the second crew before Orbit reaches zero. Press H for the guide.");
 	}
 	else
 	{
-		doAlertMessage("Tutorial saved", "Choose Continue on the main menu to pick up here.");
+		doAlertMessage("Tutorial saved", "Choose Continue on the main menu to resume this lesson.");
 	}
 }
 
@@ -334,8 +336,8 @@ void MapViewState::drawTutorial(NAS2D::Renderer& renderer)
 	if (mConfirmEndTutorial)
 	{
 		renderer.drawText(title, "End tutorial?", origin + NAS2D::Vector{14, 10}, NAS2D::Color::White);
-		renderer.drawText(font, "You can keep playing this colony without the instructions.", origin + NAS2D::Vector{14, 48}, NAS2D::Color::White);
-		renderer.drawText(font, "To start the lessons again, choose Tutorial from the main menu.", origin + NAS2D::Vector{14, 70}, NAS2D::Color::White);
+		renderer.drawText(font, "You can keep playing this colony without the lessons.", origin + NAS2D::Vector{14, 48}, NAS2D::Color::White);
+		renderer.drawText(font, "If you choose Tutorial again, you'll start a new colony.", origin + NAS2D::Vector{14, 70}, NAS2D::Color::White);
 		drawButton(renderer, mTutorialExit, "Go back");
 		drawButton(renderer, mTutorialAction, "Play freely");
 		return;
@@ -348,7 +350,7 @@ void MapViewState::drawTutorial(NAS2D::Renderer& renderer)
 	std::string instruction;
 	if (lesson.complete())
 	{
-		instruction = "Land the last crew before Orbit reaches zero.";
+		instruction = "Land the second crew before Orbit reaches zero.";
 	}
 	else if (useShaft(lesson, *mTileMap, mMapView->currentDepth()) && !mMapObjectPicker.isInserting())
 	{
@@ -356,7 +358,7 @@ void MapViewState::drawTutorial(NAS2D::Renderer& renderer)
 	}
 	else if (mMapView->currentDepth() != lesson.target.z)
 	{
-		instruction = lesson.target.z ? "Go to Underground 1 with Show tile or press 1." : "Return to the surface with Show tile or press 0.";
+		instruction = lesson.target.z ? "Click Show tile or press 1 to go underground." : "Click Show tile or press 0 to return to the surface.";
 	}
 	else if (lesson.advance())
 	{
@@ -365,11 +367,11 @@ void MapViewState::drawTutorial(NAS2D::Renderer& renderer)
 		const auto& tile = mTileMap->getTile(lesson.target);
 		const auto* building = tile.structure();
 		const int remaining = building ? building->turnsToBuild() - building->age() : tile.robot()->turnsToCompleteTask();
-		if (remaining > 1) { instruction += "   " + std::to_string(remaining) + " turns left"; }
+		if (remaining > 1) { instruction += "   " + std::to_string(remaining) + " turns of work left"; }
 	}
 	else if (lesson.selected(mMapObjectPicker))
 	{
-		instruction = "Click the gold diamond on the map.";
+		instruction = "Click the map tile outlined in gold.";
 	}
 	else if (lesson.structure != StructureID::None)
 	{

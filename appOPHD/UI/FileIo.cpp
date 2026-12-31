@@ -276,7 +276,7 @@ void FileIo::drawClientArea(NAS2D::Renderer& renderer) const
 	if (mGuidedSave)
 	{
 		const auto gold = NAS2D::Color{255, 220, 92};
-		const auto prompt = mFileName.isEmpty() ? "Enter a new colony name below the list." : "Click Save to keep this colony. Use Continue to load it later.";
+		const auto prompt = mFileName.isEmpty() ? "Type a name for your colony below the list." : "Click Save. To return later, choose Continue on the main menu.";
 		renderer.drawText(font, prompt, position() + NAS2D::Vector{12, sWindowTitleBarHeight + 12}, gold);
 		const auto& target = mFileOperation.enabled() ? mFileOperation.area() : mFileName.area();
 		renderer.drawBox(target.inset(-2), gold);
