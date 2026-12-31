@@ -319,4 +319,27 @@ namespace
 		map.nextTurn();
 		EXPECT_TRUE(road.destroyed());
 	}
+
+
+	TEST_F(Colony, MaintenanceChargesOnlyForCompleteRefills)
+	{
+		auto& facility = addMaintenance();
+		stock(1, 3);
+		map.nextTurn();
+		EXPECT_EQ(facility.mMaterialsLevel, 1);
+		EXPECT_EQ(map.mResourcesCount.resources[0], 0);
+		EXPECT_EQ(map.mResourcesCount.resources[1], 1);
+		EXPECT_EQ(map.mResourceBreakdownPanel.mOperationalUpkeep.resources[1], 1);
+	}
+
+
+	TEST_F(Colony, MaintenanceKeepsSurplusMetalWhenMineralsRunOut)
+	{
+		auto& facility = addMaintenance();
+		stock(2, 2);
+		map.nextTurn();
+		EXPECT_EQ(facility.mMaterialsLevel, 1);
+		EXPECT_EQ(map.mResourcesCount.resources[0], 1);
+		EXPECT_EQ(map.mResourcesCount.resources[1], 0);
+	}
 }

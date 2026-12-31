@@ -199,25 +199,22 @@ void MaintenanceFacility::think()
 	const int skipChance = static_cast<int>(std::lround(std::clamp(mMaintenanceCostReduction, 0.0f, 0.50f) * 100.0f));
 	const int maxRefills = std::min(2, MaintenanceSuppliesCapacity - mMaterialsLevel);
 
+	// The colony refreshes its totals only after this facility finishes its turn.
+	auto available = resources();
+	const StorableResources refillCost{1, 1, 0, 0};
 	for (int i = 0; i < maxRefills; ++i)
 	{
-		if (mMaterialsLevel >= 5 && resources().resources[0] < 15) { break; }
+		if (mMaterialsLevel >= 5 && available.resources[0] < 15) { break; }
+		if (!(available >= refillCost)) { break; }
 
-		StorableResources maintenanceSuppliesCost{1, 1, 0, 0};
-		if (!(resources() >= maintenanceSuppliesCost)) { break; }
-
-		if (skipChance > 0 && randomNumber.generate(1, 100) <= skipChance)
+		if (skipChance == 0 || randomNumber.generate(1, 100) > skipChance)
 		{
-			mMaterialsLevel = std::clamp(mMaterialsLevel + 1, 0, MaintenanceSuppliesCapacity);
+			auto cost = refillCost;
+			removeRefinedResources(cost);
+			if (!cost.isEmpty()) { break; }
+			available -= refillCost;
 		}
-		else
-		{
-			removeRefinedResources(maintenanceSuppliesCost);
-			if (maintenanceSuppliesCost.isEmpty())
-			{
-				mMaterialsLevel = std::clamp(mMaterialsLevel + 1, 0, MaintenanceSuppliesCapacity);
-			}
-		}
+		++mMaterialsLevel;
 	}
 }
 
