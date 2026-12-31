@@ -206,8 +206,8 @@ void MapViewState::onDiggerTaskComplete(Robot& robot)
 
 		mStructureManager.create(StructureID::AirShaft, tile);
 		mStructureManager.create(StructureID::AirShaft, bottomTile);
-		updateSurroundingTubeConnectorDir(position);
-		updateSurroundingTubeConnectorDir(newPosition);
+		updateLocalConnections(position);
+		updateLocalConnections(newPosition);
 	}
 
 	for (const auto& offset : DirectionScan3x3)
@@ -235,8 +235,8 @@ void MapViewState::onMinerTaskComplete(Robot& robot)
 	auto& miner = dynamic_cast<Robominer&>(robot);
 
 	auto& mineFacility = miner.buildMine(*mTileMap, robotTile.xyz());
-	updateSurroundingTubeConnectorDir(robotTile.xyz());
-	updateSurroundingTubeConnectorDir(robotTile.xyz().translate(MapOffsetDown));
+	updateLocalConnections(robotTile.xyz());
+	updateLocalConnections(robotTile.xyz().translate(MapOffsetDown));
 	mineFacility.deepCoreUnlocked(mResearchEffects.deepCoreMiningUnlocked);
 	mineFacility.extensionCompleteHandler({this, &MapViewState::onMineFacilityExtend});
 }
@@ -303,7 +303,7 @@ void MapViewState::onMineFacilityExtend(MineFacility* mineFacility)
 		mineDepthTile.bulldoze();
 		mineDepthTile.excavate();
 		mStructureManager.create(StructureID::MineShaft, mineDepthTile);
-		updateSurroundingTubeConnectorDir(mineDepthTile.xyz());
+		updateLocalConnections(mineDepthTile.xyz());
 	}
 	else
 	{

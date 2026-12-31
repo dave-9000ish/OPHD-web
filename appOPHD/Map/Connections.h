@@ -3,9 +3,9 @@
 #include <libOPHD/DirectionOffset.h>
 
 #include <cstddef>
+#include <string>
 
 
-enum class ConnectorDir;
 struct MapCoordinate;
 class TileMap;
 
@@ -24,4 +24,5 @@ constexpr std::size_t connectionMask(Predicate isConnected)
 
 
 std::size_t tubeConnectionMask(const TileMap& tileMap, const MapCoordinate& mapCoordinate);
-ConnectorDir roadConnectorDir(const TileMap& tileMap, const MapCoordinate& mapCoordinate);
+std::size_t roadConnectionMask(const TileMap& tileMap, const MapCoordinate& mapCoordinate);
+const std::string& connectionAnimationName(std::size_t mask);

@@ -1305,7 +1305,7 @@ void MapViewState::executeDragBuild()
 				mStructureManager.isInCcRange(coord.xy) && roadCost <= mResourcesCount)
 			{
 				mStructureManager.create(StructureID::Road, tile);
-				updateSurroundingTubeConnectorDir(coord);
+				updateLocalConnections(coord);
 				auto mutableCost = roadCost;
 				removeRefinedResources(mutableCost);
 				++placed;
@@ -1316,7 +1316,6 @@ void MapViewState::executeDragBuild()
 			playSoundEffect(SoundEffect::PlaceStructure);
 			updatePlayerResources();
 			updateStructuresAvailability();
-			updateRoads();
 		}
 		else
 		{
@@ -1586,21 +1585,20 @@ void MapViewState::updateAllTubeConnectorDir()
 }
 
 
-void MapViewState::updateSurroundingTubeConnectorDir(const MapCoordinate& updatedLocation)
+void MapViewState::updateLocalConnections(const MapCoordinate& updatedLocation)
 {
+	const auto refresh = [this](const MapCoordinate& position) {
+		if (!mTileMap->isValidPosition(position)) { return; }
+		if (auto* structure = mTileMap->getTile(position).structure())
+		{
+			structure->updateConnections(*mTileMap);
+		}
+	};
+
+	refresh(updatedLocation);
 	for (const auto& offset : DirectionClockwise4)
 	{
-		const auto adjacentTileLocation = updatedLocation.translate(offset);
-		if (!mTileMap->isValidPosition(adjacentTileLocation)) { continue; }
-		const auto& adjacentTile = mTileMap->getTile(adjacentTileLocation);
-		if (adjacentTile.hasStructure())
-		{
-			auto& structure = *adjacentTile.structure();
-			if (structure.isTube())
-			{
-				structure.updateConnections(*mTileMap);
-			}
-		}
+		refresh(updatedLocation.translate(offset));
 	}
 }
 
@@ -1608,17 +1606,14 @@ void MapViewState::updateSurroundingTubeConnectorDir(const MapCoordinate& update
 void MapViewState::removeStructure(Tile& tile)
 {
 	mStructureManager.removeStructure(*tile.structure());
-	updateSurroundingTubeConnectorDir(tile.xyz());
+	updateLocalConnections(tile.xyz());
 }
 
 
 void MapViewState::insertTube(Tile& tile)
 {
-	const auto& newTubeLocation = tile.xyz();
-	auto& tube = mStructureManager.create(StructureID::Tube, tile);
-	tube.updateConnections(*mTileMap);
-
-	updateSurroundingTubeConnectorDir(newTubeLocation);
+	mStructureManager.create(StructureID::Tube, tile);
+	updateLocalConnections(tile.xyz());
 }
 
 
@@ -1715,7 +1710,7 @@ void MapViewState::placeStructure(Tile& tile, StructureID structureID)
 		if (!validLanderSite(tile)) { playSoundEffect(SoundEffect::InvalidAction); return; }
 
 		auto& s = mStructureManager.create<ColonistLander>(tile);
-		updateSurroundingTubeConnectorDir(tile.xyz());
+		updateLocalConnections(tile.xyz());
 		s.deployHandler({this, &MapViewState::onDeployColonistLander});
 		playSoundEffect(SoundEffect::LanderDeploy);
 
@@ -1731,7 +1726,7 @@ void MapViewState::placeStructure(Tile& tile, StructureID structureID)
 		if (!validLanderSite(tile)) { playSoundEffect(SoundEffect::InvalidAction); return; }
 
 		auto& cargoLander = mStructureManager.create<CargoLander>(tile);
-		updateSurroundingTubeConnectorDir(tile.xyz());
+		updateLocalConnections(tile.xyz());
 		cargoLander.deployHandler({this, &MapViewState::onDeployCargoLander});
 		playSoundEffect(SoundEffect::LanderDeploy);
 
@@ -1762,7 +1757,7 @@ void MapViewState::placeStructure(Tile& tile, StructureID structureID)
 
 		auto& structure = mStructureManager.create(structureID, tile);
 		playSoundEffect(SoundEffect::PlaceStructure);
-		updateSurroundingTubeConnectorDir(tile.xyz());
+		updateLocalConnections(tile.xyz());
 
 		if (structure.isFactory())
 		{

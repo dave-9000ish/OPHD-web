@@ -7,7 +7,6 @@
 #include "../Map/OreHaulRoutes.h"
 #include "../MapObjects/MapObject.h"
 #include "../MapObjects/Structure.h"
-#include "../MapObjects/Structures/Tube.h"
 #include "../CacheFont.h"
 #include "../Constants/UiConstants.h"
 #include "../CacheImage.h"
@@ -1476,7 +1475,7 @@ void DetailMap::drawLandingPreview(NAS2D::Renderer& renderer) const
 				{
 					// Only the outward side of each tube is open in the lander's 3x3 footprint.
 					const auto mask = connectionMask([&](const auto& direction) { return direction != offset; });
-					NAS2D::Sprite sprite{getAnimationSet("structures/tubes.sprite"), Tube::animationName(mask)};
+					NAS2D::Sprite sprite{getAnimationSet("structures/tubes.sprite"), connectionAnimationName(mask)};
 					sprite.color(tint);
 					sprite.draw(position);
 					continue;

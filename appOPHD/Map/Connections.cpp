@@ -4,32 +4,13 @@
 #include "TileMap.h"
 #include "../MapObjects/Structure.h"
 
-#include <libOPHD/EnumConnectorDir.h>
 #include <libOPHD/Map/MapCoordinate.h>
+
+#include <array>
 
 
 namespace
 {
-	constexpr std::array roadDirections = {
-		ConnectorDir::Intersection, // None
-		ConnectorDir::NorthSouth, // North
-		ConnectorDir::EastWest, // East
-		ConnectorDir::Intersection, // East + North
-		ConnectorDir::NorthSouth, // South
-		ConnectorDir::NorthSouth, // South + North
-		ConnectorDir::Intersection, // South + East
-		ConnectorDir::Intersection, // South + East + North
-		ConnectorDir::EastWest, // West
-		ConnectorDir::Intersection, // West + North
-		ConnectorDir::EastWest, // West + East
-		ConnectorDir::Intersection, // West + East + North
-		ConnectorDir::Intersection, // West + South
-		ConnectorDir::Intersection, // West + South + North
-		ConnectorDir::Intersection, // West + South + East
-		ConnectorDir::Intersection, // West + South + East + North
-	};
-
-
 	template <typename Predicate>
 	std::size_t adjacentConnections(const TileMap& tileMap, const MapCoordinate& position, Predicate matches)
 	{
@@ -47,10 +28,23 @@ std::size_t tubeConnectionMask(const TileMap& tileMap, const MapCoordinate& mapC
 }
 
 
-ConnectorDir roadConnectorDir(const TileMap& tileMap, const MapCoordinate& mapCoordinate)
+std::size_t roadConnectionMask(const TileMap& tileMap, const MapCoordinate& mapCoordinate)
 {
-	const auto mask = adjacentConnections(tileMap, mapCoordinate, [](const Tile& tile) {
-		return tile.hasStructure() && tile.structure()->isRoad();
+	return adjacentConnections(tileMap, mapCoordinate, [](const Tile& tile) {
+		const auto* structure = tile.structure();
+		return structure && structure->isRoad();
 	});
-	return roadDirections.at(mask);
+}
+
+
+const std::string& connectionAnimationName(std::size_t mask)
+{
+	// A single neighbor selects a straight segment along its axis.
+	static const std::array<std::string, 16> actions = {
+		"intersection", "left", "right", "bend-ne",
+		"left", "left", "bend-es", "tee-nes",
+		"right", "bend-wn", "right", "tee-wne",
+		"bend-sw", "tee-swn", "tee-esw", "intersection",
+	};
+	return actions.at(mask);
 }
