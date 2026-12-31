@@ -342,4 +342,39 @@ namespace
 		EXPECT_EQ(map.mResourcesCount.resources[0], 1);
 		EXPECT_EQ(map.mResourcesCount.resources[1], 0);
 	}
+
+
+	TEST_F(Colony, MaintenanceVisitsBothDamagedRoads)
+	{
+		auto& facility = addMaintenance();
+		facility.personnel(2);
+		auto& first = add(StructureID::Road, 44, 40);
+		auto& second = add(StructureID::Road, 45, 40);
+		first.integrity(65);
+		second.integrity(70);
+		stock(2, 3);
+		map.nextTurn();
+		EXPECT_EQ(first.integrity(), 100);
+		EXPECT_EQ(second.integrity(), 100);
+		EXPECT_EQ(facility.mMaterialsLevel, 0);
+		EXPECT_FALSE(first.isNew());
+		EXPECT_FALSE(second.isNew());
+	}
+
+
+	TEST_F(Colony, MaintenanceFinishesQueuedRepairBeforeNewDamage)
+	{
+		auto& facility = addMaintenance();
+		auto& queued = add(StructureID::Road, 44, 40);
+		auto& other = add(StructureID::Road, 45, 40);
+		queued.integrity(25);
+		stock(2, 4);
+		map.nextTurn();
+		ASSERT_EQ(queued.integrity(), 50);
+		other.integrity(40);
+		map.nextTurn();
+		EXPECT_EQ(queued.integrity(), 100);
+		EXPECT_EQ(other.integrity(), 39);
+		EXPECT_FALSE(facility.hasPriorityStructures());
+	}
 }

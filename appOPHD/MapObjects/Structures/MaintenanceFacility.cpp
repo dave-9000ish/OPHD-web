@@ -104,19 +104,29 @@ bool MaintenanceFacility::hasPriorityStructures() const
 }
 
 
-void MaintenanceFacility::repairStructures(StructureList& structures)
+void MaintenanceFacility::repairStructures(const StructureList& structures)
 {
 	if (!operational()) { return; }
 
-	if (hasPriorityStructures())
+	// Repairs can change the queue. Visit each target at most once per facility.
+	const auto priorities = mPriorityList;
+	for (auto* structure : priorities)
 	{
-		repairPriorityStructures(structures);
+		if (!canMakeRepairs()) { return; }
+		repairStructure(structure);
+		if (structure->isOperable() || structure->destroyed())
+		{
+			removePriorityStructure(structure);
+		}
 	}
 
 	for (auto* structure : structures)
 	{
-		repairStructure(structure);
-		std::rotate(structures.begin(), structures.begin() + 1, structures.end());
+		if (!canMakeRepairs()) { return; }
+		if (std::ranges::find(priorities, structure) == priorities.end())
+		{
+			repairStructure(structure);
+		}
 	}
 }
 
@@ -124,36 +134,6 @@ void MaintenanceFacility::repairStructures(StructureList& structures)
 bool MaintenanceFacility::canMakeRepairs() const
 {
 	return (personnelAvailable() && suppliesAvailable());
-}
-
-
-void MaintenanceFacility::moveStructureToBack(StructureList& structures, Structure* structure)
-{
-	auto it = std::find(structures.begin(), structures.end(), structure);
-	if (it != structures.end())
-	{
-		structures.erase(it);
-		structures.push_back(structure);
-	}
-}
-
-
-void MaintenanceFacility::repairPriorityStructures(StructureList& structures)
-{
-	const auto snapshot = mPriorityList;
-	for (auto* structure : snapshot)
-	{
-		if (!canMakeRepairs()) { return; }
-
-		repairStructure(structure);
-
-		moveStructureToBack(structures, structure);
-
-		if (structure->operational() || structure->destroyed())
-		{
-			removePriorityStructure(structure);
-		}
-	}
 }
 
 

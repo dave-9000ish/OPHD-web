@@ -30,14 +30,11 @@ public:
 	void removePriorityStructure(Structure* structure);
 	bool hasPriorityStructures() const;
 
-	void repairStructures(StructureList& structures);
+	void repairStructures(const StructureList& structures);
 
 protected:
 	bool canMakeRepairs() const;
 
-	void moveStructureToBack(StructureList& structures, Structure* structure);
-
-	void repairPriorityStructures(StructureList& structures);
 	void repairStructure(Structure* structure);
 
 	void think() override;
