@@ -143,6 +143,7 @@ def main() -> int:
                 if args.require_survival and result["outcome"] != "VICTORY":
                     elapsed_turns = result["end_turn"] - result["start_turn"]
                     if result["outcome"] == "COLLAPSED" or elapsed_turns < args.turns or result["pop_final"] <= 0:
+                        seed, diff = future_map[fut]
                         errors.append(f"seed={seed} diff={diff}: {result['outcome']} after {elapsed_turns} turns, population {result['pop_final']}")
             except Exception as exc:
                 errors.append(str(exc))
