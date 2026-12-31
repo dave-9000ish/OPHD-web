@@ -43,6 +43,12 @@ bool MaintenanceFacility::suppliesAvailable() const
 }
 
 
+void MaintenanceFacility::supplies(int amount)
+{
+	mMaterialsLevel = std::clamp(amount, 0, MaintenanceSuppliesCapacity);
+}
+
+
 int MaintenanceFacility::maintenancePersonnel() const
 {
 	return mMaintenancePersonnel;

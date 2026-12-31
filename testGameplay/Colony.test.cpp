@@ -326,7 +326,7 @@ namespace
 		auto& facility = addMaintenance();
 		stock(1, 3);
 		map.nextTurn();
-		EXPECT_EQ(facility.mMaterialsLevel, 1);
+		EXPECT_EQ(facility.supplies(), 1);
 		EXPECT_EQ(map.mResourcesCount.resources[0], 0);
 		EXPECT_EQ(map.mResourcesCount.resources[1], 1);
 		EXPECT_EQ(map.mResourceBreakdownPanel.mOperationalUpkeep.resources[1], 1);
@@ -338,7 +338,7 @@ namespace
 		auto& facility = addMaintenance();
 		stock(2, 2);
 		map.nextTurn();
-		EXPECT_EQ(facility.mMaterialsLevel, 1);
+		EXPECT_EQ(facility.supplies(), 1);
 		EXPECT_EQ(map.mResourcesCount.resources[0], 1);
 		EXPECT_EQ(map.mResourcesCount.resources[1], 0);
 	}
@@ -356,7 +356,7 @@ namespace
 		map.nextTurn();
 		EXPECT_EQ(first.integrity(), 100);
 		EXPECT_EQ(second.integrity(), 100);
-		EXPECT_EQ(facility.mMaterialsLevel, 0);
+		EXPECT_EQ(facility.supplies(), 0);
 		EXPECT_FALSE(first.isNew());
 		EXPECT_FALSE(second.isNew());
 	}
@@ -376,5 +376,56 @@ namespace
 		EXPECT_EQ(queued.integrity(), 100);
 		EXPECT_EQ(other.integrity(), 39);
 		EXPECT_FALSE(facility.hasPriorityStructures());
+	}
+
+
+	TEST_F(Colony, ReloadPreservesRepairSuppliesAndPriority)
+	{
+		auto& facility = addMaintenance();
+		auto& road = add(StructureID::Road, 44, 40);
+		road.integrity(25);
+		stock(2, 4);
+		map.nextTurn();
+		ASSERT_EQ(road.integrity(), 50);
+		ASSERT_TRUE(facility.hasPriorityStructures());
+		ASSERT_EQ(facility.supplies(), 1);
+
+		SavedGameFile save;
+		map.save(save);
+		map.load(save);
+		auto& restored = *buildings.getStructures<MaintenanceFacility>().at(0);
+		EXPECT_EQ(restored.supplies(), 1);
+		EXPECT_TRUE(restored.hasPriorityStructures());
+		map.nextTurn();
+		EXPECT_EQ(buildings.structureList(StructureID::Road).at(0)->integrity(), 100);
+	}
+
+
+	TEST_F(Colony, ReloadKeepsRepairOrderAcrossDepthsUntilBulldozed)
+	{
+		auto& facility = addMaintenance();
+		facility.personnel(2);
+		add(StructureID::AirShaft, 43, 40);
+		add(StructureID::AirShaft, 43, 40, 1);
+		auto& road = add(StructureID::Road, 44, 40);
+		auto& lab = add(StructureID::Laboratory, 44, 40, 1);
+		road.integrity(25);
+		lab.integrity(15);
+		stock(2, 6);
+		map.nextTurn();
+		ASSERT_EQ(facility.priorityStructures().size(), 2u);
+
+		SavedGameFile save;
+		map.save(save);
+		map.load(save);
+		const auto& queue = buildings.getStructures<MaintenanceFacility>().at(0)->priorityStructures();
+		auto* restoredLab = buildings.structureList(StructureID::Laboratory).at(0);
+		auto* restoredRoad = buildings.structureList(StructureID::Road).at(0);
+		ASSERT_EQ(queue.size(), 2u);
+		EXPECT_EQ(queue.front(), restoredLab);
+		EXPECT_EQ(queue.back(), restoredRoad);
+		map.removeStructure(restoredLab->tile());
+		ASSERT_EQ(queue.size(), 1u);
+		EXPECT_EQ(queue.front(), restoredRoad);
 	}
 }
