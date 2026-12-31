@@ -488,6 +488,7 @@ void MapViewState::load(SavedGameFile& savedGameFile)
 
 	updateConnectedness();
 
+	updateResearch();
 	mStructureManager.updateEnergy();
 	mStructureManager.assignColonistsToResidences(mPopulationPool);
 
@@ -499,7 +500,6 @@ void MapViewState::load(SavedGameFile& savedGameFile)
 	mOreHaulRoutes->updateRoutes();
 	updateFood();
 	updatePlayerResources();
-	updateResearch();
 
 	if (!mMineTruckHintShown)
 	{
