@@ -559,6 +559,7 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 	const NAS2D::Image& activeTileset = useSeamless ? *mSeamlessTileset : mClassicTileset;
 	const bool isToroidalBlendSheet = useSeamless && (activeTileset.size().x >= TileDrawSize.x * 16) && (activeTileset.size().y >= TileDrawSize.y * 16);
 	const bool isSeamlessSheet = useSeamless && (activeTileset.size().x >= TileDrawSize.x * 16) && (activeTileset.size().y >= TileDrawSize.y * 10);
+	const int terrainScale = (isToroidalBlendSheet && activeTileset.size().x >= TileDrawSize.x * 32 && activeTileset.size().y >= TileDrawSize.y * 32) ? 2 : 1;
 	const int legacyRowOffset = currentDepth > 0 ? TileDrawSize.y : 0;
 	const bool zoomed = std::abs(mZoom - 1.0f) > 0.001f;
 
@@ -582,6 +583,22 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 		activeOrtho = {orthoPos, screenSize / mZoom};
 		renderer.setOrthoProjection(activeOrtho);
 	}
+
+	const auto drawActiveTileCell = [&](NAS2D::Point<int> pos, int col, int row, NAS2D::Color colTint)
+	{
+		if (terrainScale > 1)
+		{
+			const float sf = static_cast<float>(terrainScale);
+			const auto cellSize = TileDrawSize * terrainScale;
+			renderer.setOrthoProjection({{activeOrtho.position.x * sf, activeOrtho.position.y * sf}, activeOrtho.size * sf});
+			renderer.drawSubImage(activeTileset, NAS2D::Point<int>{pos.x * terrainScale, pos.y * terrainScale}, NAS2D::Rectangle{{col * cellSize.x, row * cellSize.y}, cellSize}, colTint);
+			renderer.setOrthoProjection(activeOrtho);
+		}
+		else
+		{
+			renderer.drawSubImage(activeTileset, pos, NAS2D::Rectangle{{col * TileDrawSize.x, row * TileDrawSize.y}, TileDrawSize}, colTint);
+		}
+	};
 
 	const auto drawSeamlessTerrain = [&](NAS2D::Point<int> tilePosition, const Tile& tile, NAS2D::Point<int> position, NAS2D::Color tint)
 	{
@@ -671,14 +688,14 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 				return;
 			}
 
-			renderer.drawSubImage(activeTileset, position, NAS2D::Rectangle{{(ty * 4 + tx) * TileDrawSize.x, (rowBase + terrainIdx) * TileDrawSize.y}, TileDrawSize}, tint);
+			drawActiveTileCell(position, ty * 4 + tx, rowBase + terrainIdx, tint);
 
 			if (terrainIdx != 1)
 			{
 				const int maskClear = computeMask([](int idx) { return idx == 1; });
 				if (maskClear != 0)
 				{
-					renderer.drawSubImage(activeTileset, position, NAS2D::Rectangle{{maskClear * TileDrawSize.x, (blendBase + 0) * TileDrawSize.y}, TileDrawSize}, tint);
+					drawActiveTileCell(position, maskClear, blendBase + 0, tint);
 				}
 			}
 			if (terrainIdx == 1)
@@ -686,7 +703,7 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 				const int maskRoughUp = computeMask([](int idx) { return idx >= 2; });
 				if (maskRoughUp != 0)
 				{
-					renderer.drawSubImage(activeTileset, position, NAS2D::Rectangle{{maskRoughUp * TileDrawSize.x, (blendBase + 1) * TileDrawSize.y}, TileDrawSize}, tint);
+					drawActiveTileCell(position, maskRoughUp, blendBase + 1, tint);
 				}
 			}
 			if (terrainIdx >= 3)
@@ -694,7 +711,7 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 				const int maskRough = computeMask([](int idx) { return idx == 2; });
 				if (maskRough != 0)
 				{
-					renderer.drawSubImage(activeTileset, position, NAS2D::Rectangle{{maskRough * TileDrawSize.x, (blendBase + 1) * TileDrawSize.y}, TileDrawSize}, tint);
+					drawActiveTileCell(position, maskRough, blendBase + 1, tint);
 				}
 			}
 			if (terrainIdx >= 1)
@@ -702,7 +719,7 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 				const int maskDozed = computeMask([](int idx) { return idx == 0; });
 				if (maskDozed != 0)
 				{
-					renderer.drawSubImage(activeTileset, position, NAS2D::Rectangle{{maskDozed * TileDrawSize.x, (blendBase + 2) * TileDrawSize.y}, TileDrawSize}, tint);
+					drawActiveTileCell(position, maskDozed, blendBase + 2, tint);
 				}
 			}
 
@@ -755,7 +772,7 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 						const int maskDozedOver = computeMask([](int idx) { return idx == 0; });
 						if (maskDozedOver != 0)
 						{
-							renderer.drawSubImage(activeTileset, position, NAS2D::Rectangle{{maskDozedOver * TileDrawSize.x, (blendBase + 2) * TileDrawSize.y}, TileDrawSize}, tint);
+							drawActiveTileCell(position, maskDozedOver, blendBase + 2, tint);
 						}
 					}
 

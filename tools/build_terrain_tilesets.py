@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Generate Factorio-style 2048x1024 (16x16) procedural terrain tilesets inspired by
-real ESA/DLR Mars HRSC Iani Chaos / Margaritifer Terra topographic maps (v64).
+"""Generate Factorio-style 4096x2048 (16x16 @ 256x128 HD) procedural terrain tilesets
+inspired by real ESA/DLR Mars HRSC Iani Chaos / Margaritifer Terra topographic maps.
 
-Atlas Layout (2048 x 1024 RGBA, 16 cols x 16 rows of 128x64 isometric tiles):
+Atlas Layout (4096 x 2048 indexed-RGBA, 16 cols x 16 rows of 256x128 isometric tiles):
   Rows 0..4:   Surface 4x4 toroidal base landscapes (col = (y & 3) * 4 + (x & 3))
-                 0 = Dozed      (compacted sienna/slate pad with subtle gravel)
+                 0 = Dozed      (fine compacted regolith, crushed gravel grit, subtle grader lines)
                  1 = Clear      (wind-swept plains, braided channels, shallow craters)
                  2 = Rough      (Iani Chaos fractured apron, cellular knobs, talus)
                  3 = Difficult  (deep chaotic flat-topped stratified mesas & canyons)
-                 4 = Impassable (towering fractured massifs, seam-safe 20px interior lift)
+                 4 = Impassable (towering fractured massifs, seam-safe 40px interior lift)
   Rows 5..9:   Underground 4x4 toroidal base landscapes (same 5 tiers)
   Rows 10..12: Surface soft organic edge-blend overlays (16-bitmask cols 0..15)
                  10 = Clear dust-drift tongues onto adjacent non-Clear tiles
@@ -22,10 +22,10 @@ Bitmask convention (SET bit = neighbor terrain we are blending FROM):
   bit 2 (4): (0, +1) shares v = 1 edge
   bit 3 (8): (0, -1) shares v = 0 edge
 
-Every single one of the 256 cells gets a 4px RGB edge-bleed ((r, g, b, 0)) so
+Every single one of the 256 cells gets a 2px RGB edge-bleed ((r, g, b, 0)) so
 OpenGL/WebGL GL_LINEAR filtering never creates dark diagonal halos.
 
-Pure Python + Pillow (no numpy required). Writes to assets/tsets/*.png so
+Pure Python + Pillow (no numpy required). Writes to assets/tsets_hd/*.png so
 the data/ submodule remains completely untouched.
 """
 
@@ -34,6 +34,7 @@ from __future__ import annotations
 import argparse
 import math
 import multiprocessing as mp
+import os
 from pathlib import Path
 from typing import Dict, List, Tuple
 
@@ -42,10 +43,12 @@ from PIL import Image, ImageDraw
 REPO_ROOT = Path(__file__).resolve().parent.parent
 OUT_DIR = REPO_ROOT / "assets" / "tsets_hd"
 
-CELL_W = 128
-CELL_H = 64
-TILE_W = 128
-TILE_H = 55
+SCALE = 2
+CELL_W = 128 * SCALE
+CELL_H = 64 * SCALE
+TILE_W = 128 * SCALE
+TILE_H = 55 * SCALE
+TILE_OFFSET_Y = CELL_H - TILE_H  # 18px at 2x (matches TileDrawOffset.y * 2)
 COLS = 16
 ROWS = 16
 
@@ -233,20 +236,27 @@ def make_crater_list(seed: int, count: int, domain_scale: float, r_min: float, r
 
 
 def extract_diamond_mask() -> List[List[bool]]:
-    """Exact full-coverage isometric diamond mask matching OPHD's 128x55 projection."""
+    """Exact full-coverage isometric diamond mask matching OPHD's 128x55 projection at SCALE."""
     mask = [[False] * CELL_W for _ in range(CELL_H)]
-    for y in range(9, CELL_H):
-        dy = abs(y - 36.0) / 27.5
+    cx = (CELL_W - 1) * 0.5
+    cy = TILE_OFFSET_Y + (TILE_H - 1) * 0.5
+    hw = TILE_W * 0.5
+    hh = TILE_H * 0.5
+    pad = 1.022 if SCALE >= 2 else 1.032
+    for y in range(TILE_OFFSET_Y, CELL_H):
+        dy = abs(y - cy) / hh
         for x in range(CELL_W):
-            dx = abs(x - 63.5) / 64.0
-            if dx + dy <= 1.032:
+            dx = abs(x - cx) / hw
+            if dx + dy <= pad:
                 mask[y][x] = True
     return mask
 
 
 def screen_to_uv(px: int, py: int) -> Tuple[float, float]:
-    a = (px - 63.5) / 64.0
-    b = (py - 36.0) / 27.5
+    cx = (CELL_W - 1) * 0.5
+    cy = TILE_OFFSET_Y + (TILE_H - 1) * 0.5
+    a = (px - cx) / (TILE_W * 0.5)
+    b = (py - cy) / (TILE_H * 0.5)
     u = 0.5 + 0.5 * (a + b)
     v = 0.5 + 0.5 * (b - a)
     return u, v
@@ -291,8 +301,8 @@ PLANETS: Dict[str, Dict] = {
         "seed": 101,
         # Authentic ESA/DLR HRSC Iani Chaos / Margaritifer Terra warm terracotta-apricot palette
         "surface": {
-            "dozed_dark": (86.0, 56.0, 40.0),
-            "dozed_light": (134.0, 96.0, 70.0),
+            "dozed_dark": (76.0, 51.0, 38.0),
+            "dozed_light": (122.0, 88.0, 66.0),
             "clear_dark": (96.0, 58.0, 38.0),
             "clear_mid": (132.0, 84.0, 56.0),
             "clear_light": (162.0, 108.0, 72.0),
@@ -344,8 +354,8 @@ PLANETS: Dict[str, Dict] = {
         "geology": "mercury_craters",
         # Matched directly to MESSENGER ray-crater minimap (data/maps/merc_01_b.png)
         "surface": {
-            "dozed_dark": (64.0, 62.0, 65.0),
-            "dozed_light": (106.0, 103.0, 108.0),
+            "dozed_dark": (56.0, 55.0, 58.0),
+            "dozed_light": (96.0, 94.0, 99.0),
             "clear_dark": (68.0, 65.0, 68.0),
             "clear_mid": (88.0, 84.0, 86.0),
             "clear_light": (118.0, 114.0, 118.0),
@@ -542,7 +552,7 @@ def slice_toroidal_row(
                                     )
                     else:
                         px_out[x_off + px, y_off + py] = rgba
-            apply_rgb_edge_bleed(sheet, col_idx, row_idx, radius=4)
+            apply_rgb_edge_bleed(sheet, col_idx, row_idx, radius=2)
 
 
 def edge_blend_alpha(u: float, v: float, mask: int, fade: float, warp: float) -> float:
@@ -600,52 +610,41 @@ def build_blend_row(
                 sy = int((((mask >> 2) & 3) + cv) / 4.0 * n) % n
                 r, g, b, _ = src_rgba[sy][sx]
                 px_out[x_off + px, y_off + py] = (r, g, b, alpha)
-        apply_rgb_edge_bleed(sheet, mask, row_idx, radius=4)
+        apply_rgb_edge_bleed(sheet, mask, row_idx, radius=2)
 
 
-def build_layer_textures(
-    pal: Dict,
-    seed: int,
-    is_ug: bool,
-    geology: str = "iani_chaos",
-) -> Tuple[
-    List[List[Tuple[int, int, int, int]]],
-    List[List[Tuple[int, int, int, int]]],
-    List[List[Tuple[int, int, int, int]]],
-    List[List[Tuple[int, int, int, int]]],
-    List[List[Tuple[int, int, int, int]]],
-    List[List[float]],
-]:
-    """Generate 512x512 strictly toroidal RGBA textures (128x128 per tile — native 1:1 pixel resolution) for all 5 tiers."""
-    n = 512
-    domain = 4.0
+def _compute_row_chunk(args):
+    """Worker computing height & albedo rows [y0, y1) on the n x n toroidal grid."""
+    (
+        y0, y1, n, domain, pal, seed, is_ug, geology,
+        pts_rough_lg, pts_rough_sm, pts_diff_lg, pts_diff_sm, pts_imp,
+        craters, craters_dense_sm, craters_dense_md, craters_tiny,
+    ) = args
 
-    pts_rough_lg = periodic_worley_table(10, seed + 301)
-    pts_rough_sm = periodic_worley_table(18, seed + 353)
-    pts_diff_lg = periodic_worley_table(8, seed + 409)
-    pts_diff_sm = periodic_worley_table(15, seed + 467)
-    pts_imp = periodic_worley_table(6, seed + 523)
+    rows_h_doz = []
+    rows_h_clr = []
+    rows_h_rgh = []
+    rows_h_dif = []
+    rows_h_imp = []
+    rows_c_doz = []
+    rows_c_clr = []
+    rows_c_rgh = []
+    rows_c_dif = []
+    rows_c_imp = []
 
-    craters = make_crater_list(seed + 77, pal["craters"], domain, 0.14, 0.34, 0.18, 0.42) if pal["craters"] > 0 else []
-    # Additional crater populations for Ganymede ancient crust & Mercury ray-crater fields
-    craters_dense_sm = make_crater_list(seed + 601, 28, domain, 0.09, 0.24, 0.16, 0.36) if (not is_ug and geology in ("ganymede_sulci", "mercury_craters")) else []
-    craters_dense_md = make_crater_list(seed + 641, 18, domain, 0.22, 0.46, 0.26, 0.56) if (not is_ug and geology in ("ganymede_sulci", "mercury_craters")) else []
-    craters_tiny = make_crater_list(seed + 683, 28, domain, 0.06, 0.14, 0.12, 0.28) if (not is_ug and geology == "ganymede_sulci") else []
-
-    h_doz = [[0.0] * n for _ in range(n)]
-    h_clr = [[0.0] * n for _ in range(n)]
-    h_rgh = [[0.0] * n for _ in range(n)]
-    h_dif = [[0.0] * n for _ in range(n)]
-    h_imp = [[0.0] * n for _ in range(n)]
-
-    c_doz = [[(0.0, 0.0, 0.0)] * n for _ in range(n)]
-    c_clr = [[(0.0, 0.0, 0.0)] * n for _ in range(n)]
-    c_rgh = [[(0.0, 0.0, 0.0)] * n for _ in range(n)]
-    c_dif = [[(0.0, 0.0, 0.0)] * n for _ in range(n)]
-    c_imp = [[(0.0, 0.0, 0.0)] * n for _ in range(n)]
-
-    for iy in range(n):
+    for iy in range(y0, y1):
         v = (iy / n) * domain
+        hd_row = [0.0] * n
+        hc_row = [0.0] * n
+        hr_row = [0.0] * n
+        hf_row = [0.0] * n
+        hi_row = [0.0] * n
+        cd_row = [(0.0, 0.0, 0.0)] * n
+        cc_row = [(0.0, 0.0, 0.0)] * n
+        cr_row = [(0.0, 0.0, 0.0)] * n
+        cf_row = [(0.0, 0.0, 0.0)] * n
+        ci_row = [(0.0, 0.0, 0.0)] * n
+
         for ix in range(n):
             u = (ix / n) * domain
 
@@ -660,30 +659,63 @@ def build_layer_textures(
             grit = periodic_value_noise((u / domain) * 64.0, (v / domain) * 64.0, 64, 64, seed + 149)
             micro = periodic_value_noise((u / domain) * 128.0, (v / domain) * 128.0, 128, 128, seed + 173)
             fine256 = periodic_value_noise((u / domain) * 256.0, (v / domain) * 256.0, 256, 256, seed + 227)
-            pebble512 = hash2(ix, iy, seed + 293)
-            # Crisp Factorio-style micro-grit / tiny desert pebble height & fleck modulation
-            micro_bump = (fine256 - 0.5) * 0.036 + (pebble512 - 0.5) * 0.018
-            pebble_hi = smoothstep(0.84, 0.98, fine256 * 0.55 + pebble512 * 0.45)
-            pebble_lo = smoothstep(0.84, 0.98, (1.0 - fine256) * 0.55 + (1.0 - pebble512) * 0.45)
+            grain512 = periodic_value_noise((u / domain) * 512.0, (v / domain) * 512.0, 512, 512, seed + 263)
+            pebble1024 = hash2(ix, iy, seed + 293)
 
-            # ---- 0: Dozed (crisp textured compacted regolith with sharp dust/soil plates & fine gravel grit) ----
-            doz_p1 = periodic_fbm(wu, wv, 12, 3, seed + 151, domain)
-            doz_p2 = periodic_fbm(u, v, 24, 2, seed + 181, domain)
-            patch = smoothstep(0.42, 0.58, doz_p1 * 0.65 + doz_p2 * 0.35)
-            tracks = 0.5 + 0.5 * math.sin((u / domain) * 2.0 * math.pi * 10.0 + (macro - 0.5) * 0.4)
-            # Crisp compacted soil plates + pixel-scale gravel/dirt clod grit (zero blurry smudges!)
-            hd = (patch - 0.5) * 0.14 + (grit - 0.5) * 0.16 + (micro - 0.5) * 0.12 + (fine256 - 0.5) * 0.08 + (pebble512 - 0.5) * 0.026 + (tracks - 0.5) * 0.032
-            dc = lerp_rgb(pal["dozed_dark"], pal["dozed_light"], patch * 0.78)
-            dc = lerp_rgb(dc, pal["dozed_light"], smoothstep(0.60, 0.90, grit * 0.5 + micro * 0.5) * 0.30 + pebble_hi * 0.16)
-            dc = lerp_rgb(dc, pal["dozed_dark"], smoothstep(0.60, 0.90, 1.0 - (micro * 0.55 + fine256 * 0.45)) * 0.28 + pebble_lo * 0.18)
-            dc = lerp_rgb(dc, (dc[0] * 1.06, dc[1] * 1.05, dc[2] * 1.03), tracks * 0.09)
-            h_doz[iy][ix] = hd
-            c_doz[iy][ix] = dc
+            # Crisp 2x-HD Factorio-style micro-grit & desert pebble height/albedo modulation
+            micro_bump = (fine256 - 0.5) * 0.028 + (grain512 - 0.5) * 0.022 + (pebble1024 - 0.5) * 0.011
+            pebble_hi = smoothstep(0.82, 0.97, grain512 * 0.55 + pebble1024 * 0.45)
+            pebble_lo = smoothstep(0.82, 0.97, (1.0 - grain512) * 0.55 + (1.0 - pebble1024) * 0.45)
+
+            # ---- 0: Dozed (true 256x128 HD compacted regolith, crushed gravel, fine grader striations & dry micro-cracks) ----
+            doz_macro = periodic_fbm(wu, wv, 8, 3, seed + 151, domain)
+            doz_med = periodic_fbm(u, v, 32, 3, seed + 181, domain)
+            # Calm, natural earth grading (no blotchy low-res mud patches)
+            grade_tone = smoothstep(0.18, 0.82, doz_macro * 0.55 + doz_med * 0.45)
+
+            # Fine RoboDozer blade/compactor striations at true HD spacing (~11 fine ruts/tile, broken up by gravel)
+            rut_wobble = (doz_med - 0.5) * 0.85 + (grit - 0.5) * 0.45
+            rut_mask = smoothstep(0.28, 0.72, doz_macro * 0.6 + mid * 0.4)
+            rut_primary = 0.5 + 0.5 * math.sin((u / domain) * 2.0 * math.pi * 44.0 + rut_wobble)
+            rut_fine = 0.5 + 0.5 * math.sin((u / domain) * 2.0 * math.pi * 88.0 + rut_wobble * 1.4)
+            tracks = (rut_primary * 0.65 + rut_fine * 0.35 - 0.5) * rut_mask
+
+            # Crisp dry compacted-regolith hairline micro-cracks (Factorio desert-earth texture tie-in)
+            crack_a = periodic_ridged_fbm(wu, wv, 32, 2, seed + 317, domain)
+            crack_b = periodic_ridged_fbm(u, v, 64, 2, seed + 331, domain)
+            cracks = smoothstep(0.84, 0.96, crack_a * 0.62 + crack_b * 0.38) * (0.45 + 0.55 * (1.0 - rut_mask))
+
+            # Scattered tiny compacted gravel clods & sharp stones at true 256px-per-tile frequency
+            gravel_hi = smoothstep(0.76, 0.94, fine256 * 0.48 + grain512 * 0.52)
+            gravel_lo = smoothstep(0.76, 0.94, (1.0 - fine256) * 0.48 + (1.0 - grain512) * 0.52)
+            stone_speck = smoothstep(0.89, 0.985, micro * 0.25 + fine256 * 0.35 + grain512 * 0.40)
+
+            hd = (
+                (grade_tone - 0.5) * 0.055
+                + (doz_med - 0.5) * 0.065
+                + (grit - 0.5) * 0.085
+                + (micro - 0.5) * 0.075
+                + (fine256 - 0.5) * 0.068
+                + (grain512 - 0.5) * 0.052
+                + (pebble1024 - 0.5) * 0.018
+                + tracks * 0.030
+                - cracks * 0.072
+                + stone_speck * 0.058
+            )
+
+            dc = lerp_rgb(pal["dozed_dark"], pal["dozed_light"], 0.22 + grade_tone * 0.56)
+            # Fine multi-scale soil & crushed basalt aggregate contrast
+            dc = lerp_rgb(dc, pal["dozed_light"], smoothstep(0.56, 0.88, micro * 0.45 + fine256 * 0.55) * 0.24 + gravel_hi * 0.20 + pebble_hi * 0.16)
+            dc = lerp_rgb(dc, pal["dozed_dark"], smoothstep(0.56, 0.88, 1.0 - (micro * 0.45 + fine256 * 0.55)) * 0.24 + gravel_lo * 0.22 + pebble_lo * 0.18)
+            # Hairline dark cracks & subtle sunlit gravel pebbles
+            dc = lerp_rgb(dc, (pal["dozed_dark"][0] * 0.62, pal["dozed_dark"][1] * 0.58, pal["dozed_dark"][2] * 0.56), cracks * 0.52)
+            dc = lerp_rgb(dc, (min(255.0, pal["dozed_light"][0] * 1.12), min(255.0, pal["dozed_light"][1] * 1.10), min(255.0, pal["dozed_light"][2] * 1.08)), stone_speck * 0.34)
+            dc = lerp_rgb(dc, (dc[0] * 1.05, dc[1] * 1.04, dc[2] * 1.03), max(0.0, tracks) * 0.14)
+            hd_row[ix] = hd
+            cd_row[ix] = dc
 
             # ---- 1..4: Planet-specific surface & underground geology ----
             if not is_ug and geology == "ganymede_sulci":
-                # === GANYMEDE: Uruk Sulcus (pale alabaster grooved ice) vs Galileo Regio (dark plum-charcoal ancient crust) ===
-                # Clear: Diagonal parallel tectonic sulci bands (organically warped & modulated) + crisp tiny micro-craters
                 gp1 = ((u + v) / domain) * 2.0 * math.pi * 6.0 + (macro - 0.5) * 2.8
                 gp2 = ((u + v) / domain) * 2.0 * math.pi * 12.0 + (mid - 0.5) * 2.0
                 sulci_amp = 0.45 + 0.55 * macro
@@ -695,46 +727,42 @@ def build_layer_textures(
                 tc = clamp(sulci * 0.48 + sulci_fine * 0.22 + macro * 0.18 + grit * 0.12)
                 cc = lerp_rgb(pal["clear_dark"], pal["clear_mid"], smoothstep(0.16, 0.58, tc))
                 cc = lerp_rgb(cc, pal["clear_light"], smoothstep(0.56, 0.92, tc))
-                # Bright frost streaks along ridge crests
                 cc = lerp_rgb(cc, (186.0, 178.0, 168.0), smoothstep(0.76, 0.96, sulci * 0.65 + sulci_fine * 0.35) * 0.32)
                 if ct_r > 0.0:
                     cc = lerp_rgb(cc, (192.0, 184.0, 176.0), ct_r * 0.48)
-                cc = lerp_rgb(cc, pal["clear_dark"], smoothstep(0.76, 0.96, 1.0 - micro) * 0.14 + pebble_lo * 0.15)
-                cc = lerp_rgb(cc, pal["clear_light"], pebble_hi * 0.13)
-                h_clr[iy][ix] = hc + micro_bump * 0.75
-                c_clr[iy][ix] = cc
+                cc = lerp_rgb(cc, pal["clear_dark"], smoothstep(0.76, 0.96, 1.0 - micro) * 0.14 + pebble_lo * 0.16)
+                cc = lerp_rgb(cc, pal["clear_light"], pebble_hi * 0.14)
+                hc_row[ix] = hc + micro_bump * 0.85
+                cc_row[ix] = cc
 
-                # Rough: Dark plum-charcoal heavily cratered ancient crust (Galileo Regio) + dark tectonic furrows
                 c1_h, c1_r = periodic_craters(u, v, domain, craters_dense_sm)
                 c2_h, c2_r = periodic_craters(u, v, domain, craters_dense_md)
                 furrow = 0.5 + 0.5 * math.sin(((u + v) / domain) * 2.0 * math.pi * 8.0 + (mid - 0.5) * 2.2)
                 mesa_r = clamp(0.46 + (c1_h + c2_h * 0.65) * 0.85 + (furrow - 0.5) * 0.20 + (ridged - 0.5) * 0.22 + (grit - 0.5) * 0.14)
                 rc = lerp_rgb(pal["rough_dark"], pal["rough_mid"], smoothstep(0.14, 0.56, mesa_r))
                 rc = lerp_rgb(rc, pal["rough_light"], smoothstep(0.54, 0.92, mesa_r + (c1_r + c2_r) * 0.32))
-                h_rgh[iy][ix] = mesa_r
-                c_rgh[iy][ix] = rc
+                rc = lerp_rgb(rc, pal["rough_dark"], pebble_lo * 0.14)
+                rc = lerp_rgb(rc, pal["rough_light"], pebble_hi * 0.12)
+                hr_row[ix] = mesa_r + micro_bump * 0.70
+                cr_row[ix] = rc
 
-                # Difficult: Deep dark furrowed horst-and-graben tectonic ridges & steep ancient crater rims
                 ridge_band = 1.0 - abs(math.sin(((u + v) / domain) * 2.0 * math.pi * 5.0 + (macro - 0.5) * 1.8))
                 mesa_d = clamp(0.32 + ridge_band * 0.46 + c2_h * 0.90 + ridged * 0.26 + grit * 0.08)
                 dc2 = lerp_rgb(pal["diff_dark"], pal["diff_mid"], smoothstep(0.12, 0.52, mesa_d))
                 dc2 = lerp_rgb(dc2, pal["diff_light"], smoothstep(0.50, 0.90, mesa_d + c2_r * 0.28))
-                h_dif[iy][ix] = mesa_d
-                c_dif[iy][ix] = dc2
+                hf_row[ix] = mesa_d + micro_bump * 0.55
+                cf_row[ix] = dc2
 
-                # Impassable: Stark dark obsidian-slate massifs with pale dusty-frost ridge highlights
                 _, edge_m = periodic_worley(wu, wv, 6, pts_imp, domain)
                 massif = smoothstep(0.05, 0.36, edge_m)
                 peak = clamp(massif * 0.58 + ridged * 0.48 + c2_r * 0.20 + mid * 0.12 + grit * 0.06)
                 ic = lerp_rgb(pal["imp_dark"], pal["imp_mid"], smoothstep(0.08, 0.48, peak))
                 ic = lerp_rgb(ic, pal["imp_light"], smoothstep(0.46, 0.88, peak))
                 ic = lerp_rgb(ic, pal["strata_hi"], smoothstep(0.76, 0.96, peak) * 0.42)
-                h_imp[iy][ix] = peak
-                c_imp[iy][ix] = ic
+                hi_row[ix] = peak + micro_bump * 0.45
+                ci_row[ix] = ic
 
             elif not is_ug and geology == "mercury_craters":
-                # === MERCURY: MESSENGER smoky pewter plains -> silvery ejecta crater fields -> bright rim cliffs ===
-                # Clear: Smoky pewter intercrater plains with faint sweeping ejecta rays & sharp micro-craters
                 ray_phase = ((u * 0.7 - v * 1.0) / domain) * 2.0 * math.pi * 2.0 + (macro - 0.5) * 1.6
                 rays = smoothstep(0.56, 0.94, 0.5 + 0.5 * math.sin(ray_phase) * 0.65 + mid * 0.35)
                 hc = macro * 0.22 + mid * 0.20 + ridged * 0.12 + grit * 0.10 + micro * 0.06
@@ -745,43 +773,41 @@ def build_layer_textures(
                 cc = lerp_rgb(cc, pal["clear_light"], smoothstep(0.55, 0.92, tc * 0.65 + rays * 0.55))
                 if ct_r > 0.0:
                     cc = lerp_rgb(cc, (152.0, 152.0, 160.0), ct_r * 0.42)
-                cc = lerp_rgb(cc, pal["clear_dark"], smoothstep(0.76, 0.96, 1.0 - micro) * 0.16 + pebble_lo * 0.16)
-                cc = lerp_rgb(cc, pal["clear_light"], pebble_hi * 0.14)
-                h_clr[iy][ix] = hc + micro_bump * 0.85
-                c_clr[iy][ix] = cc
+                cc = lerp_rgb(cc, pal["clear_dark"], smoothstep(0.76, 0.96, 1.0 - micro) * 0.16 + pebble_lo * 0.18)
+                cc = lerp_rgb(cc, pal["clear_light"], pebble_hi * 0.16)
+                hc_row[ix] = hc + micro_bump * 0.95
+                cc_row[ix] = cc
 
-                # Rough: Lighter silvery-pewter dense secondary crater field & wispy ray-ejecta blanket
                 c1_h, c1_r = periodic_craters(u, v, domain, craters_dense_sm)
                 c2_h, c2_r = periodic_craters(u, v, domain, craters_dense_md)
                 mesa_r = clamp(0.48 + (c1_h * 0.75 + c2_h * 0.65) + (rays - 0.3) * 0.18 + (ridged - 0.5) * 0.24 + (grit - 0.5) * 0.14)
                 rc = lerp_rgb(pal["rough_dark"], pal["rough_mid"], smoothstep(0.12, 0.54, mesa_r))
                 rc = lerp_rgb(rc, pal["rough_light"], smoothstep(0.50, 0.90, mesa_r + (c1_r + c2_r) * 0.38))
-                h_rgh[iy][ix] = mesa_r
-                c_rgh[iy][ix] = rc
+                rc = lerp_rgb(rc, pal["rough_dark"], pebble_lo * 0.15)
+                rc = lerp_rgb(rc, pal["rough_light"], pebble_hi * 0.14)
+                hr_row[ix] = mesa_r + micro_bump * 0.75
+                cr_row[ix] = rc
 
-                # Difficult: Bright chalky-silver terraced crater walls & rugged lobate thrust scarps
                 scarp = periodic_ridged_fbm(wu, wv, 6, 4, seed + 443, domain)
                 mesa_d = clamp(0.38 + c2_h * 1.15 + scarp * 0.52 + grit * 0.10)
                 dc2 = lerp_rgb(pal["diff_dark"], pal["diff_mid"], smoothstep(0.10, 0.46, mesa_d))
                 dc2 = lerp_rgb(dc2, pal["diff_light"], smoothstep(0.44, 0.86, mesa_d + c2_r * 0.35))
-                # Bright sunlit terrace bands along crater ramparts
                 strata = 0.5 + 0.5 * math.sin(mesa_d * 26.0 + mid * 2.0)
                 dc2 = lerp_rgb(dc2, pal["strata_hi"], smoothstep(0.76, 0.96, strata) * 0.26)
-                h_dif[iy][ix] = mesa_d
-                c_dif[iy][ix] = dc2
+                hf_row[ix] = mesa_d + micro_bump * 0.55
+                cf_row[ix] = dc2
 
-                # Impassable: Gleaming pale silver impact-crater rim cliffs & central-peak massifs
                 _, edge_m = periodic_worley(wu, wv, 6, pts_imp, domain)
                 massif = smoothstep(0.05, 0.34, edge_m)
                 peak = clamp(massif * 0.56 + ridged * 0.50 + c2_r * 0.26 + mid * 0.12 + grit * 0.06)
                 ic = lerp_rgb(pal["imp_dark"], pal["imp_mid"], smoothstep(0.08, 0.42, peak))
                 ic = lerp_rgb(ic, pal["imp_light"], smoothstep(0.38, 0.82, peak))
                 ic = lerp_rgb(ic, pal["strata_hi"], smoothstep(0.72, 0.94, peak) * 0.40)
-                h_imp[iy][ix] = peak
-                c_imp[iy][ix] = ic
+                hi_row[ix] = peak + micro_bump * 0.45
+                ci_row[ix] = ic
 
             else:
-                # === MARS (v65 Iani Chaos — UNTOUCHED) & Underground layers ===
+                # === MARS (Iani Chaos) & Underground layers ===
                 hc = macro * 0.30 + mid * 0.24 + ridged * 0.14 + grit * 0.08 + micro * 0.05
                 chan = 0.0
                 if pal["channels"] > 0.0:
@@ -808,10 +834,10 @@ def build_layer_textures(
                     cc = lerp_rgb(cc, pal["clear_light"], crater_rim * 0.34)
                 if pal["grooves"] > 0.0:
                     cc = lerp_rgb(cc, pal["strata_hi"], (groove - 0.5) * 0.14 * pal["grooves"])
-                cc = lerp_rgb(cc, pal["clear_dark"], smoothstep(0.76, 0.96, 1.0 - micro) * 0.16 + pebble_lo * 0.18)
-                cc = lerp_rgb(cc, pal["clear_light"], pebble_hi * 0.15)
-                h_clr[iy][ix] = hc + micro_bump
-                c_clr[iy][ix] = cc
+                cc = lerp_rgb(cc, pal["clear_dark"], smoothstep(0.76, 0.96, 1.0 - micro) * 0.16 + pebble_lo * 0.20)
+                cc = lerp_rgb(cc, pal["clear_light"], pebble_hi * 0.17)
+                hc_row[ix] = hc + micro_bump * 1.05
+                cc_row[ix] = cc
 
                 _, edge_r1 = periodic_worley(wu, wv, 10, pts_rough_lg, domain)
                 _, edge_r2 = periodic_worley(wu, wv, 18, pts_rough_sm, domain)
@@ -826,8 +852,10 @@ def build_layer_textures(
                 rc = lerp_rgb(rc, pal["rough_light"], smoothstep(0.48, 0.90, mesa_r))
                 if not is_ug:
                     rc = lerp_rgb(pal["clear_mid"], rc, smoothstep(0.16, 0.62, mesa_r))
-                h_rgh[iy][ix] = mesa_r
-                c_rgh[iy][ix] = rc
+                rc = lerp_rgb(rc, pal["rough_dark"], pebble_lo * 0.16)
+                rc = lerp_rgb(rc, pal["rough_light"], pebble_hi * 0.14)
+                hr_row[ix] = mesa_r + micro_bump * 0.80
+                cr_row[ix] = rc
 
                 _, edge_d1 = periodic_worley(wu, wv, 8, pts_diff_lg, domain)
                 _, edge_d2 = periodic_worley(wu, wv, 15, pts_diff_sm, domain)
@@ -844,8 +872,9 @@ def build_layer_textures(
                     strata = 0.5 + 0.5 * math.sin(mesa_d * 30.0 + mid * 2.5)
                     band = smoothstep(0.76, 0.96, strata) * smoothstep(0.18, 0.65, mesa_d) * (1.0 - smoothstep(0.72, 0.92, mesa_d))
                     dc2 = lerp_rgb(dc2, pal["strata_hi"], band * 0.45)
-                h_dif[iy][ix] = mesa_d
-                c_dif[iy][ix] = dc2
+                dc2 = lerp_rgb(dc2, pal["diff_dark"], pebble_lo * 0.14)
+                hf_row[ix] = mesa_d + micro_bump * 0.60
+                cf_row[ix] = dc2
 
                 _, edge_m = periodic_worley(wu, wv, 6, pts_imp, domain)
                 massif = smoothstep(0.04, 0.34, edge_m)
@@ -859,48 +888,137 @@ def build_layer_textures(
                     strata_m = 0.5 + 0.5 * math.sin(peak * 34.0 + macro * 2.8)
                     band_m = smoothstep(0.74, 0.96, strata_m) * smoothstep(0.20, 0.72, peak)
                     ic = lerp_rgb(ic, pal["strata_hi"], band_m * 0.42)
-                h_imp[iy][ix] = peak
-                c_imp[iy][ix] = ic
+                hi_row[ix] = peak + micro_bump * 0.50
+                ci_row[ix] = ic
 
-    def shade_grid(
-        hgrid: List[List[float]],
-        cgrid: List[List[Tuple[float, float, float]]],
-        strength: float,
-        steps: int,
-        sun_slope: float,
-        shadow_min: float,
-        ambient_boost: float = 0.0,
-        diffuse_scale: float = 1.0,
-    ) -> List[List[Tuple[int, int, int, int]]]:
-        out = [[(0, 0, 0, 255)] * n for _ in range(n)]
-        p = dict(pal)
-        p["ambient"] = pal["ambient"] + ambient_boost
-        p["diffuse"] = pal["diffuse"] * diffuse_scale
-        grid_scale = n / 256.0
-        for iy in range(n):
-            im1 = (iy - 1) % n
-            ip1 = (iy + 1) % n
-            for ix in range(n):
-                jm1 = (ix - 1) % n
-                jp1 = (ix + 1) % n
-                dhdu = (hgrid[iy][jp1] - hgrid[iy][jm1]) * 0.5 * strength * grid_scale
-                dhdv = (hgrid[ip1][ix] - hgrid[im1][ix]) * 0.5 * strength * grid_scale
-                gx = (dhdu - dhdv) * 0.7
-                gy = (dhdu + dhdv) * 0.7
-                cs = ray_shadow_toroidal(hgrid, ix, iy, n, steps=steps, step_scale=1.6 * grid_scale, sun_slope=sun_slope, shadow_min=shadow_min) if steps > 0 else 1.0
-                out[iy][ix] = shade_pixel(cgrid[iy][ix], -gx, -gy, 1.0, p, cast_shadow=cs)
-        return out
+        rows_h_doz.append(hd_row)
+        rows_h_clr.append(hc_row)
+        rows_h_rgh.append(hr_row)
+        rows_h_dif.append(hf_row)
+        rows_h_imp.append(hi_row)
+        rows_c_doz.append(cd_row)
+        rows_c_clr.append(cc_row)
+        rows_c_rgh.append(cr_row)
+        rows_c_dif.append(cf_row)
+        rows_c_imp.append(ci_row)
 
-    rgba_doz = shade_grid(h_doz, c_doz, strength=5.2 if is_ug else 7.2, steps=4, sun_slope=0.048, shadow_min=0.48, ambient_boost=0.04, diffuse_scale=0.95)
-    rgba_clr = shade_grid(h_clr, c_clr, strength=4.2 if is_ug else 7.2, steps=6, sun_slope=0.044 if not is_ug else 0.055, shadow_min=0.38 if is_ug else 0.34)
-    rgba_rgh = shade_grid(h_rgh, c_rgh, strength=7.0 if is_ug else 10.5, steps=8, sun_slope=0.042 if not is_ug else 0.048, shadow_min=0.34 if is_ug else 0.36)
-    rgba_dif = shade_grid(h_dif, c_dif, strength=10.5 if is_ug else 18.5, steps=12, sun_slope=0.030 if not is_ug else 0.042, shadow_min=0.24 if is_ug else 0.20)
-    rgba_imp = shade_grid(h_imp, c_imp, strength=12.5 if is_ug else 21.0, steps=14, sun_slope=0.028 if not is_ug else 0.040, shadow_min=0.22 if is_ug else 0.18)
+    return (
+        rows_h_doz, rows_h_clr, rows_h_rgh, rows_h_dif, rows_h_imp,
+        rows_c_doz, rows_c_clr, rows_c_rgh, rows_c_dif, rows_c_imp,
+    )
+
+
+def _shade_tier_worker(args):
+    """Shade one full n x n tier grid (height + albedo -> RGBA)."""
+    hgrid, cgrid, n, pal, strength, steps, sun_slope, shadow_min, ambient_boost, diffuse_scale = args
+    out = [[(0, 0, 0, 255)] * n for _ in range(n)]
+    p = dict(pal)
+    p["ambient"] = pal["ambient"] + ambient_boost
+    p["diffuse"] = pal["diffuse"] * diffuse_scale
+    grid_scale = n / 256.0
+    for iy in range(n):
+        im1 = (iy - 1) % n
+        ip1 = (iy + 1) % n
+        h_row = hgrid[iy]
+        h_m1 = hgrid[im1]
+        h_p1 = hgrid[ip1]
+        c_row = cgrid[iy]
+        o_row = out[iy]
+        for ix in range(n):
+            jm1 = (ix - 1) % n
+            jp1 = (ix + 1) % n
+            dhdu = (h_row[jp1] - h_row[jm1]) * 0.5 * strength * grid_scale
+            dhdv = (h_p1[ix] - h_m1[ix]) * 0.5 * strength * grid_scale
+            gx = (dhdu - dhdv) * 0.7
+            gy = (dhdu + dhdv) * 0.7
+            cs = (
+                ray_shadow_toroidal(
+                    hgrid, ix, iy, n,
+                    steps=steps,
+                    step_scale=1.6 * grid_scale,
+                    sun_slope=sun_slope,
+                    shadow_min=shadow_min,
+                )
+                if steps > 0
+                else 1.0
+            )
+            o_row[ix] = shade_pixel(c_row[ix], -gx, -gy, 1.0, p, cast_shadow=cs)
+    return out
+
+
+def build_layer_textures(
+    pal: Dict,
+    seed: int,
+    is_ug: bool,
+    geology: str = "iani_chaos",
+    pool: mp.pool.Pool | None = None,
+) -> Tuple[
+    List[List[Tuple[int, int, int, int]]],
+    List[List[Tuple[int, int, int, int]]],
+    List[List[Tuple[int, int, int, int]]],
+    List[List[Tuple[int, int, int, int]]],
+    List[List[Tuple[int, int, int, int]]],
+    List[List[float]],
+]:
+    """Generate 1024x1024 strictly toroidal RGBA textures (256x256 per tile — true 2x HD pixel resolution) for all 5 tiers."""
+    n = 512 * SCALE
+    domain = 4.0
+
+    pts_rough_lg = periodic_worley_table(10, seed + 301)
+    pts_rough_sm = periodic_worley_table(18, seed + 353)
+    pts_diff_lg = periodic_worley_table(8, seed + 409)
+    pts_diff_sm = periodic_worley_table(15, seed + 467)
+    pts_imp = periodic_worley_table(6, seed + 523)
+
+    craters = make_crater_list(seed + 77, pal["craters"], domain, 0.14, 0.34, 0.18, 0.42) if pal["craters"] > 0 else []
+    craters_dense_sm = make_crater_list(seed + 601, 28, domain, 0.09, 0.24, 0.16, 0.36) if (not is_ug and geology in ("ganymede_sulci", "mercury_craters")) else []
+    craters_dense_md = make_crater_list(seed + 641, 18, domain, 0.22, 0.46, 0.26, 0.56) if (not is_ug and geology in ("ganymede_sulci", "mercury_craters")) else []
+    craters_tiny = make_crater_list(seed + 683, 28, domain, 0.06, 0.14, 0.12, 0.28) if (not is_ug and geology == "ganymede_sulci") else []
+
+    n_chunks = 16 if pool is not None else 1
+    chunk_h = (n + n_chunks - 1) // n_chunks
+    tasks = []
+    for c in range(n_chunks):
+        y0 = c * chunk_h
+        y1 = min(n, y0 + chunk_h)
+        if y0 >= y1:
+            continue
+        tasks.append((
+            y0, y1, n, domain, pal, seed, is_ug, geology,
+            pts_rough_lg, pts_rough_sm, pts_diff_lg, pts_diff_sm, pts_imp,
+            craters, craters_dense_sm, craters_dense_md, craters_tiny,
+        ))
+
+    chunks = pool.map(_compute_row_chunk, tasks) if pool is not None else [_compute_row_chunk(tasks[0])]
+
+    h_doz, h_clr, h_rgh, h_dif, h_imp = [], [], [], [], []
+    c_doz, c_clr, c_rgh, c_dif, c_imp = [], [], [], [], []
+    for ch in chunks:
+        h_doz.extend(ch[0])
+        h_clr.extend(ch[1])
+        h_rgh.extend(ch[2])
+        h_dif.extend(ch[3])
+        h_imp.extend(ch[4])
+        c_doz.extend(ch[5])
+        c_clr.extend(ch[6])
+        c_rgh.extend(ch[7])
+        c_dif.extend(ch[8])
+        c_imp.extend(ch[9])
+
+    shade_jobs = [
+        (h_doz, c_doz, n, pal, 4.6 if is_ug else 6.4, 4, 0.048, 0.54, 0.04, 0.94),
+        (h_clr, c_clr, n, pal, 4.2 if is_ug else 7.2, 6, 0.044 if not is_ug else 0.055, 0.38 if is_ug else 0.34, 0.0, 1.0),
+        (h_rgh, c_rgh, n, pal, 7.0 if is_ug else 10.5, 8, 0.042 if not is_ug else 0.048, 0.34 if is_ug else 0.36, 0.0, 1.0),
+        (h_dif, c_dif, n, pal, 10.5 if is_ug else 18.5, 12, 0.030 if not is_ug else 0.042, 0.24 if is_ug else 0.20, 0.0, 1.0),
+        (h_imp, c_imp, n, pal, 12.5 if is_ug else 21.0, 14, 0.028 if not is_ug else 0.040, 0.22 if is_ug else 0.18, 0.0, 1.0),
+    ]
+    shaded = pool.map(_shade_tier_worker, shade_jobs) if pool is not None else [_shade_tier_worker(j) for j in shade_jobs]
+    rgba_doz, rgba_clr, rgba_rgh, rgba_dif, rgba_imp = shaded
 
     return rgba_doz, rgba_clr, rgba_rgh, rgba_dif, rgba_imp, h_imp
 
 
-def generate_planet(planet_name: str) -> str:
+def generate_planet(planet_name: str, pool: mp.pool.Pool | None = None, quantize_colors: int = 256) -> str:
     cfg = PLANETS[planet_name]
     dmask = extract_diamond_mask()
     sheet = Image.new("RGBA", (COLS * CELL_W, ROWS * CELL_H), (0, 0, 0, 0))
@@ -913,7 +1031,7 @@ def generate_planet(planet_name: str) -> str:
         is_ug = depth_idx == 1
 
         rgba_doz, rgba_clr, rgba_rgh, rgba_dif, rgba_imp, h_imp = build_layer_textures(
-            pal, base_seed, is_ug, cfg.get("geology", "iani_chaos")
+            pal, base_seed, is_ug, cfg.get("geology", "iani_chaos"), pool=pool
         )
 
         # Rows 0..4 (or 5..9): full 4x4 toroidal base landscapes (zero repetition, zero seam creases!)
@@ -922,7 +1040,15 @@ def generate_planet(planet_name: str) -> str:
         slice_toroidal_row(sheet, row_base + 1, rgba_clr, grid_n, dmask)
         slice_toroidal_row(sheet, row_base + 2, rgba_rgh, grid_n, dmask)
         slice_toroidal_row(sheet, row_base + 3, rgba_dif, grid_n, dmask)
-        slice_toroidal_row(sheet, row_base + 4, rgba_imp, grid_n, dmask, hgrid=h_imp, max_lift=6.0 if is_ug else 20.0)
+        slice_toroidal_row(
+            sheet,
+            row_base + 4,
+            rgba_imp,
+            grid_n,
+            dmask,
+            hgrid=h_imp,
+            max_lift=(6.0 if is_ug else 20.0) * SCALE,
+        )
 
         # Rows 10..12 (or 13..15): soft organic 16-bitmask edge-blend overlays
         build_blend_row(sheet, blend_base + 0, rgba_clr, grid_n, dmask, base_seed + 701, fade=0.44, max_alpha=232)
@@ -931,9 +1057,17 @@ def generate_planet(planet_name: str) -> str:
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     out_path = OUT_DIR / f"{planet_name}.png"
-    sheet.save(out_path, "PNG", optimize=True)
+    if quantize_colors > 0:
+        out_im = sheet.quantize(
+            colors=quantize_colors,
+            method=Image.Quantize.FASTOCTREE,
+            dither=Image.Dither.NONE,
+        )
+        out_im.save(out_path, "PNG", optimize=True)
+    else:
+        sheet.save(out_path, "PNG", optimize=True)
     size_kb = out_path.stat().st_size // 1024
-    return f"{planet_name}: {out_path} ({sheet.size[0]}x{sheet.size[1]}, {size_kb} KiB)"
+    return f"{planet_name}: {out_path} ({sheet.size[0]}x{sheet.size[1]}, {size_kb} KiB, colors={quantize_colors})"
 
 
 def load_real_map_crop(map_a_path: Path, x0: int, y0: int, size: int = 14) -> List[List[int]]:
@@ -1096,7 +1230,20 @@ def build_preview_grid(preview_path: Path) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Build 2048x1024 Iani Chaos seamless terrain tilesets.")
+    parser = argparse.ArgumentParser(description="Build 4096x2048 (256x128 HD) Iani Chaos seamless terrain tilesets.")
+    parser.add_argument(
+        "--planets",
+        nargs="+",
+        choices=["mars", "mercury", "ganymede"],
+        default=["mars", "mercury", "ganymede"],
+        help="Planets to generate (default: all three).",
+    )
+    parser.add_argument(
+        "--colors",
+        type=int,
+        default=256,
+        help="FASTOCTREE palette colors (0 disables quantization; default 256).",
+    )
     parser.add_argument(
         "--preview",
         type=Path,
@@ -1105,10 +1252,10 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    planet_names = ["mars", "mercury", "ganymede"]
-    with mp.Pool(processes=3) as pool:
-        for msg in pool.map(generate_planet, planet_names):
-            print(msg)
+    workers = min(16, os.cpu_count() or 8)
+    with mp.Pool(processes=workers) as pool:
+        for name in args.planets:
+            print(generate_planet(name, pool=pool, quantize_colors=args.colors), flush=True)
 
     if args.preview is not None:
         build_preview_grid(args.preview)
