@@ -51,6 +51,7 @@
 #include <NAS2D/ContainerUtils.h>
 
 #include <string>
+#include <utility>
 #include <vector>
 #include <stdexcept>
 
@@ -630,6 +631,7 @@ void MapViewState::readRobots(NAS2D::Xml::XmlElement* element)
 
 void MapViewState::readStructures(NAS2D::Xml::XmlElement* element)
 {
+	std::vector<std::pair<MaintenanceFacility*, MapCoordinate>> repairPriorities;
 	for (NAS2D::Xml::XmlElement* structureElement = element->firstChildElement(); structureElement != nullptr; structureElement = structureElement->nextSiblingElement())
 	{
 		const auto dictionary = NAS2D::attributesToDictionary(*structureElement);
@@ -726,12 +728,16 @@ void MapViewState::readStructures(NAS2D::Xml::XmlElement* element)
 
 		if (structure.isMaintenance())
 		{
-			auto personnel = structureElement->firstChildElement("personnel");
-			if (personnel)
+			auto& maintenance = dynamic_cast<MaintenanceFacility&>(structure);
+			maintenance.resources(mResourcesCount);
+			maintenance.supplies(dictionary.get<int>("maintenance_supplies", 0));
+			if (const auto* personnel = structureElement->firstChildElement("personnel"))
 			{
-				auto& maintenanceFacility = dynamic_cast<MaintenanceFacility&>(structure);
-				maintenanceFacility.personnel(NAS2D::attributesToDictionary(*personnel).get<int>("assigned", 0));
-				maintenanceFacility.resources(mResourcesCount);
+				maintenance.personnel(NAS2D::attributesToDictionary(*personnel).get<int>("assigned", 1));
+			}
+			for (const auto* target = structureElement->firstChildElement("repair_priority"); target; target = target->nextSiblingElement("repair_priority"))
+			{
+				repairPriorities.emplace_back(&maintenance, loadMapCoordinate(NAS2D::attributesToDictionary(*target)));
 			}
 		}
 
@@ -752,6 +758,16 @@ void MapViewState::readStructures(NAS2D::Xml::XmlElement* element)
 			factory.productWaiting(static_cast<ProductType>(productWaiting));
 			factory.resourcePool(&mResourcesCount);
 			factory.productionCompleteHandler({this, &MapViewState::onFactoryProductionComplete});
+		}
+	}
+
+	// Repair targets may appear after their facility in the save.
+	for (const auto& [facility, position] : repairPriorities)
+	{
+		if (!mTileMap->isValidPosition(position)) { continue; }
+		if (auto* target = mTileMap->getTile(position).structure())
+		{
+			facility->addPriorityStructure(target);
 		}
 	}
 }

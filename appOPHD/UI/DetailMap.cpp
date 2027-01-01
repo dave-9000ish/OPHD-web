@@ -1,11 +1,13 @@
 #include "DetailMap.h"
 
+#include "../Map/Connections.h"
 #include "../Map/Tile.h"
 #include "../Map/TileMap.h"
 #include "../Map/MapView.h"
 #include "../Map/OreHaulRoutes.h"
 #include "../MapObjects/MapObject.h"
 #include "../MapObjects/Structure.h"
+#include "../MapObjects/Structures/Road.h"
 #include "../CacheFont.h"
 #include "../Constants/UiConstants.h"
 #include "../CacheImage.h"
@@ -908,7 +910,14 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 
 			if (tile.mapObject())
 			{
-				tile.mapObject()->draw(position);
+				// Half of a 55-pixel tile rounds down on odd rows. Align both halves of a horizontal road.
+				auto drawPosition = position;
+				if ((offset.x + offset.y) % 2 != 0)
+				{
+					const auto* road = dynamic_cast<const Road*>(tile.mapObject());
+					if (road && road->connectsDiagonally(DirectionWest, DirectionNorth)) { ++drawPosition.y; }
+				}
+				tile.mapObject()->draw(drawPosition);
 				if (const auto* structure = dynamic_cast<const Structure*>(tile.mapObject()))
 				{
 					// Cap Road edges bordering water with concrete seawall guardrails so asphalt never overhangs
@@ -1146,9 +1155,9 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 				const float frac = static_cast<float>(pathT - static_cast<double>(idx));
 
 				// Hide when passing under/through tubes or non-road structures
-				const auto nearestTile = (frac < 0.5f) ? pts[idx] : pts[idx + 1];
-				if (const auto* s = mTileMap.getTile({nearestTile, 0}).structure();
-					s && s->structureId() != StructureID::Road)
+				const auto nearest = (frac < 0.5f) ? idx : idx + 1;
+				const auto* structure = mTileMap.getTile({pts[nearest], 0}).structure();
+				if (structure && !structure->isRoad())
 				{
 					continue;
 				}
@@ -1164,8 +1173,20 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 					continue;
 				}
 
-				const auto a = tileCenter(pts[idx]);
-				const auto b = tileCenter(pts[idx + 1]);
+				auto a = tileCenter(pts[idx]);
+				auto b = tileCenter(pts[idx + 1]);
+				float progress = frac;
+				const auto* road = dynamic_cast<const Road*>(structure);
+				const bool diagonal = road && nearest > 0 && nearest < segs &&
+					road->connectsDiagonally(pts[nearest - 1] - pts[nearest], pts[nearest + 1] - pts[nearest]);
+				if (diagonal)
+				{
+					// Cross the tile between edge midpoints, keeping the same travel time.
+					const auto center = tileCenter(pts[nearest]);
+					a = center + (tileCenter(pts[nearest - 1]) - center) * 0.5f;
+					b = center + (tileCenter(pts[nearest + 1]) - center) * 0.5f;
+					progress = static_cast<float>(pathT - static_cast<double>(nearest) + 0.5);
+				}
 				const float dirSign = loaded ? 1.0f : -1.0f;
 				const float dx = (b.x - a.x) * dirSign;
 				const float dy = (b.y - a.y) * dirSign;
@@ -1175,10 +1196,10 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 
 				// Subtle right-hand lane offset so outbound and inbound haulers pass cleanly
 				const float laneX = -uy * 4.5f;
-				const float laneY = ux * 4.5f;
+				const float laneY = ux * (diagonal ? 2.0f : 4.5f);
 
-				const int px = static_cast<int>(a.x + (b.x - a.x) * frac + laneX);
-				const int py = static_cast<int>(a.y + (b.y - a.y) * frac + laneY);
+				const int px = static_cast<int>(a.x + (b.x - a.x) * progress + laneX);
+				const int py = static_cast<int>(a.y + (b.y - a.y) * progress + laneY);
 
 				// Subtle trailing tire/foot dust puffs
 				for (int p = 0; p < 2; ++p)
@@ -1468,13 +1489,21 @@ void DetailMap::drawLandingPreview(NAS2D::Renderer& renderer) const
 			{
 				const auto tile = site.center + offset;
 				if (!view.contains(tile)) { continue; }
-				const bool tube = id == StructureID::Tube;
-				const auto image = tube ? "structures/tubes.png" :
-					id == StructureID::CommandCenter ? "structures/command_center.png" :
+				const auto position = tileTop(tile) - TileDrawOffset;
+				constexpr NAS2D::Color tint{170, 235, 255, 174};
+				if (id == StructureID::Tube)
+				{
+					// Only the outward side of each tube is open in the lander's 3x3 footprint.
+					const auto mask = connectionMask([&](const auto& direction) { return direction != offset; });
+					NAS2D::Sprite sprite{getAnimationSet("structures/tubes.sprite"), connectionAnimationName(mask)};
+					sprite.color(tint);
+					sprite.draw(position);
+					continue;
+				}
+				const auto image = id == StructureID::CommandCenter ? "structures/command_center.png" :
 					id == StructureID::SeedSmelter ? "structures/seed_smelter.png" :
 					id == StructureID::SeedFactory ? "structures/seed_factory.png" : "structures/seed_1.png";
-				const auto position = tileTop(tile) - TileDrawOffset - NAS2D::Vector{0, tube ? 0 : 64};
-				renderer.drawSubImage(getImage(image), position, NAS2D::Rectangle<int>{{0, 0}, {128, tube ? 64 : 128}}, NAS2D::Color{170, 235, 255, 174});
+				renderer.drawSubImage(getImage(image), position - NAS2D::Vector{0, 64}, NAS2D::Rectangle<int>{{0, 0}, {128, 128}}, tint);
 			}
 			if (survey.mode == LandingSurvey::Mode::Manual && view.contains(site.center))
 			{

@@ -1305,6 +1305,7 @@ void MapViewState::executeDragBuild()
 				mStructureManager.isInCcRange(coord.xy) && roadCost <= mResourcesCount)
 			{
 				mStructureManager.create(StructureID::Road, tile);
+				updateLocalConnections(coord);
 				auto mutableCost = roadCost;
 				removeRefinedResources(mutableCost);
 				++placed;
@@ -1315,7 +1316,6 @@ void MapViewState::executeDragBuild()
 			playSoundEffect(SoundEffect::PlaceStructure);
 			updatePlayerResources();
 			updateStructuresAvailability();
-			updateRoads();
 		}
 		else
 		{
@@ -1341,7 +1341,7 @@ void MapViewState::executeDragBuild()
 			if (isRuin)
 			{
 				mStructureInspector.hideStructure(*tile.structure());
-				mStructureManager.removeStructure(*tile.structure());
+				removeStructure(tile);
 			}
 			mRobotPool.deployDozer(tile);
 			++deployed;
@@ -1585,32 +1585,39 @@ void MapViewState::updateAllTubeConnectorDir()
 }
 
 
-void MapViewState::updateSurroundingTubeConnectorDir(const MapCoordinate& updatedLocation)
+void MapViewState::updateLocalConnections(const MapCoordinate& updatedLocation)
 {
+	const auto refresh = [this](const MapCoordinate& position) {
+		if (!mTileMap->isValidPosition(position)) { return; }
+		if (auto* structure = mTileMap->getTile(position).structure())
+		{
+			structure->updateConnections(*mTileMap);
+		}
+	};
+
+	// Diagonal roads depend on the connections of their immediate neighbors.
+	for (const auto& offset : DirectionScan3x3)
+	{
+		refresh(updatedLocation.translate(offset));
+	}
 	for (const auto& offset : DirectionClockwise4)
 	{
-		const auto adjacentTileLocation = updatedLocation.translate(offset);
-		if (!mTileMap->isValidPosition(adjacentTileLocation)) { continue; }
-		const auto& adjacentTile = mTileMap->getTile(adjacentTileLocation);
-		if (adjacentTile.hasStructure())
-		{
-			auto& structure = *adjacentTile.structure();
-			if (structure.isTube())
-			{
-				structure.updateConnections(*mTileMap);
-			}
-		}
+		refresh(updatedLocation.translate(offset * 2));
 	}
+}
+
+
+void MapViewState::removeStructure(Tile& tile)
+{
+	mStructureManager.removeStructure(*tile.structure());
+	updateLocalConnections(tile.xyz());
 }
 
 
 void MapViewState::insertTube(Tile& tile)
 {
-	const auto& newTubeLocation = tile.xyz();
-	auto& tube = mStructureManager.create(StructureID::Tube, tile);
-	tube.updateConnections(*mTileMap);
-
-	updateSurroundingTubeConnectorDir(newTubeLocation);
+	mStructureManager.create(StructureID::Tube, tile);
+	updateLocalConnections(tile.xyz());
 }
 
 
@@ -1707,6 +1714,7 @@ void MapViewState::placeStructure(Tile& tile, StructureID structureID)
 		if (!validLanderSite(tile)) { playSoundEffect(SoundEffect::InvalidAction); return; }
 
 		auto& s = mStructureManager.create<ColonistLander>(tile);
+		updateLocalConnections(tile.xyz());
 		s.deployHandler({this, &MapViewState::onDeployColonistLander});
 		playSoundEffect(SoundEffect::LanderDeploy);
 
@@ -1722,6 +1730,7 @@ void MapViewState::placeStructure(Tile& tile, StructureID structureID)
 		if (!validLanderSite(tile)) { playSoundEffect(SoundEffect::InvalidAction); return; }
 
 		auto& cargoLander = mStructureManager.create<CargoLander>(tile);
+		updateLocalConnections(tile.xyz());
 		cargoLander.deployHandler({this, &MapViewState::onDeployCargoLander});
 		playSoundEffect(SoundEffect::LanderDeploy);
 
@@ -1752,7 +1761,7 @@ void MapViewState::placeStructure(Tile& tile, StructureID structureID)
 
 		auto& structure = mStructureManager.create(structureID, tile);
 		playSoundEffect(SoundEffect::PlaceStructure);
-		updateSurroundingTubeConnectorDir(tile.xyz());
+		updateLocalConnections(tile.xyz());
 
 		if (structure.isFactory())
 		{
@@ -1833,7 +1842,7 @@ void MapViewState::placeRobodozer(Tile& tile)
 			auto& mineShaftTile = mTileMap->getTile({tilePosition, i});
 			if (mineShaftTile.hasStructure())
 			{
-				mStructureManager.removeStructure(*mineShaftTile.structure());
+				removeStructure(mineShaftTile);
 			}
 		}
 		mTileMap->removeOreDepositLocation(tilePosition);
@@ -1894,7 +1903,7 @@ void MapViewState::placeRobodozer(Tile& tile)
 			StructureCatalog::costToBuild(structureId)
 		);
 
-		mStructureManager.removeStructure(*structure);
+		removeStructure(tile);
 
 		const auto& wastedResources = addRefinedResources(rescuedStorage + recycledResources);
 

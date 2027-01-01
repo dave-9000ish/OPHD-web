@@ -4,73 +4,67 @@
 #include "TileMap.h"
 #include "../MapObjects/Structure.h"
 
-#include <libOPHD/EnumConnectorDir.h>
-#include <libOPHD/DirectionOffset.h>
 #include <libOPHD/Map/MapCoordinate.h>
+
+#include <array>
 
 
 namespace
 {
-	constexpr std::array binaryEncodedIndexToConnectorDir = {
-		ConnectorDir::Intersection, // None
-		ConnectorDir::NorthSouth, // North
-		ConnectorDir::EastWest, // East
-		ConnectorDir::Intersection, // East + North
-		ConnectorDir::NorthSouth, // South
-		ConnectorDir::NorthSouth, // South + North
-		ConnectorDir::Intersection, // South + East
-		ConnectorDir::Intersection, // South + East + North
-		ConnectorDir::EastWest, // West
-		ConnectorDir::Intersection, // West + North
-		ConnectorDir::EastWest, // West + East
-		ConnectorDir::Intersection, // West + East + North
-		ConnectorDir::Intersection, // West + South
-		ConnectorDir::Intersection, // West + South + North
-		ConnectorDir::Intersection, // West + South + East
-		ConnectorDir::Intersection, // West + South + East + North
-	};
-
-
 	template <typename Predicate>
-	std::size_t connectionBinaryEncodedIndex(const TileMap& tileMap, const MapCoordinate& mapCoordinate, Predicate predicate)
+	std::size_t adjacentConnections(const TileMap& tileMap, const MapCoordinate& position, Predicate matches)
 	{
-		std::size_t index = 0;
-		std::size_t directionValue = 1;
-		for (const auto& offset : DirectionClockwise4)
+		return connectionMask([&](const auto& offset) {
+			const auto adjacent = position.translate(offset);
+			return tileMap.isValidPosition(adjacent) && matches(tileMap.getTile(adjacent));
+		});
+	}
+}
+
+
+std::size_t tubeConnectionMask(const TileMap& tileMap, const MapCoordinate& mapCoordinate)
+{
+	return adjacentConnections(tileMap, mapCoordinate, [](const Tile& tile) { return tile.hasStructure(); });
+}
+
+
+std::size_t roadConnectionMask(const TileMap& tileMap, const MapCoordinate& mapCoordinate)
+{
+	return adjacentConnections(tileMap, mapCoordinate, [](const Tile& tile) {
+		const auto* structure = tile.structure();
+		return structure && structure->isRoad();
+	});
+}
+
+
+std::optional<std::size_t> roadDiagonalIndex(const TileMap& tileMap, const MapCoordinate& position, std::size_t mask)
+{
+	for (std::size_t i = 0; i < DirectionClockwise4.size(); ++i)
+	{
+		const auto next = (i + 1) % DirectionClockwise4.size();
+		if (mask != ((1u << i) | (1u << next))) { continue; }
+
+		// Opposite bends sharing an edge form a staircase.
+		const auto opposite = mask ^ 0b1111;
+		for (auto side : {i, next})
 		{
-			const auto adjacentCoordinate = mapCoordinate.translate(offset);
-			if (tileMap.isValidPosition(adjacentCoordinate) && predicate(tileMap.getTile(adjacentCoordinate)))
-			{
-				index += directionValue;
-			}
-			directionValue *= 2;
+			const auto neighbor = position.translate(DirectionClockwise4[side]);
+			if (roadConnectionMask(tileMap, neighbor) == opposite) { return i; }
 		}
-		return index;
+		break;
 	}
-
-
-	std::size_t tubeConnectionBinaryEncodedIndex(const TileMap& tileMap, const MapCoordinate& mapCoordinate)
-	{
-		const auto isAdjacent = [](const Tile& tile) { return tile.hasStructure(); };
-		return connectionBinaryEncodedIndex(tileMap, mapCoordinate, isAdjacent);
-	}
-
-
-	std::size_t roadConnectionBinaryEncodedIndex(const TileMap& tileMap, const MapCoordinate& mapCoordinate)
-	{
-		const auto isRoadAdjacent = [](const Tile& tile) { return tile.hasStructure() && tile.structure()->isRoad(); };
-		return connectionBinaryEncodedIndex(tileMap, mapCoordinate, isRoadAdjacent);
-	}
+	return std::nullopt;
 }
 
 
-ConnectorDir tubeConnectorDir(const TileMap& tileMap, const MapCoordinate& mapCoordinate)
+const std::string& connectionAnimationName(std::size_t mask)
 {
-	return binaryEncodedIndexToConnectorDir.at(tubeConnectionBinaryEncodedIndex(tileMap, mapCoordinate));
-}
-
-
-ConnectorDir roadConnectorDir(const TileMap& tileMap, const MapCoordinate& mapCoordinate)
-{
-	return binaryEncodedIndexToConnectorDir.at(roadConnectionBinaryEncodedIndex(tileMap, mapCoordinate));
+	// A single neighbor selects a straight segment along its axis.
+	static const std::array<std::string, 16> actions = {
+		"intersection", "left", "right", "bend-ne",
+		"left", "left", "bend-es", "tee-nes",
+		"right", "bend-wn", "right", "tee-wne",
+		"bend-sw", "tee-swn", "tee-esw", "intersection",
+	};
+	return actions.at(mask);
 }

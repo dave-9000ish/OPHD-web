@@ -4,6 +4,10 @@
 
 #include <libOPHD/EnumStructureID.h>
 
+#include <NAS2D/Math/Vector.h>
+
+#include <cstddef>
+
 
 class TileMap;
 
@@ -18,4 +22,8 @@ public:
 
 
 	void updateConnections(const TileMap& tileMap) override;
+	bool connectsDiagonally(NAS2D::Vector<int> from, NAS2D::Vector<int> to) const;
+
+private:
+	std::size_t mDiagonalMask = 0;
 };

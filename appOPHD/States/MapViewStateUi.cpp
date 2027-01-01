@@ -653,7 +653,7 @@ void MapViewState::onDiggerSelectionDialog(Direction direction, Tile& tile)
 				doAlertMessage(constants::AlertInvalidRobotPlacement, constants::AlertMaxDigDepth);
 				return;
 			}
-			mStructureManager.removeStructure(*tile.structure());
+			removeStructure(tile);
 			updateConnectedness();
 		}
 		else if (tile.hasMapObject())

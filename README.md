@@ -44,9 +44,11 @@ WARN_EXTRA="-Werror" make -j$(nproc) --keep-going check
 make run
 ```
 
+`make check` requires Python 3. It runs the unit tests, [gameplay scenarios](testGameplay/Colony.test.cpp), and a 30-turn Mars playthrough. Use `make checkGameplay` to run just the scenarios and playthrough.
+
 ### Headless Playthrough & Balance Driver
 
-Build and run the deterministic rule-based C++ playthrough driver (see [`tools/headless_driver/README.md`](tools/headless_driver/README.md)):
+For longer balance tests, run a [multi-seed sweep](tools/headless_driver/README.md#parallel-multi-seed-sweep). Skip the build step if you just ran `make check`.
 
 ```sh
 WARN_EXTRA="-Werror" make -j$(nproc) --keep-going driver

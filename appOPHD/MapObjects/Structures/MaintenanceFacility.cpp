@@ -43,6 +43,12 @@ bool MaintenanceFacility::suppliesAvailable() const
 }
 
 
+void MaintenanceFacility::supplies(int amount)
+{
+	mMaterialsLevel = std::clamp(amount, 0, MaintenanceSuppliesCapacity);
+}
+
+
 int MaintenanceFacility::maintenancePersonnel() const
 {
 	return mMaintenancePersonnel;
@@ -104,19 +110,29 @@ bool MaintenanceFacility::hasPriorityStructures() const
 }
 
 
-void MaintenanceFacility::repairStructures(StructureList& structures)
+void MaintenanceFacility::repairStructures(const StructureList& structures)
 {
 	if (!operational()) { return; }
 
-	if (hasPriorityStructures())
+	// Repairs can change the queue. Visit each target at most once per facility.
+	const auto priorities = mPriorityList;
+	for (auto* structure : priorities)
 	{
-		repairPriorityStructures(structures);
+		if (!canMakeRepairs()) { return; }
+		repairStructure(structure);
+		if (structure->isOperable() || structure->destroyed())
+		{
+			removePriorityStructure(structure);
+		}
 	}
 
 	for (auto* structure : structures)
 	{
-		repairStructure(structure);
-		std::rotate(structures.begin(), structures.begin() + 1, structures.end());
+		if (!canMakeRepairs()) { return; }
+		if (std::ranges::find(priorities, structure) == priorities.end())
+		{
+			repairStructure(structure);
+		}
 	}
 }
 
@@ -124,36 +140,6 @@ void MaintenanceFacility::repairStructures(StructureList& structures)
 bool MaintenanceFacility::canMakeRepairs() const
 {
 	return (personnelAvailable() && suppliesAvailable());
-}
-
-
-void MaintenanceFacility::moveStructureToBack(StructureList& structures, Structure* structure)
-{
-	auto it = std::find(structures.begin(), structures.end(), structure);
-	if (it != structures.end())
-	{
-		structures.erase(it);
-		structures.push_back(structure);
-	}
-}
-
-
-void MaintenanceFacility::repairPriorityStructures(StructureList& structures)
-{
-	const auto snapshot = mPriorityList;
-	for (auto* structure : snapshot)
-	{
-		if (!canMakeRepairs()) { return; }
-
-		repairStructure(structure);
-
-		moveStructureToBack(structures, structure);
-
-		if (structure->operational() || structure->destroyed())
-		{
-			removePriorityStructure(structure);
-		}
-	}
 }
 
 
@@ -199,25 +185,22 @@ void MaintenanceFacility::think()
 	const int skipChance = static_cast<int>(std::lround(std::clamp(mMaintenanceCostReduction, 0.0f, 0.50f) * 100.0f));
 	const int maxRefills = std::min(2, MaintenanceSuppliesCapacity - mMaterialsLevel);
 
+	// The colony refreshes its totals only after this facility finishes its turn.
+	auto available = resources();
+	const StorableResources refillCost{1, 1, 0, 0};
 	for (int i = 0; i < maxRefills; ++i)
 	{
-		if (mMaterialsLevel >= 5 && resources().resources[0] < 15) { break; }
+		if (mMaterialsLevel >= 5 && available.resources[0] < 15) { break; }
+		if (!(available >= refillCost)) { break; }
 
-		StorableResources maintenanceSuppliesCost{1, 1, 0, 0};
-		if (!(resources() >= maintenanceSuppliesCost)) { break; }
-
-		if (skipChance > 0 && randomNumber.generate(1, 100) <= skipChance)
+		if (skipChance == 0 || randomNumber.generate(1, 100) > skipChance)
 		{
-			mMaterialsLevel = std::clamp(mMaterialsLevel + 1, 0, MaintenanceSuppliesCapacity);
+			auto cost = refillCost;
+			removeRefinedResources(cost);
+			if (!cost.isEmpty()) { break; }
+			available -= refillCost;
 		}
-		else
-		{
-			removeRefinedResources(maintenanceSuppliesCost);
-			if (maintenanceSuppliesCost.isEmpty())
-			{
-				mMaterialsLevel = std::clamp(mMaterialsLevel + 1, 0, MaintenanceSuppliesCapacity);
-			}
-		}
+		++mMaterialsLevel;
 	}
 }
 

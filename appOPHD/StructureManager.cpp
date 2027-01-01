@@ -130,13 +130,22 @@ namespace
 
 		if (structure.isMaintenance())
 		{
-			auto& maintenance = dynamic_cast<const MaintenanceFacility&>(structure);
+			const auto& maintenance = dynamic_cast<const MaintenanceFacility&>(structure);
+			structureElement->attribute("maintenance_supplies", maintenance.supplies());
 			structureElement->linkEndChild(
 				NAS2D::dictionaryToAttributes(
 					"personnel",
 					NAS2D::Dictionary{{{"assigned", maintenance.personnel()}}}
 				)
 			);
+			for (const auto* target : maintenance.priorityStructures())
+			{
+				const auto& location = target->xyz();
+				structureElement->linkEndChild(NAS2D::dictionaryToAttributes(
+					"repair_priority",
+					NAS2D::Dictionary{{{"x", location.xy.x}, {"y", location.xy.y}, {"depth", location.z}}}
+				));
+			}
 		}
 
 		return structureElement;

@@ -190,7 +190,8 @@ private:
 	bool insertSeedLander(NAS2D::Point<int> point);
 
 	void updateAllTubeConnectorDir();
-	void updateSurroundingTubeConnectorDir(const MapCoordinate& updatedLocation);
+	void updateLocalConnections(const MapCoordinate& updatedLocation);
+	void removeStructure(Tile& tile);
 	void insertTube(Tile& tile);
 	void placeTubes(Tile& tile);
 	void placeStructure(Tile& tile, StructureID structureID);
