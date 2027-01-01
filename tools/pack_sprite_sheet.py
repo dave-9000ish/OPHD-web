@@ -18,7 +18,7 @@ import re
 import sys
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageFilter
 
 TILE_W = 128
 TILE_H = 128
@@ -392,6 +392,8 @@ def main() -> int:
     parser.add_argument("--colors", type=int, default=256, help="Quantize palette size (0 disables quantization).")
     parser.add_argument("--no-align-frames", action="store_true", help="Disable per-frame base registration to frame 0.")
     parser.add_argument("--stabilize", type=int, default=26, help="Lock pixels within 3x3 max delta <= threshold to frame 0 (0 disables).")
+    parser.add_argument("--sharpen", type=float, default=0.0, help="Optional RGB-only unsharp mask strength after downscale (e.g. 0.9).")
+    parser.add_argument("--alpha-floor", type=int, default=6, help="Minimum alpha kept after unpremultiply (default 6).")
     args = parser.parse_args()
 
     src = Image.open(args.input).convert("RGBA")
@@ -437,7 +439,14 @@ def main() -> int:
             frame = shift_image(frame, sx, sy)
         pm = premultiply(frame)
         resized = pm.resize((nw, nh), Image.Resampling.LANCZOS)
-        clean = unpremultiply(resized, alpha_floor=6)
+        clean = unpremultiply(resized, alpha_floor=args.alpha_floor)
+        if args.sharpen > 0.0:
+            r, g, b, a = clean.split()
+            rgb_sharp = Image.merge("RGB", (r, g, b)).filter(
+                ImageFilter.UnsharpMask(radius=0.8, percent=round(args.sharpen * 100), threshold=3)
+            )
+            sr, sg, sb = rgb_sharp.split()
+            clean = Image.merge("RGBA", (sr, sg, sb, a))
         canvas = Image.new("RGBA", (TILE_W, TILE_H), (0, 0, 0, 0))
         canvas.alpha_composite(clean, dest=(dx, dy))
         packed_frames.append(canvas)
