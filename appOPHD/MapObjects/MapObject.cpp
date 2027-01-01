@@ -20,3 +20,9 @@ void MapObject::draw(NAS2D::Point<int> position) const
 {
 	mSprite.draw(position);
 }
+
+
+int MapObject::spriteScale() const
+{
+	return (mSprite.size().x >= 256) ? 2 : 1;
+}

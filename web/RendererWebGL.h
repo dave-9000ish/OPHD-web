@@ -89,7 +89,8 @@ namespace NAS2D
 		void onResize(Vector<int> newSize) override;
 
 		void useColorProgram();
-		void useTexturedProgram(unsigned int textureId);
+		void useTexturedProgram(unsigned int textureId, Vector<float> texSize = {1.0f, 1.0f}, Vector<float> texelsPerPixel = {1.0f, 1.0f});
+		Vector<float> computeTexelsPerPixel(Vector<float> texSpan, Vector<float> dstSpan) const;
 		void submitVertices(unsigned int mode, const std::vector<Vertex>& vertices);
 		void submitVertices(unsigned int mode, const Vertex* vertices, std::size_t count);
 		void appendQuad(
@@ -111,7 +112,11 @@ namespace NAS2D
 		int mTexColLoc{-1};
 		int mTexProjLoc{-1};
 		int mTexSamplerLoc{-1};
+		int mTexSizeLoc{-1};
+		int mTexelsPerPixelLoc{-1};
 		std::array<float, 16> mProjection{};
 		std::vector<Vertex> mBatch;
+		Vector<int> mDrawableSize{1, 1};
+		Vector<float> mOrthoSize{1.0f, 1.0f};
 	};
 }

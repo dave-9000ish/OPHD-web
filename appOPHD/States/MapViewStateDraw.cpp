@@ -544,8 +544,10 @@ void MapViewState::drawPlacementBanner(NAS2D::Renderer& renderer) const
 		try
 		{
 			NAS2D::Sprite sprite{getAnimationSet(spritePath), spriteAction};
+			const int spriteScale = (sprite.size().x >= 256) ? 2 : 1;
+			const auto logicalSize = sprite.size() / spriteScale;
 			const bool isFullTallSprite = (spritePath.find("mass_driver") != std::string::npos);
-			const bool isFlatSprite = (sprite.size().y <= 64);
+			const bool isFlatSprite = (logicalSize.y <= 64);
 			float previewScale = 1.0f;
 			int visualOffsetY = 0;
 			if (!isFullTallSprite && !isFlatSprite)
@@ -562,10 +564,10 @@ void MapViewState::drawPlacementBanner(NAS2D::Renderer& renderer) const
 				}
 			}
 
-			const auto anchorOffset = NAS2D::Point<int>{0, 0} - sprite.origin({0, 0});
-			const auto topLeft = pedestal.position + (pedestal.size - sprite.size()) / 2;
+			const auto anchorOffset = (NAS2D::Point<int>{0, 0} - sprite.origin({0, 0})) / spriteScale;
+			const auto topLeft = pedestal.position + (pedestal.size - logicalSize) / 2;
 			renderer.clipRect(pedestal.inset(1).to<float>());
-			if (previewScale > 1.01f)
+			if (previewScale > 1.01f || spriteScale > 1)
 			{
 				const auto screenSize = renderer.size().to<float>();
 				const auto center = pedestal.center().to<float>();
@@ -573,10 +575,13 @@ void MapViewState::drawPlacementBanner(NAS2D::Renderer& renderer) const
 					center.x - center.x / previewScale,
 					center.y - center.y / previewScale
 				};
-				renderer.setOrthoProjection({orthoPos, screenSize / previewScale});
+				const auto orthoSize = screenSize / previewScale;
+				const float sf = static_cast<float>(spriteScale);
+				renderer.setOrthoProjection({{orthoPos.x * sf, orthoPos.y * sf}, orthoSize * sf});
 			}
-			sprite.draw(topLeft + anchorOffset + NAS2D::Vector<int>{0, visualOffsetY});
-			if (previewScale > 1.01f)
+			const auto drawPt = topLeft + anchorOffset + NAS2D::Vector<int>{0, visualOffsetY};
+			sprite.draw({drawPt.x * spriteScale, drawPt.y * spriteScale});
+			if (previewScale > 1.01f || spriteScale > 1)
 			{
 				renderer.setOrthoProjection({{0.0f, 0.0f}, renderer.size().to<float>()});
 			}

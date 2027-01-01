@@ -47,14 +47,20 @@ def camera_basis() -> tuple[Vector, Vector, Vector, Vector]:
     return target, right, up, forward
 
 
-def world_to_pixel_128(x: float, y: float, z: float = 0.0) -> tuple[float, float]:
-    """Project a 3D world point in the 1x1 tile space to exact 128x128 sprite pixels."""
+def world_to_pixel(x: float, y: float, z: float = 0.0, size: int = 256) -> tuple[float, float]:
+    """Project a 3D world point in the 1x1 tile space to exact size x size sprite pixels."""
     target, right, up, _ = camera_basis()
     rel = Vector((x, y, z)) - target
-    px_per_unit = TILE_W / ORTHO_SCALE
-    px = 64.0 + rel.dot(right) * px_per_unit
-    py = 64.0 - rel.dot(up) * px_per_unit
+    half = size * 0.5
+    px_per_unit = float(size) / ORTHO_SCALE
+    px = half + rel.dot(right) * px_per_unit
+    py = half - rel.dot(up) * px_per_unit
     return px, py
+
+
+def world_to_pixel_128(x: float, y: float, z: float = 0.0) -> tuple[float, float]:
+    """Project a 3D world point in the 1x1 tile space to exact 128x128 sprite pixels."""
+    return world_to_pixel(x, y, z, size=128)
 
 
 def verify_projection(tol: float = 0.02) -> None:
@@ -112,10 +118,11 @@ def make_metal_material(
     roughness: float = 0.56,
     noise_scale: float = 42.0,
     bump_strength: float = 0.14,
-    color_var: float = 0.15,
-    ao_factor: float = 0.72,
+    color_var: float = 0.18,
+    ao_factor: float = 0.80,
+    dust_factor: float = 0.22,
 ) -> bpy.types.Material:
-    """Create a matte, gritty 1990s hard-sci-fi painted/weathered metal shader with AO crevices."""
+    """Create a gritty, tactile weathered industrial metal shader with AO crevices and subtle Mars base dust."""
     mat = bpy.data.materials.new(name=name)
     mat.use_nodes = True
     nt = mat.node_tree
@@ -124,56 +131,133 @@ def make_metal_material(
     out = nt.nodes.new("ShaderNodeOutputMaterial")
     bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
     tex_coord = nt.nodes.new("ShaderNodeTexCoord")
+    geom = nt.nodes.new("ShaderNodeNewGeometry")
+    sep_xyz = nt.nodes.new("ShaderNodeSeparateXYZ")
     noise = nt.nodes.new("ShaderNodeTexNoise")
+    micro = nt.nodes.new("ShaderNodeTexNoise")
+    noise_mix = nt.nodes.new("ShaderNodeMix")
     ramp = nt.nodes.new("ShaderNodeValToRGB")
     bump = nt.nodes.new("ShaderNodeBump")
 
     noise.inputs["Scale"].default_value = noise_scale
-    noise.inputs["Detail"].default_value = 8.0
-    noise.inputs["Roughness"].default_value = 0.72
+    noise.inputs["Detail"].default_value = 9.0
+    noise.inputs["Roughness"].default_value = 0.76
+
+    # High-frequency Factorio-style metallic micro-grit so surfaces stay tactile at 2x zoom
+    micro.inputs["Scale"].default_value = noise_scale * 3.6
+    micro.inputs["Detail"].default_value = 6.0
+    micro.inputs["Roughness"].default_value = 0.68
+
+    noise_mix.data_type = "FLOAT"
+    noise_mix.inputs["Factor"].default_value = 0.34
+    f_in = [inp for inp in noise_mix.inputs if inp.type == "VALUE"]
+    f_out = [outp for outp in noise_mix.outputs if outp.type == "VALUE"][0]
 
     c_lo = tuple(max(0.0, c * (1.0 - color_var)) for c in base_rgb) + (1.0,)
     c_hi = tuple(min(1.0, c * (1.0 + color_var)) for c in base_rgb) + (1.0,)
-    ramp.color_ramp.elements[0].position = 0.28
+    ramp.color_ramp.elements[0].position = 0.26
     ramp.color_ramp.elements[0].color = c_lo
     ramp.color_ramp.elements[1].position = 0.74
     ramp.color_ramp.elements[1].color = c_hi
 
-    # Ambient occlusion crevice darkening for crisp 1px panel/pipe contact seams
+    # Ambient occlusion crevice darkening for crisp mechanical seam separation
     ao = nt.nodes.new("ShaderNodeAmbientOcclusion")
     ao.samples = 8
     ao.only_local = True
-    ao.inputs["Distance"].default_value = 0.075
+    ao.inputs["Distance"].default_value = 0.085
     ao_ramp = nt.nodes.new("ShaderNodeValToRGB")
-    ao_ramp.color_ramp.elements[0].position = 0.25
-    ao_ramp.color_ramp.elements[0].color = (0.28, 0.28, 0.28, 1.0)
-    ao_ramp.color_ramp.elements[1].position = 0.85
+    ao_ramp.color_ramp.elements[0].position = 0.22
+    ao_ramp.color_ramp.elements[0].color = (0.20, 0.20, 0.20, 1.0)
+    ao_ramp.color_ramp.elements[1].position = 0.84
     ao_ramp.color_ramp.elements[1].color = (1.0, 1.0, 1.0, 1.0)
 
-    mix = nt.nodes.new("ShaderNodeMix")
-    mix.data_type = "RGBA"
-    mix.blend_type = "MULTIPLY"
-    mix.clamp_result = True
-    mix.inputs["Factor"].default_value = ao_factor
-    rgba_in = [inp for inp in mix.inputs if inp.type == "RGBA"]
-    rgba_out = [outp for outp in mix.outputs if outp.type == "RGBA"][0]
+    mix_ao = nt.nodes.new("ShaderNodeMix")
+    mix_ao.data_type = "RGBA"
+    mix_ao.blend_type = "MULTIPLY"
+    mix_ao.clamp_result = True
+    mix_ao.inputs["Factor"].default_value = ao_factor
+    ao_rgba_in = [inp for inp in mix_ao.inputs if inp.type == "RGBA"]
+    ao_rgba_out = [outp for outp in mix_ao.outputs if outp.type == "RGBA"][0]
 
-    bump.inputs["Strength"].default_value = bump_strength
+    # Ground-level Mars dust/grime skirt (world z in [0.0, 0.085]) to visually weld bases into terrain
+    dust_map = nt.nodes.new("ShaderNodeMapRange")
+    dust_map.clamp = True
+    dust_map.inputs["From Min"].default_value = 0.0
+    dust_map.inputs["From Max"].default_value = 0.085
+    dust_map.inputs["To Min"].default_value = min(0.55, dust_factor * 1.45)
+    dust_map.inputs["To Max"].default_value = 0.0
+
+    mix_dust = nt.nodes.new("ShaderNodeMix")
+    mix_dust.data_type = "RGBA"
+    mix_dust.blend_type = "MIX"
+    mix_dust.clamp_result = True
+    dust_rgba_in = [inp for inp in mix_dust.inputs if inp.type == "RGBA"]
+    dust_rgba_out = [outp for outp in mix_dust.outputs if outp.type == "RGBA"][0]
+    dust_rgba_in[1].default_value = (0.19, 0.085, 0.045, 1.0)
+
+    bump.inputs["Strength"].default_value = min(0.32, bump_strength * 1.18)
     bump.inputs["Distance"].default_value = 0.012
 
     set_input(bsdf, ("Metallic",), metallic)
     set_input(bsdf, ("Roughness",), roughness)
-    set_input(bsdf, ("Specular IOR Level", "Specular"), 0.40)
+    set_input(bsdf, ("Specular IOR Level", "Specular"), 0.42)
 
     nt.links.new(tex_coord.outputs["Object"], noise.inputs["Vector"])
-    nt.links.new(noise.outputs["Fac"], ramp.inputs["Fac"])
+    nt.links.new(tex_coord.outputs["Object"], micro.inputs["Vector"])
+    nt.links.new(noise.outputs["Fac"], f_in[1])
+    nt.links.new(micro.outputs["Fac"], f_in[2])
+    nt.links.new(f_out, ramp.inputs["Fac"])
     nt.links.new(ao.outputs["AO"], ao_ramp.inputs["Fac"])
-    nt.links.new(ramp.outputs["Color"], rgba_in[0])
-    nt.links.new(ao_ramp.outputs["Color"], rgba_in[1])
-    nt.links.new(rgba_out, bsdf.inputs["Base Color"])
-    nt.links.new(noise.outputs["Fac"], bump.inputs["Height"])
+    nt.links.new(ramp.outputs["Color"], ao_rgba_in[0])
+    nt.links.new(ao_ramp.outputs["Color"], ao_rgba_in[1])
+
+    nt.links.new(geom.outputs["Position"], sep_xyz.inputs["Vector"])
+    nt.links.new(sep_xyz.outputs["Z"], dust_map.inputs["Value"])
+    nt.links.new(dust_map.outputs["Result"], mix_dust.inputs["Factor"])
+    nt.links.new(ao_rgba_out, dust_rgba_in[0])
+    nt.links.new(dust_rgba_out, bsdf.inputs["Base Color"])
+
+    nt.links.new(f_out, bump.inputs["Height"])
     nt.links.new(bump.outputs["Normal"], bsdf.inputs["Normal"])
     nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
+    return mat
+
+
+def make_glass_material(
+    name: str = "mat_arch_glass",
+    tint_rgb: tuple[float, float, float] = (0.86, 0.92, 0.94),
+    refl_lo: float = 0.06,
+    refl_hi: float = 0.42,
+    roughness: float = 0.06,
+) -> bpy.types.Material:
+    """Thin architectural glass mixing transparent tint with subtle facing Fresnel reflection."""
+    mat = bpy.data.materials.new(name=name)
+    mat.use_nodes = True
+    nt = mat.node_tree
+    nt.nodes.clear()
+
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    mix = nt.nodes.new("ShaderNodeMixShader")
+    transp = nt.nodes.new("ShaderNodeBsdfTransparent")
+    glossy = nt.nodes.new("ShaderNodeBsdfGlossy")
+    lw = nt.nodes.new("ShaderNodeLayerWeight")
+    ramp = nt.nodes.new("ShaderNodeValToRGB")
+
+    transp.inputs["Color"].default_value = tint_rgb + (1.0,)
+    glossy.inputs["Color"].default_value = (0.96, 0.99, 1.0, 1.0)
+    glossy.inputs["Roughness"].default_value = roughness
+    lw.inputs["Blend"].default_value = 0.20
+
+    ramp.color_ramp.elements[0].position = 0.0
+    ramp.color_ramp.elements[0].color = (refl_lo, refl_lo, refl_lo, 1.0)
+    ramp.color_ramp.elements[1].position = 1.0
+    ramp.color_ramp.elements[1].color = (refl_hi, refl_hi, refl_hi, 1.0)
+
+    nt.links.new(lw.outputs["Facing"], ramp.inputs["Fac"])
+    nt.links.new(ramp.outputs["Color"], mix.inputs["Fac"])
+    nt.links.new(transp.outputs["BSDF"], mix.inputs[1])
+    nt.links.new(glossy.outputs["BSDF"], mix.inputs[2])
+    nt.links.new(mix.outputs["Shader"], out.inputs["Surface"])
     return mat
 
 
@@ -408,10 +492,13 @@ def add_standard_tube_stubs(
 
 def setup_iso_studio(
     scene: bpy.types.Scene,
-    render_size: int = 256,
+    render_size: int = 512,
     samples: int = 36,
 ) -> bpy.types.Object:
-    """Configure Cycles CPU, transparent film, exact 128x55 iso camera, and lighting."""
+    """Configure Cycles CPU, transparent film, exact 128x55 iso camera, and lighting.
+
+    Default render_size=512 provides 2x supersampling for crisp 256x256 HD sprites.
+    """
     verify_projection()
 
     scene.render.engine = "CYCLES"
@@ -423,9 +510,9 @@ def setup_iso_studio(
     scene.cycles.max_bounces = 6
     scene.cycles.diffuse_bounces = 3
     scene.cycles.glossy_bounces = 3
-    # Tight pixel filter avoids filmic softness on 128px isometric sprites
+    # Tight pixel filter keeps Factorio-crisp edges on 256px isometric sprites (zero softness)
     scene.cycles.pixel_filter_type = "GAUSSIAN"
-    scene.cycles.filter_width = 0.85
+    scene.cycles.filter_width = 0.68
 
     scene.render.resolution_x = render_size
     scene.render.resolution_y = render_size
@@ -437,16 +524,16 @@ def setup_iso_studio(
 
     scene.view_settings.view_transform = "Standard"
     scene.view_settings.look = "None"
-    scene.view_settings.exposure = -0.25
+    scene.view_settings.exposure = -0.38
 
-    # Subtle dark ambient world
+    # Balanced ambient + oblique KeySun produces ~60% translucent grounded Mars shadows (alpha ~145-175)
     world = bpy.data.worlds.new("IsoWorld")
     scene.world = world
     world.use_nodes = True
     bg = world.node_tree.nodes.get("Background")
     if bg:
-        bg.inputs["Color"].default_value = (0.08, 0.09, 0.12, 1.0)
-        bg.inputs["Strength"].default_value = 0.45
+        bg.inputs["Color"].default_value = (0.06, 0.065, 0.085, 1.0)
+        bg.inputs["Strength"].default_value = 0.26
 
     # Exact 128x55 orthographic isometric camera
     cam_data = bpy.data.cameras.new("IsoCamera")
@@ -463,29 +550,29 @@ def setup_iso_studio(
     cam.rotation_euler = (target - cam.location).to_track_quat("-Z", "Y").to_euler()
     scene.camera = cam
 
-    # Upper-right directional KeySun with crisp 90s shadow penumbra (shadows cast left, steeper so tall domes never clip at x=0)
+    # Oblique ~44 deg upper-right warm Mars KeySun casting grounded Factorio/legacy shadows down-left
     sun_data = bpy.data.lights.new("KeySun", type="SUN")
-    sun_data.energy = 3.5
-    sun_data.color = (1.0, 0.96, 0.90)
-    sun_data.angle = math.radians(1.2)
+    sun_data.energy = 3.90
+    sun_data.color = (1.0, 0.92, 0.82)
+    sun_data.angle = math.radians(2.8)
     sun = bpy.data.objects.new("KeySun", sun_data)
     link_obj(sun)
-    sun.rotation_euler = Vector((-0.52, -0.28, -1.42)).to_track_quat("-Z", "Y").to_euler()
+    sun.rotation_euler = Vector((-0.46, -0.82, -0.94)).to_track_quat("-Z", "Y").to_euler()
 
     # Soft cool sky fill from upper-left
     fill_data = bpy.data.lights.new("CoolFill", type="SUN")
-    fill_data.energy = 0.42
-    fill_data.color = (0.68, 0.80, 1.0)
-    fill_data.angle = math.radians(32.0)
+    fill_data.energy = 0.34
+    fill_data.color = (0.64, 0.76, 0.98)
+    fill_data.angle = math.radians(38.0)
     fill = bpy.data.objects.new("CoolFill", fill_data)
     link_obj(fill)
     fill.rotation_euler = Vector((0.9, 0.6, -0.8)).to_track_quat("-Z", "Y").to_euler()
 
-    # Subtle warm Mars ground bounce from below
+    # Warm Mars ground bounce from below (tints undersides with terracotta reflection so buildings sit IN Mars)
     bounce_data = bpy.data.lights.new("MarsBounce", type="SUN")
-    bounce_data.energy = 0.20
-    bounce_data.color = (0.65, 0.34, 0.20)
-    bounce_data.angle = math.radians(55.0)
+    bounce_data.energy = 0.28
+    bounce_data.color = (0.74, 0.32, 0.16)
+    bounce_data.angle = math.radians(60.0)
     bounce = bpy.data.objects.new("MarsBounce", bounce_data)
     link_obj(bounce)
     bounce.rotation_euler = Vector((0.1, 0.1, 1.0)).to_track_quat("-Z", "Y").to_euler()

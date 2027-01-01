@@ -564,21 +564,25 @@ void HelpDialog::drawStructureCard(NAS2D::Renderer& renderer, const NAS2D::Recta
 			try
 			{
 				NAS2D::Sprite sprite{getAnimationSet(spritePath), "operational"};
+				const int spriteScale = (sprite.size().x >= 256) ? 2 : 1;
+				const auto logicalSize = sprite.size() / spriteScale;
 				const bool isTall = spritePath.find("mass_driver") != std::string::npos;
-				const bool isFlat = sprite.size().y <= 64;
+				const bool isFlat = logicalSize.y <= 64;
 				const float scale = (!isTall && !isFlat) ? 1.55f : 1.15f;
 				const int visualOffsetY = (!isTall && !isFlat) ? -14 : 0;
-				const auto anchorOffset = NAS2D::Point<int>{0, 0} - sprite.origin({0, 0});
-				const auto topLeft = pedestal.position + (pedestal.size - sprite.size()) / 2;
+				const auto anchorOffset = (NAS2D::Point<int>{0, 0} - sprite.origin({0, 0})) / spriteScale;
+				const auto topLeft = pedestal.position + (pedestal.size - logicalSize) / 2;
 				renderer.clipRect(pedestal.inset(1).to<float>());
-				if (scale > 1.01f)
+				if (scale > 1.01f || spriteScale > 1)
 				{
 					const auto screenSize = renderer.size().to<float>();
 					const auto center = pedestal.center().to<float>();
-					renderer.setOrthoProjection({{center.x - center.x / scale, center.y - center.y / scale}, screenSize / scale});
+					const float sf = static_cast<float>(spriteScale);
+					renderer.setOrthoProjection({{(center.x - center.x / scale) * sf, (center.y - center.y / scale) * sf}, (screenSize / scale) * sf});
 				}
-				sprite.draw(topLeft + anchorOffset + NAS2D::Vector<int>{0, visualOffsetY});
-				if (scale > 1.01f)
+				const auto drawPt = topLeft + anchorOffset + NAS2D::Vector<int>{0, visualOffsetY};
+				sprite.draw({drawPt.x * spriteScale, drawPt.y * spriteScale});
+				if (scale > 1.01f || spriteScale > 1)
 				{
 					renderer.setOrthoProjection({{0.0f, 0.0f}, renderer.size().to<float>()});
 				}

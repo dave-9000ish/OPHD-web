@@ -38,7 +38,7 @@ namespace {
 	const auto TileSize = NAS2D::Vector{128, 55};
 	const auto TileDrawSize = NAS2D::Vector{128, 64};
 	const auto TileDrawOffset = NAS2D::Vector{TileDrawSize.x / 2, TileDrawSize.y - TileSize.y};
-	constexpr std::array<float, 7> ZoomLevels{0.45f, 0.55f, 0.70f, 0.85f, 1.00f, 1.25f, 1.50f};
+	constexpr std::array<float, 9> ZoomLevels{0.45f, 0.55f, 0.70f, 0.85f, 1.00f, 1.25f, 1.50f, 1.75f, 2.00f};
 
 	const std::map<Tile::Overlay, NAS2D::Color> OverlayColors =
 	{
@@ -569,16 +569,18 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 		renderer.clipRectClear();
 	}
 
+	const auto screenSize = renderer.size().to<float>();
+	auto activeOrtho = NAS2D::Rectangle<float>{{0.0f, 0.0f}, screenSize};
 	if (zoomed)
 	{
 		renderer.clipRect(mRect.to<float>());
-		const auto screenSize = renderer.size().to<float>();
 		const auto center = mRect.center().to<float>();
 		const auto orthoPos = NAS2D::Point<float>{
 			center.x - center.x / mZoom,
 			center.y - center.y / mZoom
 		};
-		renderer.setOrthoProjection({orthoPos, screenSize / mZoom});
+		activeOrtho = {orthoPos, screenSize / mZoom};
+		renderer.setOrthoProjection(activeOrtho);
 	}
 
 	const auto drawSeamlessTerrain = [&](NAS2D::Point<int> tilePosition, const Tile& tile, NAS2D::Point<int> position, NAS2D::Color tint)
@@ -917,7 +919,18 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 					const auto* road = dynamic_cast<const Road*>(tile.mapObject());
 					if (road && road->connectsDiagonally(DirectionWest, DirectionNorth)) { ++drawPosition.y; }
 				}
-				tile.mapObject()->draw(drawPosition);
+				const int spriteScale = tile.mapObject()->spriteScale();
+				if (spriteScale > 1)
+				{
+					const float sf = static_cast<float>(spriteScale);
+					renderer.setOrthoProjection({{activeOrtho.position.x * sf, activeOrtho.position.y * sf}, activeOrtho.size * sf});
+					tile.mapObject()->draw({drawPosition.x * spriteScale, drawPosition.y * spriteScale});
+					renderer.setOrthoProjection(activeOrtho);
+				}
+				else
+				{
+					tile.mapObject()->draw(drawPosition);
+				}
 				if (const auto* structure = dynamic_cast<const Structure*>(tile.mapObject()))
 				{
 					// Cap Road edges bordering water with concrete seawall guardrails so asphalt never overhangs
@@ -1475,6 +1488,15 @@ void DetailMap::drawLandingPreview(NAS2D::Renderer& renderer) const
 		renderer.drawLine(left, top, color);
 	};
 
+	const bool zoomed = std::abs(mZoom - 1.0f) > 0.001f;
+	const auto screenSize = renderer.size().to<float>();
+	auto activeOrtho = NAS2D::Rectangle<float>{{0.0f, 0.0f}, screenSize};
+	if (zoomed)
+	{
+		const auto center = mRect.center().to<float>();
+		activeOrtho = {{center.x - center.x / mZoom, center.y - center.y / mZoom}, screenSize / mZoom};
+	}
+
 	constexpr NAS2D::Color gold{255, 216, 96};
 	if (survey.site)
 	{
@@ -1497,18 +1519,39 @@ void DetailMap::drawLandingPreview(NAS2D::Renderer& renderer) const
 					const auto mask = connectionMask([&](const auto& direction) { return direction != offset; });
 					NAS2D::Sprite sprite{getAnimationSet("structures/tubes.sprite"), connectionAnimationName(mask)};
 					sprite.color(tint);
-					sprite.draw(position);
+					if (sprite.size().x >= 256)
+					{
+						renderer.setOrthoProjection({{activeOrtho.position.x * 2.0f, activeOrtho.position.y * 2.0f}, activeOrtho.size * 2.0f});
+						sprite.draw({position.x * 2, position.y * 2});
+						renderer.setOrthoProjection(activeOrtho);
+					}
+					else
+					{
+						sprite.draw(position);
+					}
 					continue;
 				}
 				const auto image = id == StructureID::CommandCenter ? "structures/command_center.png" :
 					id == StructureID::SeedSmelter ? "structures/seed_smelter.png" :
 					id == StructureID::SeedFactory ? "structures/seed_factory.png" : "structures/seed_1.png";
-				renderer.drawSubImage(getImage(image), position - NAS2D::Vector{0, 64}, NAS2D::Rectangle<int>{{0, 0}, {128, 128}}, tint);
+				const auto& img = getImage(image);
+				if (img.size().x >= 256 && img.size().y >= 256)
+				{
+					renderer.setOrthoProjection({{activeOrtho.position.x * 2.0f, activeOrtho.position.y * 2.0f}, activeOrtho.size * 2.0f});
+					renderer.drawSubImage(img, {static_cast<float>(position.x * 2), static_cast<float>((position.y - 64) * 2)}, NAS2D::Rectangle<float>{{0.0f, 0.0f}, {256.0f, 256.0f}}, tint);
+					renderer.setOrthoProjection(activeOrtho);
+				}
+				else
+				{
+					renderer.drawSubImage(img, position - NAS2D::Vector{0, 64}, NAS2D::Rectangle<int>{{0, 0}, {128, 128}}, tint);
+				}
 			}
 			if (survey.mode == LandingSurvey::Mode::Manual && view.contains(site.center))
 			{
 				const auto position = tileTop(site.center) - TileDrawOffset - NAS2D::Vector{0, 64};
-				renderer.drawImage(getImage("structures/seed_0.png"), position, 1.0f, NAS2D::Color{170, 235, 255, 174});
+				const auto& seedImg = getImage("structures/seed_0.png");
+				const float imgScale = (seedImg.size().x >= 256) ? 0.5f : 1.0f;
+				renderer.drawImage(seedImg, position, imgScale, NAS2D::Color{170, 235, 255, 174});
 			}
 			for (const auto& mine : site.mines)
 			{

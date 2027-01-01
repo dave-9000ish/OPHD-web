@@ -616,8 +616,8 @@ def build_layer_textures(
     List[List[Tuple[int, int, int, int]]],
     List[List[float]],
 ]:
-    """Generate 256x256 strictly toroidal RGBA textures for all 5 tiers at once."""
-    n = 256
+    """Generate 512x512 strictly toroidal RGBA textures (128x128 per tile — native 1:1 pixel resolution) for all 5 tiers."""
+    n = 512
     domain = 4.0
 
     pts_rough_lg = periodic_worley_table(10, seed + 301)
@@ -659,18 +659,23 @@ def build_layer_textures(
             ridged = periodic_ridged_fbm(wu, wv, 8, 3, seed + 113, domain)
             grit = periodic_value_noise((u / domain) * 64.0, (v / domain) * 64.0, 64, 64, seed + 149)
             micro = periodic_value_noise((u / domain) * 128.0, (v / domain) * 128.0, 128, 128, seed + 173)
+            fine256 = periodic_value_noise((u / domain) * 256.0, (v / domain) * 256.0, 256, 256, seed + 227)
+            pebble512 = hash2(ix, iy, seed + 293)
+            # Crisp Factorio-style micro-grit / tiny desert pebble height & fleck modulation
+            micro_bump = (fine256 - 0.5) * 0.036 + (pebble512 - 0.5) * 0.018
+            pebble_hi = smoothstep(0.84, 0.98, fine256 * 0.55 + pebble512 * 0.45)
+            pebble_lo = smoothstep(0.84, 0.98, (1.0 - fine256) * 0.55 + (1.0 - pebble512) * 0.45)
 
             # ---- 0: Dozed (crisp textured compacted regolith with sharp dust/soil plates & fine gravel grit) ----
             doz_p1 = periodic_fbm(wu, wv, 12, 3, seed + 151, domain)
             doz_p2 = periodic_fbm(u, v, 24, 2, seed + 181, domain)
-            fine256 = periodic_value_noise((u / domain) * 256.0, (v / domain) * 256.0, 256, 256, seed + 227)
             patch = smoothstep(0.42, 0.58, doz_p1 * 0.65 + doz_p2 * 0.35)
             tracks = 0.5 + 0.5 * math.sin((u / domain) * 2.0 * math.pi * 10.0 + (macro - 0.5) * 0.4)
             # Crisp compacted soil plates + pixel-scale gravel/dirt clod grit (zero blurry smudges!)
-            hd = (patch - 0.5) * 0.14 + (grit - 0.5) * 0.16 + (micro - 0.5) * 0.12 + (fine256 - 0.5) * 0.08 + (tracks - 0.5) * 0.032
+            hd = (patch - 0.5) * 0.14 + (grit - 0.5) * 0.16 + (micro - 0.5) * 0.12 + (fine256 - 0.5) * 0.08 + (pebble512 - 0.5) * 0.026 + (tracks - 0.5) * 0.032
             dc = lerp_rgb(pal["dozed_dark"], pal["dozed_light"], patch * 0.78)
-            dc = lerp_rgb(dc, pal["dozed_light"], smoothstep(0.60, 0.90, grit * 0.5 + micro * 0.5) * 0.30)
-            dc = lerp_rgb(dc, pal["dozed_dark"], smoothstep(0.60, 0.90, 1.0 - (micro * 0.55 + fine256 * 0.45)) * 0.28)
+            dc = lerp_rgb(dc, pal["dozed_light"], smoothstep(0.60, 0.90, grit * 0.5 + micro * 0.5) * 0.30 + pebble_hi * 0.16)
+            dc = lerp_rgb(dc, pal["dozed_dark"], smoothstep(0.60, 0.90, 1.0 - (micro * 0.55 + fine256 * 0.45)) * 0.28 + pebble_lo * 0.18)
             dc = lerp_rgb(dc, (dc[0] * 1.06, dc[1] * 1.05, dc[2] * 1.03), tracks * 0.09)
             h_doz[iy][ix] = hd
             c_doz[iy][ix] = dc
@@ -694,8 +699,9 @@ def build_layer_textures(
                 cc = lerp_rgb(cc, (186.0, 178.0, 168.0), smoothstep(0.76, 0.96, sulci * 0.65 + sulci_fine * 0.35) * 0.32)
                 if ct_r > 0.0:
                     cc = lerp_rgb(cc, (192.0, 184.0, 176.0), ct_r * 0.48)
-                cc = lerp_rgb(cc, pal["clear_dark"], smoothstep(0.76, 0.96, 1.0 - micro) * 0.14)
-                h_clr[iy][ix] = hc
+                cc = lerp_rgb(cc, pal["clear_dark"], smoothstep(0.76, 0.96, 1.0 - micro) * 0.14 + pebble_lo * 0.15)
+                cc = lerp_rgb(cc, pal["clear_light"], pebble_hi * 0.13)
+                h_clr[iy][ix] = hc + micro_bump * 0.75
                 c_clr[iy][ix] = cc
 
                 # Rough: Dark plum-charcoal heavily cratered ancient crust (Galileo Regio) + dark tectonic furrows
@@ -739,8 +745,9 @@ def build_layer_textures(
                 cc = lerp_rgb(cc, pal["clear_light"], smoothstep(0.55, 0.92, tc * 0.65 + rays * 0.55))
                 if ct_r > 0.0:
                     cc = lerp_rgb(cc, (152.0, 152.0, 160.0), ct_r * 0.42)
-                cc = lerp_rgb(cc, pal["clear_dark"], smoothstep(0.76, 0.96, 1.0 - micro) * 0.16)
-                h_clr[iy][ix] = hc
+                cc = lerp_rgb(cc, pal["clear_dark"], smoothstep(0.76, 0.96, 1.0 - micro) * 0.16 + pebble_lo * 0.16)
+                cc = lerp_rgb(cc, pal["clear_light"], pebble_hi * 0.14)
+                h_clr[iy][ix] = hc + micro_bump * 0.85
                 c_clr[iy][ix] = cc
 
                 # Rough: Lighter silvery-pewter dense secondary crater field & wispy ray-ejecta blanket
@@ -801,8 +808,9 @@ def build_layer_textures(
                     cc = lerp_rgb(cc, pal["clear_light"], crater_rim * 0.34)
                 if pal["grooves"] > 0.0:
                     cc = lerp_rgb(cc, pal["strata_hi"], (groove - 0.5) * 0.14 * pal["grooves"])
-                cc = lerp_rgb(cc, pal["clear_dark"], smoothstep(0.76, 0.96, 1.0 - micro) * 0.16)
-                h_clr[iy][ix] = hc
+                cc = lerp_rgb(cc, pal["clear_dark"], smoothstep(0.76, 0.96, 1.0 - micro) * 0.16 + pebble_lo * 0.18)
+                cc = lerp_rgb(cc, pal["clear_light"], pebble_hi * 0.15)
+                h_clr[iy][ix] = hc + micro_bump
                 c_clr[iy][ix] = cc
 
                 _, edge_r1 = periodic_worley(wu, wv, 10, pts_rough_lg, domain)
@@ -868,17 +876,18 @@ def build_layer_textures(
         p = dict(pal)
         p["ambient"] = pal["ambient"] + ambient_boost
         p["diffuse"] = pal["diffuse"] * diffuse_scale
+        grid_scale = n / 256.0
         for iy in range(n):
             im1 = (iy - 1) % n
             ip1 = (iy + 1) % n
             for ix in range(n):
                 jm1 = (ix - 1) % n
                 jp1 = (ix + 1) % n
-                dhdu = (hgrid[iy][jp1] - hgrid[iy][jm1]) * 0.5 * strength
-                dhdv = (hgrid[ip1][ix] - hgrid[im1][ix]) * 0.5 * strength
+                dhdu = (hgrid[iy][jp1] - hgrid[iy][jm1]) * 0.5 * strength * grid_scale
+                dhdv = (hgrid[ip1][ix] - hgrid[im1][ix]) * 0.5 * strength * grid_scale
                 gx = (dhdu - dhdv) * 0.7
                 gy = (dhdu + dhdv) * 0.7
-                cs = ray_shadow_toroidal(hgrid, ix, iy, n, steps=steps, step_scale=1.6, sun_slope=sun_slope, shadow_min=shadow_min) if steps > 0 else 1.0
+                cs = ray_shadow_toroidal(hgrid, ix, iy, n, steps=steps, step_scale=1.6 * grid_scale, sun_slope=sun_slope, shadow_min=shadow_min) if steps > 0 else 1.0
                 out[iy][ix] = shade_pixel(cgrid[iy][ix], -gx, -gy, 1.0, p, cast_shadow=cs)
         return out
 
@@ -908,16 +917,17 @@ def generate_planet(planet_name: str) -> str:
         )
 
         # Rows 0..4 (or 5..9): full 4x4 toroidal base landscapes (zero repetition, zero seam creases!)
-        slice_toroidal_row(sheet, row_base + 0, rgba_doz, 256, dmask)
-        slice_toroidal_row(sheet, row_base + 1, rgba_clr, 256, dmask)
-        slice_toroidal_row(sheet, row_base + 2, rgba_rgh, 256, dmask)
-        slice_toroidal_row(sheet, row_base + 3, rgba_dif, 256, dmask)
-        slice_toroidal_row(sheet, row_base + 4, rgba_imp, 256, dmask, hgrid=h_imp, max_lift=6.0 if is_ug else 20.0)
+        grid_n = len(rgba_doz)
+        slice_toroidal_row(sheet, row_base + 0, rgba_doz, grid_n, dmask)
+        slice_toroidal_row(sheet, row_base + 1, rgba_clr, grid_n, dmask)
+        slice_toroidal_row(sheet, row_base + 2, rgba_rgh, grid_n, dmask)
+        slice_toroidal_row(sheet, row_base + 3, rgba_dif, grid_n, dmask)
+        slice_toroidal_row(sheet, row_base + 4, rgba_imp, grid_n, dmask, hgrid=h_imp, max_lift=6.0 if is_ug else 20.0)
 
         # Rows 10..12 (or 13..15): soft organic 16-bitmask edge-blend overlays
-        build_blend_row(sheet, blend_base + 0, rgba_clr, 256, dmask, base_seed + 701, fade=0.44, max_alpha=232)
-        build_blend_row(sheet, blend_base + 1, rgba_rgh, 256, dmask, base_seed + 809, fade=0.42, max_alpha=215)
-        build_blend_row(sheet, blend_base + 2, rgba_doz, 256, dmask, base_seed + 907, fade=0.36, max_alpha=205)
+        build_blend_row(sheet, blend_base + 0, rgba_clr, grid_n, dmask, base_seed + 701, fade=0.44, max_alpha=232)
+        build_blend_row(sheet, blend_base + 1, rgba_rgh, grid_n, dmask, base_seed + 809, fade=0.42, max_alpha=215)
+        build_blend_row(sheet, blend_base + 2, rgba_doz, grid_n, dmask, base_seed + 907, fade=0.36, max_alpha=205)
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     out_path = OUT_DIR / f"{planet_name}.png"

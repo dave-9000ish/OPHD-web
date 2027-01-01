@@ -21,6 +21,7 @@ public:
 
 	virtual void updateAnimation();
 	virtual void draw(NAS2D::Point<int> position) const;
+	int spriteScale() const;
 
 protected:
 	NAS2D::Sprite mSprite;

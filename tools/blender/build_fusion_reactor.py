@@ -32,7 +32,7 @@ FRAMES_DIR = Path(os.environ.get("OPHD_FRAMES_DIR", str(DEFAULT_FRAMES_DIR)))
 BLEND_OUT = Path(os.environ.get("OPHD_BLEND_OUT", str(DEFAULT_BLEND_OUT)))
 
 NUM_FRAMES = 12
-RENDER_SIZE = 256
+RENDER_SIZE = int(os.environ.get("OPHD_RENDER_SIZE", "512"))
 CYCLES_SAMPLES = 36
 
 

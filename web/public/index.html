@@ -460,8 +460,9 @@
       const pt = (ev.touches && ev.touches[0]) ? ev.touches[0] : ev;
       const rect = canvasEl.getBoundingClientRect();
       if (rect.width <= 0 || rect.height <= 0) { return; }
-      const logicalX = Math.round(((pt.clientX - rect.left) / rect.width) * canvasEl.width);
-      const logicalY = Math.round(((pt.clientY - rect.top) / rect.height) * canvasEl.height);
+      const logicalSize = window.ophdComputeLogicalSize();
+      const logicalX = Math.round(((pt.clientX - rect.left) / rect.width) * logicalSize.w);
+      const logicalY = Math.round(((pt.clientY - rect.top) / rect.height) * logicalSize.h);
       ev.preventDefault();
       ev.stopPropagation();
       setInspectMode(false);
@@ -844,7 +845,7 @@
 
     window.Module = {
       canvas: canvasEl,
-      locateFile: (path) => '/' + path + '?v=112',
+      locateFile: (path) => '/' + path + '?v=117',
       onRuntimeInitialized: function() {
         runtimeReady = true;
         scheduleCanvasResize();
@@ -916,6 +917,6 @@
       onAbort: (what) => showError(what)
     };
   </script>
-  <script async src="/ophd.js?v=112"></script>
+  <script async src="/ophd.js?v=117"></script>
 </body>
 </html>

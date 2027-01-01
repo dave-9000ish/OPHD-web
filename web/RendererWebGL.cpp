@@ -60,12 +60,18 @@ namespace
 	)";
 
 	const char* TexFragmentShader = R"(
-		precision mediump float;
+		precision highp float;
 		uniform sampler2D uTex;
+		uniform vec2 uTexSize;
+		uniform vec2 uTexelsPerPixel;
 		varying vec2 vUv;
 		varying vec4 vColor;
 		void main() {
-			gl_FragColor = texture2D(uTex, vUv) * vColor;
+			vec2 texel = vUv * uTexSize;
+			vec2 seam = floor(texel + 0.5);
+			vec2 fw = clamp(uTexelsPerPixel * 1.15, vec2(0.001), vec2(1.0));
+			vec2 sharpUv = (seam + clamp((texel - seam) / fw, vec2(-0.5), vec2(0.5))) / uTexSize;
+			gl_FragColor = texture2D(uTex, sharpUv) * vColor;
 		}
 	)";
 
@@ -214,8 +220,28 @@ void RendererWebGL::initShaders()
 	mTexColLoc = glGetAttribLocation(mTexProgram, "aColor");
 	mTexProjLoc = glGetUniformLocation(mTexProgram, "uProj");
 	mTexSamplerLoc = glGetUniformLocation(mTexProgram, "uTex");
+	mTexSizeLoc = glGetUniformLocation(mTexProgram, "uTexSize");
+	mTexelsPerPixelLoc = glGetUniformLocation(mTexProgram, "uTexelsPerPixel");
 
 	glGenBuffers(1, &mVbo);
+}
+
+
+Vector<float> RendererWebGL::computeTexelsPerPixel(Vector<float> texSpan, Vector<float> dstSpan) const
+{
+	if (dstSpan.x <= 0.001f || dstSpan.y <= 0.001f || mOrthoSize.x <= 0.001f || mOrthoSize.y <= 0.001f)
+	{
+		return {1.0f, 1.0f};
+	}
+	const float physPerLogicalX = static_cast<float>(mDrawableSize.x) / mOrthoSize.x;
+	const float physPerLogicalY = static_cast<float>(mDrawableSize.y) / mOrthoSize.y;
+	const float physDstX = std::abs(dstSpan.x) * physPerLogicalX;
+	const float physDstY = std::abs(dstSpan.y) * physPerLogicalY;
+	if (physDstX <= 0.001f || physDstY <= 0.001f)
+	{
+		return {1.0f, 1.0f};
+	}
+	return {std::abs(texSpan.x) / physDstX, std::abs(texSpan.y) / physDstY};
 }
 
 
@@ -233,13 +259,15 @@ void RendererWebGL::useColorProgram()
 }
 
 
-void RendererWebGL::useTexturedProgram(unsigned int textureId)
+void RendererWebGL::useTexturedProgram(unsigned int textureId, Vector<float> texSize, Vector<float> texelsPerPixel)
 {
 	glUseProgram(mTexProgram);
 	glUniformMatrix4fv(mTexProjLoc, 1, GL_FALSE, mProjection.data());
 	glActiveTexture(GL_TEXTURE0);
 	glBindTexture(GL_TEXTURE_2D, textureId);
 	glUniform1i(mTexSamplerLoc, 0);
+	glUniform2f(mTexSizeLoc, std::max(1.0f, texSize.x), std::max(1.0f, texSize.y));
+	glUniform2f(mTexelsPerPixelLoc, std::max(0.001f, texelsPerPixel.x), std::max(0.001f, texelsPerPixel.y));
 
 	glBindBuffer(GL_ARRAY_BUFFER, mVbo);
 	const auto stride = static_cast<GLsizei>(sizeof(Vertex));
@@ -295,21 +323,23 @@ void RendererWebGL::appendQuad(std::vector<Vertex>& out, const Rectangle<float>&
 
 void RendererWebGL::drawImage(const Image& image, Point<float> position, float scale, Color color)
 {
-	const auto dst = Rectangle<float>{position, image.size().to<float>() * scale};
+	const auto texSize = image.size().to<float>();
+	const auto dst = Rectangle<float>{position, texSize * scale};
 	mBatch.clear();
 	appendQuad(mBatch, dst, {{0.0f, 0.0f}, {1.0f, 1.0f}}, color);
-	useTexturedProgram(ImageAccess::texId(image));
+	useTexturedProgram(ImageAccess::texId(image), texSize, computeTexelsPerPixel(texSize, dst.size));
 	submitVertices(GL_TRIANGLES, mBatch);
 }
 
 
 void RendererWebGL::drawSubImage(const Image& image, Point<float> raster, const Rectangle<float>& subImageRect, Color color)
 {
+	const auto texSize = image.size().to<float>();
 	const auto dst = Rectangle<float>{raster, subImageRect.size};
-	const auto uv = subImageRect.skewInverseBy(image.size().to<float>());
+	const auto uv = subImageRect.skewInverseBy(texSize);
 	mBatch.clear();
 	appendQuad(mBatch, dst, uv, color);
-	useTexturedProgram(ImageAccess::texId(image));
+	useTexturedProgram(ImageAccess::texId(image), texSize, computeTexelsPerPixel(subImageRect.size, dst.size));
 	submitVertices(GL_TRIANGLES, mBatch);
 }
 
@@ -350,14 +380,16 @@ void RendererWebGL::drawSubImageRotated(const Image& image, Point<float> raster,
 		{p3.x, p3.y, u2, v1, r, g, b, a},
 		{p0.x, p0.y, u1, v1, r, g, b, a},
 	};
-	useTexturedProgram(ImageAccess::texId(image));
+	const auto texSize = image.size().to<float>();
+	useTexturedProgram(ImageAccess::texId(image), texSize, computeTexelsPerPixel(subImageRect.size, subImageRect.size));
 	submitVertices(GL_TRIANGLES, verts, 6);
 }
 
 
 void RendererWebGL::drawImageRotated(const Image& image, Point<float> position, Angle angle, Color color, float scale)
 {
-	const auto halfSize = image.size().to<float>() / 2.0f;
+	const auto texSize = image.size().to<float>();
+	const auto halfSize = texSize / 2.0f;
 	const auto scaledHalf = halfSize * scale;
 	const auto center = position + halfSize;
 	const float rad = angle.radians();
@@ -386,16 +418,17 @@ void RendererWebGL::drawImageRotated(const Image& image, Point<float> position, 
 		{p3.x, p3.y, 1.0f, 0.0f, r, g, b, a},
 		{p0.x, p0.y, 0.0f, 0.0f, r, g, b, a},
 	};
-	useTexturedProgram(ImageAccess::texId(image));
+	useTexturedProgram(ImageAccess::texId(image), texSize, computeTexelsPerPixel(texSize, texSize * scale));
 	submitVertices(GL_TRIANGLES, verts, 6);
 }
 
 
 void RendererWebGL::drawImageStretched(const Image& image, const Rectangle<float>& rect, Color color)
 {
+	const auto texSize = image.size().to<float>();
 	mBatch.clear();
 	appendQuad(mBatch, rect, {{0.0f, 0.0f}, {1.0f, 1.0f}}, color);
-	useTexturedProgram(ImageAccess::texId(image));
+	useTexturedProgram(ImageAccess::texId(image), texSize, computeTexelsPerPixel(texSize, rect.size));
 	submitVertices(GL_TRIANGLES, mBatch);
 }
 
@@ -450,6 +483,7 @@ void RendererWebGL::drawImageToImage(const Image& source, const Image& destinati
 	const auto clipSize = Vector{std::min(sourceSize.x, availableSize.x), std::min(sourceSize.y, availableSize.y)}.to<float>();
 
 	const auto savedProj = mProjection;
+	const auto savedOrthoSize = mOrthoSize;
 	const auto savedSize = size();
 
 	const GLuint fbo = ImageAccess::fboId(destination);
@@ -464,8 +498,9 @@ void RendererWebGL::drawImageToImage(const Image& source, const Image& destinati
 	submitVertices(GL_TRIANGLES, mBatch);
 
 	glBindFramebuffer(GL_FRAMEBUFFER, 0);
-	setViewport({{0, 0}, savedSize});
+	setViewport({{0, 0}, mDrawableSize});
 	mProjection = savedProj;
+	mOrthoSize = savedOrthoSize;
 }
 
 
@@ -648,8 +683,14 @@ void RendererWebGL::drawText(const Font& font, std::string_view text, Point<floa
 
 void RendererWebGL::clipRect(const Rectangle<float>& rect)
 {
-	const auto intRect = rect.to<int>();
-	glScissor(intRect.position.x, size().y - (intRect.position.y + intRect.size.y), intRect.size.x, intRect.size.y);
+	const auto logical = size();
+	const float scaleX = (logical.x > 0) ? (static_cast<float>(mDrawableSize.x) / static_cast<float>(logical.x)) : 1.0f;
+	const float scaleY = (logical.y > 0) ? (static_cast<float>(mDrawableSize.y) / static_cast<float>(logical.y)) : 1.0f;
+	const int sx = static_cast<int>(std::floor(rect.position.x * scaleX));
+	const int sy = static_cast<int>(std::floor((static_cast<float>(logical.y) - (rect.position.y + rect.size.y)) * scaleY));
+	const int sw = static_cast<int>(std::ceil(rect.size.x * scaleX));
+	const int sh = static_cast<int>(std::ceil(rect.size.y * scaleY));
+	glScissor(sx, sy, sw, sh);
 	glEnable(GL_SCISSOR_TEST);
 }
 
@@ -680,10 +721,16 @@ void RendererWebGL::update()
 
 void RendererWebGL::onResize(Vector<int> newSize)
 {
-	const auto viewportRect = Rectangle{{0, 0}, newSize};
-	setViewport(viewportRect);
-	setOrthoProjection(viewportRect.to<float>());
+	int drawableW = newSize.x;
+	int drawableH = newSize.y;
+	if (window)
+	{
+		SDL_GL_GetDrawableSize(window, &drawableW, &drawableH);
+	}
+	mDrawableSize = {std::max(1, drawableW), std::max(1, drawableH)};
 	setResolution(newSize);
+	setViewport({{0, 0}, mDrawableSize});
+	setOrthoProjection({{0.0f, 0.0f}, newSize.to<float>()});
 }
 
 
@@ -695,6 +742,7 @@ void RendererWebGL::setViewport(const Rectangle<int>& viewport)
 
 void RendererWebGL::setOrthoProjection(const Rectangle<float>& orthoBounds)
 {
+	mOrthoSize = {std::abs(orthoBounds.size.x), std::abs(orthoBounds.size.y)};
 	const float l = orthoBounds.position.x;
 	const float r = orthoBounds.endPoint().x;
 	const float b = orthoBounds.endPoint().y;
@@ -731,7 +779,7 @@ void RendererWebGL::initSdl(Vector<int> resolution, bool fullscreen)
 		throw std::runtime_error("SDL video initialization failed: " + std::string{SDL_GetError()});
 	}
 
-	const Uint32 sdlFlags = SDL_WINDOW_OPENGL | SDL_WINDOW_SHOWN | SDL_WINDOW_RESIZABLE | (fullscreen ? SDL_WINDOW_FULLSCREEN : 0);
+	const Uint32 sdlFlags = SDL_WINDOW_OPENGL | SDL_WINDOW_SHOWN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI | (fullscreen ? SDL_WINDOW_FULLSCREEN : 0);
 	window = SDL_CreateWindow(title().c_str(), SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, resolution.x, resolution.y, sdlFlags);
 	if (!window)
 	{
