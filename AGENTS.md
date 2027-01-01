@@ -12,24 +12,25 @@ If you are pointing an AI agent at this repository, fork `dave-9000ish/OPHD-web`
 
 ## 2. Required Verification Before Opening a PR
 
-1. **Native build & unit tests with `-Werror` (required for all C++ changes):**
+1. **Native build and tests with `-Werror` (required for all C++ changes)**
    ```sh
    WARN_EXTRA="-Werror" make -j$(nproc) --keep-going check
    ```
-   Match upstream's strict warning discipline (`WARN_EXTRA="-Werror"`). Zero warnings, zero errors, all tests green.
+   `make check` runs the unit tests and `checkGameplay`, including the gameplay scenarios and a 30-turn Mars survival check. The sweep runner requires Python 3. All tests must pass and the build must produce zero warnings or errors.
 2. **WebAssembly build (required if touching `web/`, `#ifdef __EMSCRIPTEN__`, `tools/build_web.py`, or `assets/`/`audio/`):**
    ```sh
    python3 tools/build_web.py
    ```
    - Confirm `web/public/ophd.data` stays strictly under **24 MiB** (Cloudflare Workers enforces a 25 MiB per-asset cap).
    - Bump the `?v=N` cache-buster query string in `web/public/index.html` (`locateFile` and `<script async src="/ophd.js?v=N">`) when shipping web or asset changes.
-3. **Headless simulation driver (recommended for balance/turn-loop/save changes):**
+3. **Longer headless simulations (recommended for balance, turn-loop, or save changes)**
+
+   `make check` builds the driver. This example runs two Mars colonies for up to 120 turns each.
    ```sh
-   WARN_EXTRA="-Werror" make -j$(nproc) --keep-going driver
    python3 tools/headless_driver/run_sweep.py --seeds 1 2 --turns 120
    ```
-   See [`tools/headless_driver/README.md`](tools/headless_driver/README.md) for `--seed`, `--load-save`, `--planet`, and `--difficulty` flags.
-4. **Pure ASCII in C++ files:** Keep all `.h` and `.cpp` files under `appOPHD/`, `libOPHD/`, `libControls/`, and `tools/headless_driver/` strictly ASCII (upstream `©` `U+00A9` in existing headers is tolerated by CI).
+   Add `--require-survival` to apply the same pass criteria as CI. See the [driver guide](tools/headless_driver/README.md) for single runs, sweeps, and save loading.
+4. **Pure ASCII in C++ files:** Keep all `.h` and `.cpp` files under `appOPHD/`, `libOPHD/`, `libControls/`, `testGameplay/`, and `tools/headless_driver/` strictly ASCII (upstream `©` `U+00A9` in existing headers is tolerated by CI).
 
 ## 3. Code & PR Conventions
 
