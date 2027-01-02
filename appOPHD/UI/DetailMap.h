@@ -92,6 +92,7 @@ private:
 	TileMap& mTileMap;
 	const NAS2D::Image mClassicTileset;
 	std::optional<NAS2D::Image> mSeamlessTileset;
+	std::optional<NAS2D::Image> mSeamlessTilesetRight;
 	std::optional<NAS2D::Image> mTerraformOverlay;
 	std::optional<NAS2D::Image> mTerraformProps;
 	std::optional<NAS2D::Image> mTerraformBuoys;

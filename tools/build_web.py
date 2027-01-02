@@ -21,6 +21,20 @@ EMSDK_ENV = Path.home() / ".emsdk" / "emsdk_env.sh"
 MAX_CLOUDFLARE_BYTES = 24 * 1024 * 1024  # Strictly under 25 MiB per-asset limit
 
 
+def split_terrain_sheets() -> None:
+    # Some WebGL contexts limit textures to 2048 pixels per side.
+    terrain = STAGE_DIR / "assets" / "tsets_hd"
+    for planet in ("mars", "ganymede", "mercury"):
+        path = terrain / f"{planet}.png"
+        with Image.open(path) as sheet:
+            if sheet.size != (4096, 2048):
+                raise ValueError(f"Expected a 4096x2048 terrain sheet at {path}, got {sheet.size}")
+            left = sheet.crop((0, 0, 2048, 2048))
+            right = sheet.crop((2048, 0, 4096, 2048))
+        left.save(path, optimize=True)
+        right.save(terrain / f"right_{planet}.png", optimize=True)
+
+
 def stage_assets() -> None:
     print("[1/3] Staging and optimizing web assets...")
     if STAGE_DIR.exists():
@@ -40,6 +54,7 @@ def stage_assets() -> None:
     shutil.copytree(REPO_ROOT / "data", STAGE_DIR / "data", ignore=ignore_data)
     shutil.copytree(REPO_ROOT / "assets", STAGE_DIR / "assets")
     shutil.copytree(REPO_ROOT / "audio", STAGE_DIR / "audio")
+    split_terrain_sheets()
 
     # Re-encode large upstream music tracks for web delivery (data/ submodule stays untouched)
     for track in ("mars.ogg", "menu.ogg"):

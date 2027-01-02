@@ -88,12 +88,12 @@ namespace {
 	}
 
 
-	std::string resolveSeamlessTilesetPath(const std::string& tilesetPath)
+	std::string resolveSeamlessTilesetPath(const std::string& tilesetPath, const std::string& hdPrefix)
 	{
 		constexpr std::string_view prefix = "tsets/";
 		if (tilesetPath.rfind(prefix, 0) == 0)
 		{
-			const std::string hdPath = "tsets_hd/" + tilesetPath.substr(prefix.size());
+			const std::string hdPath = hdPrefix + tilesetPath.substr(prefix.size());
 			if (NAS2D::Utility<NAS2D::Filesystem>::get().exists(NAS2D::VirtualPath{hdPath}))
 			{
 				return hdPath;
@@ -353,9 +353,13 @@ DetailMap::DetailMap(MapView& mapView, TileMap& tileMap, const std::string& tile
 	mOreTruck{"robots/ore_truck.png"},
 	mOreWalker{"robots/ore_walker.png"}
 {
-	if (const auto hdPath = resolveSeamlessTilesetPath(tilesetPath); !hdPath.empty())
+	if (const auto hdPath = resolveSeamlessTilesetPath(tilesetPath, "tsets_hd/"); !hdPath.empty())
 	{
 		mSeamlessTileset.emplace(hdPath);
+		if (const auto rightPath = resolveSeamlessTilesetPath(tilesetPath, "tsets_hd/right_"); !rightPath.empty())
+		{
+			mSeamlessTilesetRight.emplace(rightPath);
+		}
 	}
 	if (const auto tfPath = resolveTerraformOverlayPath(tilesetPath); !tfPath.empty())
 	{
@@ -557,9 +561,11 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 	const int currentDepth = mMapView.currentDepth();
 	const bool useSeamless = !mClassicTerrain && mSeamlessTileset.has_value();
 	const NAS2D::Image& activeTileset = useSeamless ? *mSeamlessTileset : mClassicTileset;
-	const bool isToroidalBlendSheet = useSeamless && (activeTileset.size().x >= TileDrawSize.x * 16) && (activeTileset.size().y >= TileDrawSize.y * 16);
-	const bool isSeamlessSheet = useSeamless && (activeTileset.size().x >= TileDrawSize.x * 16) && (activeTileset.size().y >= TileDrawSize.y * 10);
-	const int terrainScale = (isToroidalBlendSheet && activeTileset.size().x >= TileDrawSize.x * 32 && activeTileset.size().y >= TileDrawSize.y * 32) ? 2 : 1;
+	const auto sheetSize = activeTileset.size();
+	const int terrainWidth = sheetSize.x + (useSeamless && mSeamlessTilesetRight ? mSeamlessTilesetRight->size().x : 0);
+	const bool isToroidalBlendSheet = useSeamless && terrainWidth >= TileDrawSize.x * 16 && sheetSize.y >= TileDrawSize.y * 16;
+	const bool isSeamlessSheet = useSeamless && terrainWidth >= TileDrawSize.x * 16 && sheetSize.y >= TileDrawSize.y * 10;
+	const int terrainScale = (isToroidalBlendSheet && terrainWidth >= TileDrawSize.x * 32 && sheetSize.y >= TileDrawSize.y * 32) ? 2 : 1;
 	const int legacyRowOffset = currentDepth > 0 ? TileDrawSize.y : 0;
 	const bool zoomed = std::abs(mZoom - 1.0f) > 0.001f;
 
@@ -590,8 +596,12 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 		{
 			const float sf = static_cast<float>(terrainScale);
 			const auto cellSize = TileDrawSize * terrainScale;
+			const int x = col * cellSize.x;
+			const bool useRight = mSeamlessTilesetRight && x >= sheetSize.x;
+			const auto& sheet = useRight ? *mSeamlessTilesetRight : activeTileset;
+			const int sourceX = useRight ? x - sheetSize.x : x;
 			renderer.setOrthoProjection({{activeOrtho.position.x * sf, activeOrtho.position.y * sf}, activeOrtho.size * sf});
-			renderer.drawSubImage(activeTileset, NAS2D::Point<int>{pos.x * terrainScale, pos.y * terrainScale}, NAS2D::Rectangle{{col * cellSize.x, row * cellSize.y}, cellSize}, colTint);
+			renderer.drawSubImage(sheet, NAS2D::Point<int>{pos.x * terrainScale, pos.y * terrainScale}, NAS2D::Rectangle{{sourceX, row * cellSize.y}, cellSize}, colTint);
 			renderer.setOrthoProjection(activeOrtho);
 		}
 		else
