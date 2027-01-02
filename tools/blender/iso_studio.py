@@ -13,6 +13,7 @@ standard tube stubs to OutpostHD's exact DetailMap.cpp geometry:
 from __future__ import annotations
 
 import math
+import os
 
 import bpy
 from mathutils import Vector
@@ -490,19 +491,50 @@ def add_standard_tube_stubs(
     return objs
 
 
+def enable_cycles_gpu(scene: bpy.types.Scene) -> str:
+    """Enable discrete GPU Cycles rendering (HIP/OPTIX/CUDA/ONEAPI) with CPU fallback."""
+    if os.environ.get("OPHD_FORCE_CPU") == "1":
+        scene.cycles.device = "CPU"
+        return "CPU"
+
+    igpu_tokens = ("780M", "680M", "890M", "Vega", "Radeon Graphics")
+    try:
+        prefs = bpy.context.preferences.addons["cycles"].preferences
+        for dt in ("HIP", "OPTIX", "CUDA", "ONEAPI"):
+            try:
+                prefs.compute_device_type = dt
+                prefs.get_devices()
+                gpu_devs = [d for d in prefs.devices if d.type != "CPU"]
+                if not gpu_devs:
+                    continue
+                discrete = [d for d in gpu_devs if not any(tok in d.name for tok in igpu_tokens)]
+                chosen = discrete if discrete else gpu_devs
+                chosen_set = set(chosen)
+                for d in prefs.devices:
+                    d.use = (d in chosen_set)
+                scene.cycles.device = "GPU"
+                return f"GPU:{dt} ({[d.name for d in chosen]})"
+            except Exception:
+                continue
+    except Exception:
+        pass
+    scene.cycles.device = "CPU"
+    return "CPU"
+
+
 def setup_iso_studio(
     scene: bpy.types.Scene,
     render_size: int = 512,
     samples: int = 36,
 ) -> bpy.types.Object:
-    """Configure Cycles CPU, transparent film, exact 128x55 iso camera, and lighting.
+    """Configure Cycles (GPU if available, else CPU), transparent film, exact 128x55 iso camera, and lighting.
 
     Default render_size=512 provides 2x supersampling for crisp 256x256 HD sprites.
     """
     verify_projection()
 
     scene.render.engine = "CYCLES"
-    scene.cycles.device = "CPU"
+    enable_cycles_gpu(scene)
     scene.cycles.samples = samples
     scene.cycles.use_adaptive_sampling = True
     scene.cycles.adaptive_threshold = 0.02

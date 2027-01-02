@@ -44,6 +44,7 @@ from PIL import Image, ImageFilter
 REPO_ROOT = SCRIPT_DIR.parent.parent
 OUT_TRUCK_PNG = REPO_ROOT / "assets" / "robots" / "ore_truck.png"
 OUT_WALKER_PNG = REPO_ROOT / "assets" / "robots" / "ore_walker.png"
+OUT_SKIMMER_PNG = REPO_ROOT / "assets" / "robots" / "ore_skimmer.png"
 OUT_ICON_PNG = REPO_ROOT / "assets" / "ui" / "interface" / "product_truck.png"
 TMP_ROOT = REPO_ROOT / ".build" / "blender_frames" / "ore_haulers"
 
@@ -51,6 +52,10 @@ CELL_W, CELL_H = 80, 64
 SS = 2  # 2x supersample -> 160x128 rendered per cell
 RENDER_W, RENDER_H = CELL_W * SS, CELL_H * SS
 CYCLES_SAMPLES = 44
+
+TRUCK_MAP_SCALE = 0.74
+WALKER_MAP_SCALE = 0.70
+SKIMMER_MAP_SCALE = 0.78
 
 ORTHO_HAULER = iso.ORTHO_SCALE * (40.0 / 128.0)
 TARGET_Z_HAULER = ((4.0 / 128.0) * iso.ORTHO_SCALE) / math.cos(iso.ELEVATION_RAD)
@@ -202,7 +207,7 @@ def build_ore_walker_rig(mats: dict):
     body_pivot.parent = yaw_root
     iso.link_obj(body_pivot)
 
-    z_body = 0.076
+    z_body = 0.068
     # Tapered armored hexapod carapace
     _attach(iso.add_cube("WCore", scale=(0.195, 0.106, 0.044), location=(0.0, 0.0, z_body), mat=mats["hull"], bevel=0.010), body_pivot)
     _attach(iso.add_cube("WTrim", scale=(0.175, 0.112, 0.012), location=(0.0, 0.0, z_body - 0.008), mat=mats["blue"], bevel=0.003), body_pivot)
@@ -228,12 +233,12 @@ def build_ore_walker_rig(mats: dict):
     # 6 articulated legs with alternating tripod gait pivots
     legs = []
     leg_defs = [
-        ("FL", 0.068, 0.052, 0.098, 0.116, 0),
-        ("ML", 0.0, 0.056, 0.0, 0.128, 1),
-        ("RL", -0.068, 0.052, -0.098, 0.116, 0),
-        ("FR", 0.068, -0.052, 0.098, -0.116, 1),
-        ("MR", 0.0, -0.056, 0.0, -0.128, 0),
-        ("RR", -0.068, -0.052, -0.098, -0.116, 1),
+        ("FL", 0.064, 0.044, 0.088, 0.086, 0),
+        ("ML", 0.0, 0.048, 0.0, 0.094, 1),
+        ("RL", -0.064, 0.044, -0.088, 0.086, 0),
+        ("FR", 0.064, -0.044, 0.088, -0.086, 1),
+        ("MR", 0.0, -0.048, 0.0, -0.094, 0),
+        ("RR", -0.064, -0.044, -0.088, -0.086, 1),
     ]
     for lname, hx, hy, fx, fy, tripod in leg_defs:
         hip = (hx, hy, z_body - 0.006)
@@ -255,6 +260,79 @@ def build_ore_walker_rig(mats: dict):
         legs.append((lp, tripod, 1.0 if hy > 0 else -1.0))
 
     return yaw_root, body_pivot, legs, ore_objs
+
+
+def build_ore_skimmer_rig(mats: dict):
+    """Build amphibious armored hover-skimmer / catamaran ore barge (+X forward)."""
+    yaw_root = bpy.data.objects.new("SkimmerYaw", None)
+    iso.link_obj(yaw_root)
+    body_pivot = bpy.data.objects.new("SkimmerBody", None)
+    body_pivot.parent = yaw_root
+    iso.link_obj(body_pivot)
+
+    # Dark rubberized hover-cushion skirt + recessed cyan air-cushion vent glow underneath
+    _attach(iso.add_cube("SkirtCore", scale=(0.242, 0.132, 0.024), location=(0.0, 0.0, 0.020), mat=mats["dark"], bevel=0.009), body_pivot)
+    for sx in (-0.114, 0.114):
+        cap = bh.add_cyl(f"SkirtCap_{sx:+.2f}", 0.064, 0.022, (sx, 0.0, 0.020), mats["dark"], vertices=16)
+        cap.scale = (0.55, 1.0, 1.0)
+        _attach(cap, body_pivot)
+    # Recessed cyan hover-cushion light band visibly floating just above water
+    for sy in (-0.067, 0.067):
+        _attach(iso.add_cube(f"HoverGlow_{sy:+.2f}", scale=(0.188, 0.006, 0.009), location=(0.0, sy, 0.011), mat=mats["dome"][0], bevel=0.001), body_pivot)
+    _attach(iso.add_cube("HoverGlowBow", scale=(0.010, 0.088, 0.009), location=(0.128, 0.0, 0.011), mat=mats["dome"][0], bevel=0.001), body_pivot)
+    _attach(iso.add_cube("HoverGlowStern", scale=(0.010, 0.088, 0.009), location=(-0.128, 0.0, 0.011), mat=mats["dome"][0], bevel=0.001), body_pivot)
+
+    # Armored catamaran pontoon hull deck + cobalt stripes + yellow marine hazard bumpers
+    _attach(iso.add_cube("HullDeck", scale=(0.228, 0.116, 0.020), location=(0.0, 0.0, 0.038), mat=mats["hull"], bevel=0.005), body_pivot)
+    for sy in (-0.048, 0.048):
+        _attach(iso.add_cube(f"Pontoon_{sy:+.2f}", scale=(0.238, 0.030, 0.026), location=(0.0, sy, 0.036), mat=mats["hull"], bevel=0.007), body_pivot)
+        _attach(iso.add_cube(f"HullStripe_{sy:+.2f}", scale=(0.190, 0.007, 0.012), location=(0.004, sy + (0.015 if sy > 0 else -0.015), 0.038), mat=mats["blue"], bevel=0.002), body_pivot)
+    for bx in (-0.122, 0.122):
+        _attach(iso.add_cube(f"MarineBumper_{bx:+.2f}", scale=(0.016, 0.124, 0.012), location=(bx, 0.0, 0.034), mat=mats["yellow"], bevel=0.003), body_pivot)
+
+    # Forward sloped armored marine bridge (+X)
+    _attach(iso.add_cube("Bridge", scale=(0.084, 0.098, 0.056), location=(0.068, 0.0, 0.066), mat=mats["hull"], bevel=0.008), body_pivot)
+    _attach(iso.add_cube("BridgeTrim", scale=(0.028, 0.102, 0.044), location=(0.058, 0.0, 0.064), mat=mats["blue"], bevel=0.004), body_pivot)
+    _attach(iso.add_cube("BridgeVisor", scale=(0.014, 0.078, 0.020), location=(0.106, 0.0, 0.075), mat=mats["cyan"][0], bevel=0.002), body_pivot)
+    for hy in (-0.036, 0.036):
+        _attach(iso.add_cube(f"BowL_{hy:+.2f}", scale=(0.010, 0.015, 0.010), location=(0.112, hy, 0.052), mat=mats["head"][0], bevel=0.001), body_pivot)
+    _attach(bh.add_cyl("SStrobeBase", 0.012, 0.007, (0.054, 0.0, 0.097), mats["dark"], vertices=10), body_pivot)
+    _attach(bh.add_sphere("SStrobe", 0.010, (0.054, 0.0, 0.106), mats["amber"][0], segments=10, rings=8), body_pivot)
+    _attach(bh.add_cyl("SWhipAnt", 0.0026, 0.054, (0.038, 0.036, 0.120), mats["steel"], vertices=6), body_pivot)
+
+    # Mid-aft ribbed ore hopper
+    _attach(iso.add_cube("SHopFloor", scale=(0.114, 0.096, 0.014), location=(-0.032, 0.0, 0.050), mat=mats["bed_in"], bevel=0.002), body_pivot)
+    for sy in (-0.048, 0.048):
+        _attach(iso.add_cube(f"SHopW_{sy:+.2f}", scale=(0.116, 0.010, 0.036), location=(-0.032, sy, 0.066), mat=mats["hull"], bevel=0.002), body_pivot)
+        for rx in (-0.068, -0.032, 0.004):
+            _attach(iso.add_cube(f"SHopRib_{sy:+.2f}_{rx:+.2f}", scale=(0.008, 0.015, 0.034), location=(rx, sy, 0.065), mat=mats["dark"], bevel=0.001), body_pivot)
+    for sx in (-0.088, 0.024):
+        _attach(iso.add_cube(f"SHopE_{sx:+.2f}", scale=(0.010, 0.098, 0.036), location=(sx, 0.0, 0.066), mat=mats["hull"], bevel=0.002), body_pivot)
+
+    # Twin rear ducted air-propeller fan shrouds with spinning impeller hubs/blades
+    fans = []
+    for fy in (-0.038, 0.038):
+        fx, fz = -0.104, 0.068
+        shroud = bh.add_torus(f"FanShroud_{fy:+.2f}", 0.028, 0.008, (fx, fy, fz), mats["steel"], rotation=(0.0, math.pi * 0.5, 0.0), major_seg=18, minor_seg=8)
+        _attach(shroud, body_pivot)
+        # Mounting pylon to deck
+        _attach(iso.add_cube(f"FanPylon_{fy:+.2f}", scale=(0.024, 0.014, 0.028), location=(fx, fy, 0.044), mat=mats["dark"], bevel=0.002), body_pivot)
+        fp = bpy.data.objects.new(f"FanPivot_{fy:+.2f}", None)
+        fp.location = (fx, fy, fz)
+        fp.parent = body_pivot
+        iso.link_obj(fp)
+        hub = bh.add_cyl(f"FanHub_{fy:+.2f}", 0.008, 0.014, (0.0, 0.0, 0.0), mats["dark"], vertices=10)
+        hub.rotation_euler = (0.0, math.pi * 0.5, 0.0)
+        hub.parent = fp
+        for bi in range(2):
+            bl = iso.add_cube(f"FanBlade_{fy:+.2f}_{bi}", scale=(0.004, 0.046, 0.008), location=(0.0, 0.0, 0.0), rotation=(math.radians(bi * 90.0), 0.18, 0.0), mat=mats["dark"], bevel=0.001)
+            bl.parent = fp
+        fans.append(fp)
+        # Stern red nav light
+        _attach(iso.add_cube(f"SternL_{fy:+.2f}", scale=(0.008, 0.016, 0.009), location=(-0.128, fy, 0.044), mat=mats["tail"][0], bevel=0.001), body_pivot)
+
+    ore_objs = _add_ore_pile(body_pivot, mats, -0.032, 0.0, 0.056, sx=1.45, sy=1.25)
+    return yaw_root, body_pivot, fans, ore_objs
 
 
 def _postprocess_cell(png_path: Path) -> Image.Image:
@@ -282,6 +360,7 @@ def render_truck_sheet() -> None:
     setup_hauler_studio(scene, RENDER_W, RENDER_H, ORTHO_HAULER, TARGET_Z_HAULER)
     mats = _make_materials()
     yaw_root, body_pivot, wheels, ore_objs = build_ore_truck_rig(mats)
+    yaw_root.scale = (TRUCK_MAP_SCALE, TRUCK_MAP_SCALE, TRUCK_MAP_SCALE)
 
     tmp_dir = TMP_ROOT / "truck"
     tmp_dir.mkdir(parents=True, exist_ok=True)
@@ -318,6 +397,7 @@ def render_walker_sheet() -> None:
     setup_hauler_studio(scene, RENDER_W, RENDER_H, ORTHO_HAULER, TARGET_Z_HAULER)
     mats = _make_materials()
     yaw_root, body_pivot, legs, ore_objs = build_ore_walker_rig(mats)
+    yaw_root.scale = (WALKER_MAP_SCALE, WALKER_MAP_SCALE, WALKER_MAP_SCALE)
 
     tmp_dir = TMP_ROOT / "walker"
     tmp_dir.mkdir(parents=True, exist_ok=True)
@@ -351,6 +431,44 @@ def render_walker_sheet() -> None:
     OUT_WALKER_PNG.parent.mkdir(parents=True, exist_ok=True)
     q.save(OUT_WALKER_PNG, "PNG", optimize=True)
     print(f"Saved {OUT_WALKER_PNG} ({q.size[0]}x{q.size[1]}, {OUT_WALKER_PNG.stat().st_size // 1024} KiB)", flush=True)
+
+
+def render_skimmer_sheet() -> None:
+    iso.clear_scene()
+    verify_hauler_projection()
+    scene = bpy.context.scene
+    setup_hauler_studio(scene, RENDER_W, RENDER_H, ORTHO_HAULER, TARGET_Z_HAULER)
+    mats = _make_materials()
+    yaw_root, body_pivot, fans, ore_objs = build_ore_skimmer_rig(mats)
+    yaw_root.scale = (SKIMMER_MAP_SCALE, SKIMMER_MAP_SCALE, SKIMMER_MAP_SCALE)
+
+    tmp_dir = TMP_ROOT / "skimmer"
+    tmp_dir.mkdir(parents=True, exist_ok=True)
+    sheet = Image.new("RGBA", (CELL_W * 4, CELL_H * 16), (0, 0, 0, 0))
+
+    for loaded in (True, False):
+        for o in ore_objs:
+            o.hide_render = not loaded
+        for d_idx, yaw_deg in enumerate(DIR_YAWS_DEG):
+            yaw_root.rotation_euler = (0.0, 0.0, math.radians(yaw_deg))
+            row = (0 if loaded else 8) + d_idx
+            for f_idx in range(4):
+                phase = f_idx * (math.pi * 0.5)
+                body_pivot.location = (0.0, 0.0, 0.0028 * math.sin(phase) + 0.003)
+                for fp in fans:
+                    fp.rotation_euler = (math.radians(f_idx * 45.0), 0.0, 0.0)
+                iso.set_input(mats["amber"][1], ("Emission Strength",), 4.6 if f_idx in (0, 1) else 0.8)
+                iso.set_input(mats["dome"][1], ("Emission Strength",), 2.4 + 1.2 * (0.5 + 0.5 * math.sin(phase)))
+                out_f = tmp_dir / f"r{row:02d}_c{f_idx}.png"
+                scene.render.filepath = str(out_f)
+                bpy.ops.render.render(write_still=True)
+                cell = _postprocess_cell(out_f)
+                sheet.paste(cell, (f_idx * CELL_W, row * CELL_H))
+
+    q = sheet.quantize(colors=256, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE)
+    OUT_SKIMMER_PNG.parent.mkdir(parents=True, exist_ok=True)
+    q.save(OUT_SKIMMER_PNG, "PNG", optimize=True)
+    print(f"Saved {OUT_SKIMMER_PNG} ({q.size[0]}x{q.size[1]}, {OUT_SKIMMER_PNG.stat().st_size // 1024} KiB)", flush=True)
 
 
 def render_product_icon() -> None:
@@ -404,8 +522,12 @@ def render_product_icon() -> None:
 
 
 def build_all() -> None:
+    if "--skimmer-only" in sys.argv:
+        render_skimmer_sheet()
+        return
     render_truck_sheet()
     render_walker_sheet()
+    render_skimmer_sheet()
     render_product_icon()
 
 

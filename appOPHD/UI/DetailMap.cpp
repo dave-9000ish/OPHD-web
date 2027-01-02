@@ -417,6 +417,10 @@ DetailMap::DetailMap(MapView& mapView, TileMap& tileMap, const std::string& tile
 	{
 		mTerraformBuoys.emplace("tsets_hd/terraform_buoys.png");
 	}
+	if (NAS2D::Utility<NAS2D::Filesystem>::get().exists(NAS2D::VirtualPath{"robots/ore_skimmer.png"}))
+	{
+		mOreSkimmer.emplace("robots/ore_skimmer.png");
+	}
 	if (const auto accentsPath = resolveTerraformSeawallAccentsPath(tilesetPath); !accentsPath.empty())
 	{
 		mTerraformSeawallAccents.emplace(accentsPath);
@@ -1244,8 +1248,8 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 		{
 			const auto off = tp - viewRect.position;
 			return NAS2D::Point<float>{
-				static_cast<float>(mOriginPixelPosition.x + (off.x - off.y) * TileSize.x / 2),
-				static_cast<float>(mOriginPixelPosition.y + (off.x + off.y) * TileSize.y / 2 + TileSize.y / 2)
+				static_cast<float>(mOriginPixelPosition.x) + static_cast<float>(off.x - off.y) * (static_cast<float>(TileSize.x) * 0.5f),
+				static_cast<float>(mOriginPixelPosition.y) + static_cast<float>(off.x + off.y + 1) * (static_cast<float>(TileSize.y) * 0.5f)
 			};
 		};
 
@@ -1264,7 +1268,15 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 			{ IsoUx, -IsoUy}, // NE
 		}};
 
-		const NAS2D::Image& haulerSprite = mLeggedRobots ? mOreWalker : mOreTruck;
+		const auto isHaulerTileWet = [&](NAS2D::Point<int> tp) -> bool
+		{
+			if (!useSeamless || !mTerraformOverlay.has_value() || mTerraformWaterPct <= 8.0f) { return false; }
+			const MapCoordinate c{tp, 0};
+			if (!mTileMap.isValidPosition(c)) { return false; }
+			const auto& t = mTileMap.getTile(c);
+			if (static_cast<int>(t.index()) == 0 || t.hasMapObject() || t.hasOreDeposit()) { return false; }
+			return mHydrology.isWet(tp.x, tp.y, mTerraformWaterPct);
+		};
 
 		for (std::size_t r = 0; r < paths.size(); ++r)
 		{
@@ -1354,29 +1366,91 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 				const float ux = dx / len;
 				const float uy = dy / len;
 
-				// Subtle right-hand lane offset so outbound and inbound haulers pass cleanly
-				const float laneX = -uy * 4.5f;
-				const float laneY = ux * (diagonal ? 2.0f : 4.5f);
+				// Compute true tile-space travel unit vector so right-hand lane respects 128x55 foreshortening
+				NAS2D::Vector<float> tileDir{};
+				if (diagonal)
+				{
+					const auto d = pts[nearest + 1] - pts[nearest - 1];
+					tileDir = {static_cast<float>(d.x) * dirSign, static_cast<float>(d.y) * dirSign};
+				}
+				else
+				{
+					const auto d = pts[idx + 1] - pts[idx];
+					tileDir = {static_cast<float>(d.x) * dirSign, static_cast<float>(d.y) * dirSign};
+				}
+				const float tLen = std::max(1e-4f, std::sqrt(tileDir.x * tileDir.x + tileDir.y * tileDir.y));
+				const float vx = tileDir.x / tLen;
+				const float vy = tileDir.y / tLen;
+				// Right-hand perpendicular in tile coordinates: (-vy, vx)
+				const float rx = -vy;
+				const float ry = vx;
+				// Tarmac inside-curb half-width is 0.112 world units; 0.040 keeps both lanes inside curbs
+				const float laneWorld = road ? 0.040f : 0.055f;
+				const float laneX = (rx - ry) * (static_cast<float>(TileSize.x) * 0.5f) * laneWorld;
+				const float laneY = (rx + ry) * (static_cast<float>(TileSize.y) * 0.5f) * laneWorld;
 
 				const float fxPos = a.x + (b.x - a.x) * progress + laneX;
 				const float fyPos = a.y + (b.y - a.y) * progress + laneY;
 				const int px = static_cast<int>(fxPos);
 				const int py = static_cast<int>(fyPos);
 
-				// Subtle trailing tire/foot dust puffs
-				for (int p = 0; p < 2; ++p)
+				const NAS2D::Point<int> interpTile{
+					static_cast<int>(std::lround(fx)),
+					static_cast<int>(std::lround(fy))
+				};
+				const bool onWater = !road && isHaulerTileWet(interpTile);
+				const NAS2D::Image& haulerSprite = (onWater && mOreSkimmer.has_value())
+					? *mOreSkimmer
+					: (mLeggedRobots ? mOreWalker : mOreTruck);
+
+				// Subtle trailing V-wake ripples on water, or terracotta dust puffs on dry land
+				if (onWater)
 				{
-					const float drift = std::fmod(static_cast<float>(tSec) * 2.2f + static_cast<float>(p) * 0.5f, 1.0f);
-					const float dist = 10.0f + drift * 10.0f;
-					const int dustX = px - static_cast<int>(ux * dist);
-					const int dustY = py + 2 - static_cast<int>(uy * dist);
-					const uint8_t dAlpha = static_cast<uint8_t>((1.0f - drift) * 42.0f);
-					renderer.drawBoxFilled(
-						NAS2D::Rectangle<int>{{dustX - 2, dustY - 1}, {5, 3}},
-						NAS2D::Color{mSurfaceDustTint.red, mSurfaceDustTint.green, mSurfaceDustTint.blue, dAlpha});
-					renderer.drawBoxFilled(
-						NAS2D::Rectangle<int>{{dustX - 1, dustY - 2}, {3, 5}},
-						NAS2D::Color{mSurfaceDustTint.red, mSurfaceDustTint.green, mSurfaceDustTint.blue, dAlpha});
+					const float perpX = -uy;
+					const float perpY = ux * 0.65f;
+					for (int p = 0; p < 3; ++p)
+					{
+						const float drift = std::fmod(static_cast<float>(tSec) * 2.0f + static_cast<float>(p) * 0.333f, 1.0f);
+						const float dist = 6.0f + drift * 12.0f;
+						const float spread = 2.0f + drift * 4.5f;
+						const float baseX = fxPos - ux * dist;
+						const float baseY = fyPos + 1.0f - uy * dist;
+						const uint8_t wakeAlpha = static_cast<uint8_t>((1.0f - drift) * 145.0f);
+						const uint8_t coreAlpha = static_cast<uint8_t>((1.0f - drift) * 195.0f);
+						for (const float sgn : {-1.0f, 1.0f})
+						{
+							const int wx = static_cast<int>(std::lround(baseX + perpX * spread * sgn));
+							const int wy = static_cast<int>(std::lround(baseY + perpY * spread * sgn));
+							renderer.drawBoxFilled(
+								NAS2D::Rectangle<int>{{wx - 2, wy - 1}, {4, 2}},
+								NAS2D::Color{198, 236, 248, wakeAlpha});
+							renderer.drawBoxFilled(
+								NAS2D::Rectangle<int>{{wx - 1, wy}, {2, 1}},
+								NAS2D::Color{235, 250, 255, coreAlpha});
+						}
+						const int cx = static_cast<int>(std::lround(baseX));
+						const int cy = static_cast<int>(std::lround(baseY));
+						renderer.drawBoxFilled(
+							NAS2D::Rectangle<int>{{cx - 2, cy}, {5, 2}},
+							NAS2D::Color{110, 210, 238, static_cast<uint8_t>((1.0f - drift) * 62.0f)});
+					}
+				}
+				else
+				{
+					for (int p = 0; p < 2; ++p)
+					{
+						const float drift = std::fmod(static_cast<float>(tSec) * 2.2f + static_cast<float>(p) * 0.5f, 1.0f);
+						const float dist = 7.5f + drift * 7.5f;
+						const int dustX = px - static_cast<int>(ux * dist);
+						const int dustY = py + 1 - static_cast<int>(uy * dist);
+						const uint8_t dAlpha = static_cast<uint8_t>((1.0f - drift) * 36.0f);
+						renderer.drawBoxFilled(
+							NAS2D::Rectangle<int>{{dustX - 2, dustY - 1}, {5, 3}},
+							NAS2D::Color{mSurfaceDustTint.red, mSurfaceDustTint.green, mSurfaceDustTint.blue, dAlpha});
+						renderer.drawBoxFilled(
+							NAS2D::Rectangle<int>{{dustX - 1, dustY - 2}, {3, 5}},
+							NAS2D::Color{mSurfaceDustTint.red, mSurfaceDustTint.green, mSurfaceDustTint.blue, dAlpha});
+					}
 				}
 
 				// Select exact nearest heading via max dot product against isometric road axis vectors

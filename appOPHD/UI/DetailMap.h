@@ -102,6 +102,7 @@ private:
 	const NAS2D::Image mMineBeacon;
 	const NAS2D::Image mOreTruck;
 	const NAS2D::Image mOreWalker;
+	std::optional<NAS2D::Image> mOreSkimmer;
 	const OreHaulRoutes* mOreHaulRoutes{nullptr};
 
 	NAS2D::Point<int> mOriginPixelPosition; // Top pixel at top of diamond
