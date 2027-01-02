@@ -480,7 +480,15 @@ def main() -> int:
     parser.add_argument("--alpha-floor", type=int, default=6, help="Minimum alpha kept after unpremultiply (default 6).")
     parser.add_argument("--shadow-scale", type=float, default=1.0, help="Scale alpha of Cycles ShadowCatcher pixels (e.g. 0.74).")
     parser.add_argument("--shadow-edge-fade", type=int, default=0, help="Feather shadow pixels within N px of sprite borders (e.g. 22).")
+    parser.add_argument("--style", choices=["clean", "bc3"], default="clean", help="Optional post-render style pass (default: clean).")
     args = parser.parse_args()
+
+    bc3_mod = None
+    if args.style == "bc3":
+        blender_dir = Path(__file__).resolve().parent / "blender"
+        if str(blender_dir) not in sys.path:
+            sys.path.insert(0, str(blender_dir))
+        import bc3_style as bc3_mod  # type: ignore
 
     tile_w = args.frame_size
     tile_h = args.frame_size
@@ -560,6 +568,8 @@ def main() -> int:
                 shadow_scale=args.shadow_scale,
                 edge_fade_px=args.shadow_edge_fade,
             )
+        if bc3_mod is not None:
+            canvas = bc3_mod.stylize_bc3_frame(canvas)
         packed_frames.append(canvas)
 
     locked_pcts: list[float] = []
@@ -576,7 +586,9 @@ def main() -> int:
         strip.paste(canvas, ((i % out_cols) * tile_w, (i // out_cols) * tile_h))
 
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    if args.colors > 0:
+    if bc3_mod is not None:
+        bc3_mod.save_bc3_indexed_png(strip, args.output, opaque_colors=128)
+    elif args.colors > 0:
         out_im = strip.quantize(
             colors=args.colors,
             method=Image.Quantize.FASTOCTREE,

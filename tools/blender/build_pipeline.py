@@ -120,6 +120,8 @@ def pack_one(item: dict, frame_size: int) -> int:
         str(item.get("shadow_scale", 0.74)),
         "--shadow-edge-fade",
         str(item.get("shadow_edge_fade", 22)),
+        "--style",
+        str(item.get("style", "bc3")),
         "--stabilize",
         str(item.get("stabilize", 0 if item["frames"] == 1 else 4)),
     ]

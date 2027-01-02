@@ -103,6 +103,26 @@ namespace {
 	}
 
 
+	std::string resolveSeamlessTilesetHiPath(const std::string& tilesetPath)
+	{
+		constexpr std::string_view prefix = "tsets/";
+		if (tilesetPath.rfind(prefix, 0) == 0)
+		{
+			std::string stem = tilesetPath.substr(prefix.size());
+			if (stem.size() > 4 && stem.substr(stem.size() - 4) == ".png")
+			{
+				stem = stem.substr(0, stem.size() - 4);
+			}
+			const std::string hiPath = "tsets_hd/" + stem + "_hi.png";
+			if (NAS2D::Utility<NAS2D::Filesystem>::get().exists(NAS2D::VirtualPath{hiPath}))
+			{
+				return hiPath;
+			}
+		}
+		return {};
+	}
+
+
 	std::string resolveTerraformOverlayPath(const std::string& tilesetPath)
 	{
 		constexpr std::string_view prefix = "tsets/";
@@ -357,6 +377,10 @@ DetailMap::DetailMap(MapView& mapView, TileMap& tileMap, const std::string& tile
 	{
 		mSeamlessTileset.emplace(hdPath);
 	}
+	if (const auto hiPath = resolveSeamlessTilesetHiPath(tilesetPath); !hiPath.empty())
+	{
+		mSeamlessTilesetHi.emplace(hiPath);
+	}
 	if (const auto tfPath = resolveTerraformOverlayPath(tilesetPath); !tfPath.empty())
 	{
 		mTerraformOverlay.emplace(tfPath);
@@ -557,9 +581,14 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 	const int currentDepth = mMapView.currentDepth();
 	const bool useSeamless = !mClassicTerrain && mSeamlessTileset.has_value();
 	const NAS2D::Image& activeTileset = useSeamless ? *mSeamlessTileset : mClassicTileset;
-	const bool isToroidalBlendSheet = useSeamless && (activeTileset.size().x >= TileDrawSize.x * 16) && (activeTileset.size().y >= TileDrawSize.y * 16);
+	const bool hasSplitHdTileset = useSeamless && mSeamlessTilesetHi.has_value()
+		&& (activeTileset.size().x >= TileDrawSize.x * 16)
+		&& (activeTileset.size().y >= TileDrawSize.y * 32);
+	const bool isToroidalBlendSheet = hasSplitHdTileset
+		|| (useSeamless && (activeTileset.size().x >= TileDrawSize.x * 16) && (activeTileset.size().y >= TileDrawSize.y * 16));
 	const bool isSeamlessSheet = useSeamless && (activeTileset.size().x >= TileDrawSize.x * 16) && (activeTileset.size().y >= TileDrawSize.y * 10);
-	const int terrainScale = (isToroidalBlendSheet && activeTileset.size().x >= TileDrawSize.x * 32 && activeTileset.size().y >= TileDrawSize.y * 32) ? 2 : 1;
+	const int terrainScale = (hasSplitHdTileset
+		|| (isToroidalBlendSheet && activeTileset.size().x >= TileDrawSize.x * 32 && activeTileset.size().y >= TileDrawSize.y * 32)) ? 2 : 1;
 	const int legacyRowOffset = currentDepth > 0 ? TileDrawSize.y : 0;
 	const bool zoomed = std::abs(mZoom - 1.0f) > 0.001f;
 
@@ -584,23 +613,33 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 		renderer.setOrthoProjection(activeOrtho);
 	}
 
-	const auto drawActiveTileCell = [&](NAS2D::Point<int> pos, int col, int row, NAS2D::Color colTint)
+	const auto tilePositionScaled = [&](NAS2D::Vector<int> offset, int scale) -> NAS2D::Point<int>
+	{
+		return {
+			(mOriginPixelPosition.x - TileDrawOffset.x) * scale + (offset.x - offset.y) * TileSize.x * scale / 2,
+			(mOriginPixelPosition.y - TileDrawOffset.y) * scale + (offset.x + offset.y) * TileSize.y * scale / 2
+		};
+	};
+
+	const auto drawActiveTileCell = [&](NAS2D::Point<int> pos1x, NAS2D::Point<int> pos2x, int col, int row, NAS2D::Color colTint)
 	{
 		if (terrainScale > 1)
 		{
 			const float sf = static_cast<float>(terrainScale);
 			const auto cellSize = TileDrawSize * terrainScale;
+			const NAS2D::Image& tex = (hasSplitHdTileset && col >= 8) ? *mSeamlessTilesetHi : activeTileset;
+			const int localCol = (hasSplitHdTileset && col >= 8) ? (col - 8) : col;
 			renderer.setOrthoProjection({{activeOrtho.position.x * sf, activeOrtho.position.y * sf}, activeOrtho.size * sf});
-			renderer.drawSubImage(activeTileset, NAS2D::Point<int>{pos.x * terrainScale, pos.y * terrainScale}, NAS2D::Rectangle{{col * cellSize.x, row * cellSize.y}, cellSize}, colTint);
+			renderer.drawSubImage(tex, pos2x, NAS2D::Rectangle{{localCol * cellSize.x, row * cellSize.y}, cellSize}, colTint);
 			renderer.setOrthoProjection(activeOrtho);
 		}
 		else
 		{
-			renderer.drawSubImage(activeTileset, pos, NAS2D::Rectangle{{col * TileDrawSize.x, row * TileDrawSize.y}, TileDrawSize}, colTint);
+			renderer.drawSubImage(activeTileset, pos1x, NAS2D::Rectangle{{col * TileDrawSize.x, row * TileDrawSize.y}, TileDrawSize}, colTint);
 		}
 	};
 
-	const auto drawSeamlessTerrain = [&](NAS2D::Point<int> tilePosition, const Tile& tile, NAS2D::Point<int> position, NAS2D::Color tint)
+	const auto drawSeamlessTerrain = [&](NAS2D::Point<int> tilePosition, NAS2D::Vector<int> offset, const Tile& tile, NAS2D::Point<int> position, NAS2D::Color tint)
 	{
 		if (!isSeamlessSheet)
 		{
@@ -608,6 +647,8 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 			renderer.drawSubImage(activeTileset, position, subImageRect, tint);
 			return;
 		}
+
+		const auto pos2x = tilePositionScaled(offset, terrainScale);
 
 		const int rowBase = currentDepth > 0 ? 5 : 0;
 		const int terrainIdx = static_cast<int>(tile.index());
@@ -688,22 +729,15 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 				return;
 			}
 
-			drawActiveTileCell(position, ty * 4 + tx, rowBase + terrainIdx, tint);
+			drawActiveTileCell(position, pos2x, ty * 4 + tx, rowBase + terrainIdx, tint);
 
-			if (terrainIdx != 1)
+			// One-sided priority edge blending: eliminates inverted swaps across tile boundaries
+			if (terrainIdx >= 2)
 			{
 				const int maskClear = computeMask([](int idx) { return idx == 1; });
 				if (maskClear != 0)
 				{
-					drawActiveTileCell(position, maskClear, blendBase + 0, tint);
-				}
-			}
-			if (terrainIdx == 1)
-			{
-				const int maskRoughUp = computeMask([](int idx) { return idx >= 2; });
-				if (maskRoughUp != 0)
-				{
-					drawActiveTileCell(position, maskRoughUp, blendBase + 1, tint);
+					drawActiveTileCell(position, pos2x, maskClear, blendBase + 0, tint);
 				}
 			}
 			if (terrainIdx >= 3)
@@ -711,7 +745,7 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 				const int maskRough = computeMask([](int idx) { return idx == 2; });
 				if (maskRough != 0)
 				{
-					drawActiveTileCell(position, maskRough, blendBase + 1, tint);
+					drawActiveTileCell(position, pos2x, maskRough, blendBase + 1, tint);
 				}
 			}
 			if (terrainIdx >= 1)
@@ -719,7 +753,7 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 				const int maskDozed = computeMask([](int idx) { return idx == 0; });
 				if (maskDozed != 0)
 				{
-					drawActiveTileCell(position, maskDozed, blendBase + 2, tint);
+					drawActiveTileCell(position, pos2x, maskDozed, blendBase + 2, tint);
 				}
 			}
 
@@ -772,7 +806,7 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 						const int maskDozedOver = computeMask([](int idx) { return idx == 0; });
 						if (maskDozedOver != 0)
 						{
-							drawActiveTileCell(position, maskDozedOver, blendBase + 2, tint);
+							drawActiveTileCell(position, pos2x, maskDozedOver, blendBase + 2, tint);
 						}
 					}
 
@@ -857,7 +891,7 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 			const auto position = mOriginPixelPosition - TileDrawOffset + NAS2D::Vector{(offset.x - offset.y) * TileSize.x / 2, (offset.x + offset.y) * TileSize.y / 2};
 			const bool isTileHighlighted = tilePosition == mMouseTilePosition;
 
-			drawSeamlessTerrain(tilePosition, tile, position, terrainColor(tile, isTileHighlighted));
+			drawSeamlessTerrain(tilePosition, offset, tile, position, terrainColor(tile, isTileHighlighted));
 		}
 	}
 
@@ -902,7 +936,7 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 			const auto position = mOriginPixelPosition - TileDrawOffset + NAS2D::Vector{(offset.x - offset.y) * TileSize.x / 2, (offset.x + offset.y) * TileSize.y / 2};
 			const bool isTileHighlighted = tilePosition == mMouseTilePosition;
 
-			drawSeamlessTerrain(tilePosition, tile, position, terrainColor(tile, isTileHighlighted));
+			drawSeamlessTerrain(tilePosition, offset, tile, position, terrainColor(tile, isTileHighlighted));
 		}
 	}
 
@@ -929,23 +963,23 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 
 			if (tile.mapObject())
 			{
-				// Half of a 55-pixel tile rounds down on odd rows. Align both halves of a horizontal road.
-				auto drawPosition = position;
-				if ((offset.x + offset.y) % 2 != 0)
-				{
-					const auto* road = dynamic_cast<const Road*>(tile.mapObject());
-					if (road && road->connectsDiagonally(DirectionWest, DirectionNorth)) { ++drawPosition.y; }
-				}
 				const int spriteScale = tile.mapObject()->spriteScale();
 				if (spriteScale > 1)
 				{
 					const float sf = static_cast<float>(spriteScale);
 					renderer.setOrthoProjection({{activeOrtho.position.x * sf, activeOrtho.position.y * sf}, activeOrtho.size * sf});
-					tile.mapObject()->draw({drawPosition.x * spriteScale, drawPosition.y * spriteScale});
+					tile.mapObject()->draw(tilePositionScaled(offset, spriteScale));
 					renderer.setOrthoProjection(activeOrtho);
 				}
 				else
 				{
+					// Half of a 55-pixel tile rounds down on odd rows. Align both halves of a horizontal legacy 1x road.
+					auto drawPosition = position;
+					if ((offset.x + offset.y) % 2 != 0)
+					{
+						const auto* road = dynamic_cast<const Road*>(tile.mapObject());
+						if (road && road->connectsDiagonally(DirectionWest, DirectionNorth)) { ++drawPosition.y; }
+					}
 					tile.mapObject()->draw(drawPosition);
 				}
 				if (const auto* structure = dynamic_cast<const Structure*>(tile.mapObject()))

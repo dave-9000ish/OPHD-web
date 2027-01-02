@@ -555,8 +555,9 @@ def slice_toroidal_row(
             apply_rgb_edge_bleed(sheet, col_idx, row_idx, radius=2)
 
 
-def edge_blend_alpha(u: float, v: float, mask: int, fade: float, warp: float) -> float:
-    """SET bit means blend FROM that neighboring terrain (alpha high on edge, fades inward)."""
+def edge_blend_alpha(u: float, v: float, mask: int, fade: float, warp: float, grit: float = 0.5) -> float:
+    """SET bit means blend FROM that neighboring terrain with organic wind-drift warp and
+    high-frequency grain erosion so borders never read as hard diamond stripes."""
     if mask == 0:
         return 0.0
     d = 1.0
@@ -568,10 +569,111 @@ def edge_blend_alpha(u: float, v: float, mask: int, fade: float, warp: float) ->
         d = min(d, 1.0 - v)
     if mask & 8:
         d = min(d, v)
-    # Organic wind-blown tongue perturbation (kept gentle right on the edge so contact stays cohesive)
-    edge_w = smoothstep(0.0, 0.12, d)
-    shifted = d + (warp - 0.5) * 0.28 * edge_w
-    return 1.0 - smoothstep(0.02, fade, shifted)
+    # Continuous smooth-inward warp (no flat d <= 0.03 opaque cliff collar)
+    edge_w = smoothstep(0.0, 0.16, d)
+    shifted = d + (warp - 0.5) * 0.34 * edge_w + (grit - 0.5) * 0.14 * edge_w
+    return 1.0 - smoothstep(0.0, fade, shifted)
+
+
+def mean_rgb_of_grid(rgba_grid: List[List[Tuple[int, int, int, int]]], step: int = 8) -> Tuple[float, float, float]:
+    sr = sg = sb = cnt = 0
+    n = len(rgba_grid)
+    for y in range(0, n, step):
+        row = rgba_grid[y]
+        for x in range(0, n, step):
+            r, g, b, a = row[x]
+            if a > 0:
+                sr += r
+                sg += g
+                sb += b
+                cnt += 1
+    if cnt == 0:
+        return (128.0, 96.0, 72.0)
+    return (sr / cnt, sg / cnt, sb / cnt)
+
+
+def build_apron_texture(
+    tier_kind: str,
+    ref_rgba: List[List[Tuple[int, int, int, int]]],
+    pal: Dict,
+    seed: int,
+    is_ug: bool,
+    apron_n: int = 256,
+) -> List[List[Tuple[int, int, int, int]]]:
+    """Build a strictly 1-tile-periodic apron texture matched in BOTH mean RGB and
+    micro-grain contrast/frequency to ref_rgba so edge blends dissolve seamlessly."""
+    target_r, target_g, target_b = mean_rgb_of_grid(ref_rgba, step=8)
+    hgrid = [[0.0] * apron_n for _ in range(apron_n)]
+    cgrid = [[(0.0, 0.0, 0.0)] * apron_n for _ in range(apron_n)]
+
+    for iy in range(apron_n):
+        v = iy / float(apron_n)
+        hrow = hgrid[iy]
+        crow = cgrid[iy]
+        for ix in range(apron_n):
+            u = ix / float(apron_n)
+            f_lo = periodic_fbm(u, v, base_period=3, octaves=3, seed=seed + 19, domain_scale=1.0)
+            f_mid = periodic_fbm(u, v, base_period=9, octaves=3, seed=seed + 61, domain_scale=1.0)
+            f_hi = periodic_fbm(u, v, base_period=24, octaves=2, seed=seed + 113, domain_scale=1.0)
+            f_grit = periodic_fbm(u, v, base_period=48, octaves=2, seed=seed + 251, domain_scale=1.0)
+            if tier_kind == "clear":
+                h = f_lo * 0.28 + f_mid * 0.34 + f_hi * 0.24 + f_grit * 0.14
+                var = (f_lo - 0.5) * 0.22 + (f_mid - 0.5) * 0.18 + (f_hi - 0.5) * 0.16 + (f_grit - 0.5) * 0.10
+            elif tier_kind == "rough":
+                pebble = periodic_fbm(u, v, base_period=16, octaves=2, seed=seed + 191, domain_scale=1.0)
+                h = f_lo * 0.22 + f_mid * 0.34 + f_hi * 0.28 + f_grit * 0.16 + (pebble - 0.5) * 0.18
+                var = (f_lo - 0.5) * 0.26 + (f_mid - 0.5) * 0.22 + (pebble - 0.5) * 0.22 + (f_grit - 0.5) * 0.14
+            else:  # dozed graded berm
+                h = f_lo * 0.16 + f_mid * 0.28 + f_hi * 0.30 + f_grit * 0.26
+                var = (f_mid - 0.5) * 0.16 + (f_hi - 0.5) * 0.18 + (f_grit - 0.5) * 0.16
+            hrow[ix] = h
+            tone = 1.0 + var
+            crow[ix] = (
+                clamp(target_r * tone, 0.0, 255.0),
+                clamp(target_g * tone, 0.0, 255.0),
+                clamp(target_b * tone, 0.0, 255.0),
+            )
+
+    strength = 7.2 if tier_kind == "clear" else (9.4 if tier_kind == "rough" else 6.4)
+    if is_ug:
+        strength *= 0.80
+    shaded = [[(0, 0, 0, 255)] * apron_n for _ in range(apron_n)]
+    p = dict(pal)
+    p["ambient"] = pal["ambient"] + 0.04
+    p["diffuse"] = pal["diffuse"] * 0.92
+    for iy in range(apron_n):
+        im1 = (iy - 1) % apron_n
+        ip1 = (iy + 1) % apron_n
+        h_row = hgrid[iy]
+        h_m1 = hgrid[im1]
+        h_p1 = hgrid[ip1]
+        c_row = cgrid[iy]
+        s_row = shaded[iy]
+        for ix in range(apron_n):
+            jm1 = (ix - 1) % apron_n
+            jp1 = (ix + 1) % apron_n
+            dhdu = (h_row[jp1] - h_row[jm1]) * 0.5 * strength
+            dhdv = (h_p1[ix] - h_m1[ix]) * 0.5 * strength
+            gx = (dhdu - dhdv) * 0.7
+            gy = (dhdu + dhdv) * 0.7
+            s_row[ix] = shade_pixel(c_row[ix], -gx, -gy, 1.0, p, cast_shadow=1.0)
+
+    # Exact mean-RGB rescaling to eliminate any residual shade drift vs base tier
+    mr, mg, mb = mean_rgb_of_grid(shaded, step=4)
+    kr = target_r / max(mr, 1.0)
+    kg = target_g / max(mg, 1.0)
+    kb = target_b / max(mb, 1.0)
+    for iy in range(apron_n):
+        s_row = shaded[iy]
+        for ix in range(apron_n):
+            r, g, b, _ = s_row[ix]
+            s_row[ix] = (
+                int(clamp(r * kr, 0.0, 255.0)),
+                int(clamp(g * kg, 0.0, 255.0)),
+                int(clamp(b * kb, 0.0, 255.0)),
+                255,
+            )
+    return shaded
 
 
 def build_blend_row(
@@ -584,11 +686,11 @@ def build_blend_row(
     fade: float,
     max_alpha: int,
 ) -> None:
-    """Build 16-bitmask soft organic edge-blend overlay sampling seamlessly from src_rgba."""
+    """Build 16-bitmask soft organic edge-blend overlay with continuous constant-seed warp
+    sampling from a strictly 1-tile-periodic apron texture."""
     px_out = sheet.load()
     y_off = row_idx * CELL_H
 
-    # Use a 1-periodic sub-tile region of src_rgba so blending feels crisp & detailed
     for mask in range(16):
         if mask == 0:
             continue
@@ -600,14 +702,15 @@ def build_blend_row(
                 u, v = screen_to_uv(px, py)
                 cu = clamp(u)
                 cv = clamp(v)
-                warp = periodic_fbm(cu, cv, base_period=3, octaves=3, seed=seed + mask * 13, domain_scale=1.0)
-                af = edge_blend_alpha(cu, cv, mask, fade=fade, warp=warp)
+                # Constant seed across all 16 bitmasks so adjacent edge warps stay 100% continuous!
+                warp = periodic_fbm(cu, cv, base_period=3, octaves=3, seed=seed, domain_scale=1.0)
+                grit = periodic_fbm(cu, cv, base_period=18, octaves=2, seed=seed + 311, domain_scale=1.0)
+                af = edge_blend_alpha(cu, cv, mask, fade=fade, warp=warp, grit=grit)
                 alpha = int(clamp(af * max_alpha, 0.0, 255.0))
                 if alpha <= 0:
                     continue
-                # Sample crisp texel from the shared toroidal source landscape
-                sx = int(((mask & 3) + cu) / 4.0 * n) % n
-                sy = int((((mask >> 2) & 3) + cv) / 4.0 * n) % n
+                sx = int(cu * n) % n
+                sy = int(cv * n) % n
                 r, g, b, _ = src_rgba[sy][sx]
                 px_out[x_off + px, y_off + py] = (r, g, b, alpha)
         apply_rgb_edge_bleed(sheet, mask, row_idx, radius=2)
@@ -1007,8 +1110,8 @@ def build_layer_textures(
 
     shade_jobs = [
         (h_doz, c_doz, n, pal, 4.6 if is_ug else 6.4, 4, 0.048, 0.54, 0.04, 0.94),
-        (h_clr, c_clr, n, pal, 4.2 if is_ug else 7.2, 6, 0.044 if not is_ug else 0.055, 0.38 if is_ug else 0.34, 0.0, 1.0),
-        (h_rgh, c_rgh, n, pal, 7.0 if is_ug else 10.5, 8, 0.042 if not is_ug else 0.048, 0.34 if is_ug else 0.36, 0.0, 1.0),
+        (h_clr, c_clr, n, pal, 4.2 if is_ug else 7.2, 6, 0.044 if not is_ug else 0.055, 0.38 if is_ug else 0.36, 0.0, 1.0),
+        (h_rgh, c_rgh, n, pal, 7.0 if is_ug else 9.8, 8, 0.042 if not is_ug else 0.048, 0.34 if is_ug else 0.42, 0.0, 1.0),
         (h_dif, c_dif, n, pal, 10.5 if is_ug else 18.5, 12, 0.030 if not is_ug else 0.042, 0.24 if is_ug else 0.20, 0.0, 1.0),
         (h_imp, c_imp, n, pal, 12.5 if is_ug else 21.0, 14, 0.028 if not is_ug else 0.040, 0.22 if is_ug else 0.18, 0.0, 1.0),
     ]
@@ -1050,24 +1153,41 @@ def generate_planet(planet_name: str, pool: mp.pool.Pool | None = None, quantize
             max_lift=(6.0 if is_ug else 20.0) * SCALE,
         )
 
-        # Rows 10..12 (or 13..15): soft organic 16-bitmask edge-blend overlays
-        build_blend_row(sheet, blend_base + 0, rgba_clr, grid_n, dmask, base_seed + 701, fade=0.44, max_alpha=232)
-        build_blend_row(sheet, blend_base + 1, rgba_rgh, grid_n, dmask, base_seed + 809, fade=0.42, max_alpha=215)
-        build_blend_row(sheet, blend_base + 2, rgba_doz, grid_n, dmask, base_seed + 907, fade=0.36, max_alpha=205)
+        # Rows 10..12 (or 13..15): smooth 1-tile-periodic, color-matched organic edge-blend aprons
+        apron_n = 256
+        apron_clr = build_apron_texture("clear", rgba_clr, pal, base_seed + 701, is_ug, apron_n=apron_n)
+        apron_rgh = build_apron_texture("rough", rgba_rgh, pal, base_seed + 809, is_ug, apron_n=apron_n)
+        apron_doz = build_apron_texture("dozed", rgba_doz, pal, base_seed + 907, is_ug, apron_n=apron_n)
+        build_blend_row(sheet, blend_base + 0, apron_clr, apron_n, dmask, base_seed + 701, fade=0.54, max_alpha=245)
+        build_blend_row(sheet, blend_base + 1, apron_rgh, apron_n, dmask, base_seed + 809, fade=0.52, max_alpha=235)
+        build_blend_row(sheet, blend_base + 2, apron_doz, apron_n, dmask, base_seed + 907, fade=0.46, max_alpha=235)
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    out_path = OUT_DIR / f"{planet_name}.png"
+    out_lo = OUT_DIR / f"{planet_name}.png"
+    out_hi = OUT_DIR / f"{planet_name}_hi.png"
+    # Quantize the FULL 4096x2048 atlas ONCE so cols 7 and 8 share an identical palette across the split!
     if quantize_colors > 0:
-        out_im = sheet.quantize(
+        full_out = sheet.quantize(
             colors=quantize_colors,
             method=Image.Quantize.FASTOCTREE,
             dither=Image.Dither.NONE,
         )
-        out_im.save(out_path, "PNG", optimize=True)
     else:
-        sheet.save(out_path, "PNG", optimize=True)
-    size_kb = out_path.stat().st_size // 1024
-    return f"{planet_name}: {out_path} ({sheet.size[0]}x{sheet.size[1]}, {size_kb} KiB, colors={quantize_colors})"
+        full_out = sheet
+
+    # Firefox fingerprinting protection caps WebGL textures at 2048x2048 — split into two 2048x2048 halves
+    half_w = (COLS // 2) * CELL_W
+    lo_im = full_out.crop((0, 0, half_w, ROWS * CELL_H))
+    hi_im = full_out.crop((half_w, 0, COLS * CELL_W, ROWS * CELL_H))
+    lo_im.save(out_lo, "PNG", optimize=True)
+    hi_im.save(out_hi, "PNG", optimize=True)
+    lo_kb = out_lo.stat().st_size // 1024
+    hi_kb = out_hi.stat().st_size // 1024
+    return (
+        f"{planet_name}: {out_lo.name} ({lo_im.size[0]}x{lo_im.size[1]}, {lo_kb} KiB) + "
+        f"{out_hi.name} ({hi_im.size[0]}x{hi_im.size[1]}, {hi_kb} KiB), "
+        f"total={lo_kb + hi_kb} KiB, colors={quantize_colors}"
+    )
 
 
 def load_real_map_crop(map_a_path: Path, x0: int, y0: int, size: int = 14) -> List[List[int]]:
@@ -1095,6 +1215,18 @@ def load_real_map_crop(map_a_path: Path, x0: int, y0: int, size: int = 14) -> Li
     return grid
 
 
+def load_stitched_sheet(sheet_path: Path) -> Image.Image:
+    lo = Image.open(sheet_path).convert("RGBA")
+    hi_path = sheet_path.with_name(sheet_path.stem + "_hi.png")
+    if hi_path.is_file():
+        hi = Image.open(hi_path).convert("RGBA")
+        full = Image.new("RGBA", (lo.width + hi.width, lo.height), (0, 0, 0, 0))
+        full.paste(lo, (0, 0))
+        full.paste(hi, (lo.width, 0))
+        return full
+    return lo
+
+
 def render_preview_map(
     sheet_path: Path,
     is_ug: bool,
@@ -1102,8 +1234,8 @@ def render_preview_map(
     show_hover: bool = True,
     custom_grid: List[List[int]] | None = None,
 ) -> Image.Image:
-    """Composite a 14x14 map using exact DetailMap.cpp rules."""
-    sheet = Image.open(sheet_path).convert("RGBA")
+    """Composite a 14x14 map using exact one-sided DetailMap.cpp rules & exact 2x stepping."""
+    sheet = load_stitched_sheet(sheet_path)
     row_base = 5 if is_ug else 0
     blend_base = 13 if is_ug else 10
 
@@ -1145,24 +1277,20 @@ def render_preview_map(
     for y in range(n):
         for x in range(n):
             t = grid[y][x]
+            # Exact non-truncated 2x stepping (matches DetailMap.cpp tilePositionScaled)
             px = ox + (x - y) * (TILE_W // 2)
-            py = oy + (x + y) * TILE_H // 2
+            py = oy + (x + y) * (TILE_H // 2)
 
             # Base: tile's own 4x4 toroidal landscape
             c_col = ((y & 3) * 4) + (x & 3)
             c_row = row_base + t
             canvas.alpha_composite(sheet.crop((c_col * CELL_W, c_row * CELL_H, (c_col + 1) * CELL_W, (c_row + 1) * CELL_H)), (px, py))
 
-            # Organic edge-blend overlays matching DetailMap.cpp
-            if t != 1:
+            # One-sided priority edge-blend overlays matching DetailMap.cpp
+            if t >= 2:
                 m = calc_mask(x, y, lambda v: v == 1)
                 if m:
                     r = blend_base + 0
-                    canvas.alpha_composite(sheet.crop((m * CELL_W, r * CELL_H, (m + 1) * CELL_W, (r + 1) * CELL_H)), (px, py))
-            if t == 1:
-                m = calc_mask(x, y, lambda v: v >= 2)
-                if m:
-                    r = blend_base + 1
                     canvas.alpha_composite(sheet.crop((m * CELL_W, r * CELL_H, (m + 1) * CELL_W, (r + 1) * CELL_H)), (px, py))
             if t >= 3:
                 m = calc_mask(x, y, lambda v: v == 2)

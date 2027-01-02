@@ -1,12 +1,16 @@
 #!/usr/bin/env python3
-"""Calibrated 128x55 isometric Blender 4.0 build for the OutpostHD Fusion Reactor.
+"""Hero-tier 256x256 HD animated Blender 4.0 build for OutpostHD Fusion Reactor (12f loop).
 
-Uses tools/blender/iso_studio.py for exact camera elevation (arcsin(55/128)),
-1x1 world-tile framing, upper-right directional sunlight, matte 90s sci-fi
-shaders, and pixel-flush tube stubs matching data/structures/tubes.png.
-
-Run headless via GemCAD `blender_studio_render` or directly:
-  blender --background --python tools/blender/build_fusion_reactor.py
+Matched faithfully to assets/ui/guide_structures/fusion_reactor.png:
+  - Sleek low-profile dark-charcoal & brushed-silver concentric containment dome (no tall chimney)
+  - 4 curved steel cooling conduit arches with bolted base flanges straddling the dome
+  - Central sunken glowing cyan magnetic torus ring + rotating inner plasma pulse ring under
+    a shadowless Fresnel glass cap + real pulsing cyan Cycles POINT light
+  - Lower dark armored core ring with recessed molten orange-red heat-exchanger louvers (G <= 0.06)
+    behind vertical armor mullions + subtle warm lower spill light
+  - Twin heavy coiled bronze/copper power bus pipes on left & right feeding twin bolted capacitor
+    banks with glowing cyan fin arrays
+  - Ground-clipped flush colony tube arms matching build_tubes_hd.py
 """
 
 from __future__ import annotations
@@ -23,6 +27,7 @@ if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
 import iso_studio as iso
+import batch_helpers as bh
 
 REPO_ROOT = SCRIPT_DIR.parent.parent
 DEFAULT_FRAMES_DIR = REPO_ROOT / ".build" / "blender_frames" / "fusion_reactor"
@@ -33,234 +38,221 @@ BLEND_OUT = Path(os.environ.get("OPHD_BLEND_OUT", str(DEFAULT_BLEND_OUT)))
 
 NUM_FRAMES = 12
 RENDER_SIZE = int(os.environ.get("OPHD_RENDER_SIZE", "512"))
-CYCLES_SAMPLES = 36
+CYCLES_SAMPLES = 44
+SINGLE_FRAME = os.environ.get("OPHD_SINGLE_FRAME", "0") == "1"
 
 
 def build_fusion_reactor() -> dict:
-    """Build the Fusion Reactor in exact 1x1 tile world coordinates (z=0 ground)."""
+    # Hero-tier distinct physical materials
     m_dark = iso.make_metal_material(
-        "mat_hull_dark", (0.065, 0.076, 0.094), metallic=0.42, roughness=0.58, noise_scale=46.0, bump_strength=0.16, color_var=0.16
+        "mat_hull_dark", (0.055, 0.064, 0.078), metallic=0.52, roughness=0.52,
+        noise_scale=48.0, bump_strength=0.14, color_var=0.14, ao_factor=0.88, dust_factor=0.18,
     )
     m_steel = iso.make_metal_material(
-        "mat_steel_mid", (0.26, 0.32, 0.39), metallic=0.50, roughness=0.52, noise_scale=40.0, bump_strength=0.14, color_var=0.15
+        "mat_steel_mid", (0.28, 0.34, 0.42), metallic=0.56, roughness=0.44,
+        noise_scale=44.0, bump_strength=0.11, color_var=0.14, ao_factor=0.84, dust_factor=0.12,
     )
     m_ring = iso.make_metal_material(
-        "mat_steel_ring", (0.49, 0.55, 0.61), metallic=0.56, roughness=0.46, noise_scale=48.0, bump_strength=0.12, color_var=0.13
+        "mat_steel_ring", (0.60, 0.66, 0.72), metallic=0.60, roughness=0.32,
+        noise_scale=52.0, bump_strength=0.08, color_var=0.10, ao_factor=0.82, dust_factor=0.05,
     )
     m_copper = iso.make_metal_material(
-        "mat_copper_pipe", (0.52, 0.24, 0.055), metallic=0.54, roughness=0.50, noise_scale=42.0, bump_strength=0.12, color_var=0.14
+        "mat_copper_pipe", (0.58, 0.28, 0.055), metallic=0.62, roughness=0.36,
+        noise_scale=44.0, bump_strength=0.10, color_var=0.14, ao_factor=0.82, dust_factor=0.10,
     )
+    m_concrete = iso.make_metal_material(
+        "mat_concrete", (0.20, 0.21, 0.17), metallic=0.04, roughness=0.84,
+        noise_scale=52.0, bump_strength=0.18, color_var=0.16, ao_factor=0.82, dust_factor=0.26,
+    )
+    m_tube_steel = iso.make_metal_material(
+        "mat_tube_steel", (0.18, 0.22, 0.26), metallic=0.52, roughness=0.48, noise_scale=46.0, bump_strength=0.14, dust_factor=0.28
+    )
+    m_tube_dark = iso.make_metal_material(
+        "mat_tube_dark", (0.045, 0.052, 0.064), metallic=0.48, roughness=0.58, noise_scale=48.0, bump_strength=0.16, dust_factor=0.30
+    )
+    m_glass = iso.make_glass_material("mat_fusion_glass", tint_rgb=(0.76, 0.92, 1.0), refl_lo=0.06, refl_hi=0.32, roughness=0.04)
 
-    m_cyan, bsdf_cyan = iso.make_emissive_material("mat_plasma_cyan", (0.05, 0.56, 1.0), strength=1.8)
-    m_core, bsdf_core = iso.make_emissive_material("mat_plasma_core", (0.28, 0.88, 1.0), strength=2.6)
-    m_vent, bsdf_vent = iso.make_emissive_material("mat_vent_orange", (1.0, 0.09, 0.02), strength=1.8)
-    m_win, _ = iso.make_emissive_material("mat_window_yellow", (1.0, 0.72, 0.14), strength=1.6)
+    m_cyan, bsdf_cyan = iso.make_emissive_material("mat_plasma_cyan", (0.08, 0.62, 1.0), strength=2.2)
+    m_core, bsdf_core = iso.make_emissive_material("mat_plasma_core", (0.36, 0.92, 1.0), strength=3.0)
+    # Rich molten orange-red louvers (G <= 0.06 so they stay fiery orange-red, never yellow)
+    m_vent, bsdf_vent = iso.make_emissive_material("mat_vent_orange", (1.0, 0.055, 0.008), strength=1.85)
+    m_win, _ = iso.make_emissive_material("mat_window_yellow", (1.0, 0.72, 0.14), strength=1.35)
+    m_dot_cyan = bh.make_emissive("mat_dot_cyan", (0.10, 0.62, 1.0), strength=1.5)
 
     fin_bsdfs: list[bpy.types.Node] = []
     fin_mats: list[bpy.types.Material] = []
     for i in range(3):
-        fm, fbsdf = iso.make_emissive_material(f"mat_radiator_fin_{i}", (0.05, 0.54, 1.0), strength=1.8)
+        fm, fbsdf = iso.make_emissive_material(f"mat_radiator_fin_{i}", (0.10, 0.66, 1.0), strength=1.9)
         fin_mats.append(fm)
         fin_bsdfs.append(fbsdf)
 
-    # 1. Four pixel-flush orthogonal tube connector stubs (-X, +Y, -Y, +X)
-    iso.add_standard_tube_stubs(
-        m_steel, m_dark, m_win, axes=("NW", "NE", "SW", "SE"), start_r=0.22, end_r=0.495
-    )
-
-    # 2. Central stepped armored containment dome (radius ~0.30, crown z ~0.285 -> y~77)
-    iso.add_cylinder("BasePlinth", radius=0.305, depth=0.04, location=(0.0, 0.0, 0.02), vertices=40, mat=m_dark)
-
-    # Glowing orange-red lower thermal vents recessed between plinth and dome skirt
-    for i in range(8):
-        ang = math.radians(i * 45.0 + 22.5)
-        iso.add_cube(
-            f"ThermalVent_{i}",
-            scale=(0.068, 0.036, 0.024),
-            location=(math.cos(ang) * 0.285, math.sin(ang) * 0.285, 0.052),
-            rotation=(0.0, 0.0, ang + math.pi / 2.0),
-            mat=m_vent,
-            bevel=0.002,
+    # 1. Ground-clipped flush colony tube arms matched to build_tubes_hd.py
+    for d_name in ("E", "N", "W", "S"):
+        bh.add_flush_colony_tube_arm(
+            f"FusionArm_{d_name}", d_name, start_r=0.225, end_r=0.495,
+            m_steel=m_tube_steel, m_dark=m_tube_dark, m_win=m_win,
+            m_apron=m_concrete, m_dot=(m_dot_cyan if d_name == "S" else None),
+            add_sleeve=False, add_window=True, add_end_cap=True, win_r_offset=0.105,
         )
 
-    bpy.ops.mesh.primitive_cone_add(
-        vertices=40, radius1=0.295, radius2=0.22, depth=0.075, location=(0.0, 0.0, 0.088)
-    )
-    skirt = bpy.context.active_object
-    skirt.name = "DomeSkirt"
-    iso.set_smooth(skirt)
-    skirt.data.materials.append(m_dark)
+    # 2. Sleek low-profile armored containment dome (matches guide_structures/fusion_reactor.png!)
+    bh.add_cyl("BaseFoot", 0.325, 0.014, (0.0, 0.0, 0.007), m_concrete, vertices=40)
+    bh.add_cyl("BasePlinth", 0.305, 0.036, (0.0, 0.0, 0.022), m_dark, vertices=40)
 
-    # Copper accent collar ring
-    iso.add_torus("CopperCollar", major_radius=0.278, minor_radius=0.012, location=(0.0, 0.0, 0.072), mat=m_copper)
+    # Recessed lower thermal exhaust louvers behind vertical dark armor mullions
+    for i in range(12):
+        ang = math.radians(i * 30.0 + 15.0)
+        ca, sa = math.cos(ang), math.sin(ang)
+        if i % 3 != 1:
+            iso.add_cube(
+                f"ThermalVent_{i}",
+                scale=(0.028, 0.058, 0.024),
+                location=(ca * 0.282, sa * 0.282, 0.052),
+                rotation=(0.0, 0.0, ang),
+                mat=m_vent,
+                bevel=0.002,
+            )
+            iso.add_cube(
+                f"VentMull_{i}",
+                scale=(0.032, 0.008, 0.028),
+                location=(ca * 0.290, sa * 0.290, 0.052),
+                rotation=(0.0, 0.0, ang),
+                mat=m_dark,
+                bevel=0.001,
+            )
+    # Subtle warm lower spill light illuminating the base ring & copper pipe roots
+    vent_lt_d = bpy.data.lights.new("VentRedSpill", type="POINT")
+    vent_lt_d.color = (1.0, 0.14, 0.02)
+    vent_lt_d.energy = 0.08
+    vent_lt_d.shadow_soft_size = 0.08
+    vent_lt = bpy.data.objects.new("VentRedSpill", vent_lt_d)
+    vent_lt.location = (0.14, -0.26, 0.052)
+    iso.link_obj(vent_lt)
 
-    # Brushed steel mid-band ring
-    bpy.ops.mesh.primitive_cone_add(
-        vertices=40, radius1=0.225, radius2=0.17, depth=0.045, location=(0.0, 0.0, 0.145)
-    )
-    mid_ring = bpy.context.active_object
-    mid_ring.name = "DomeMidSteel"
-    iso.set_smooth(mid_ring)
-    mid_ring.data.materials.append(m_ring)
+    # Sloped dark dome skirt + copper collar + sleek brushed-silver concentric band
+    bh.add_cone("DomeSkirt", 0.296, 0.228, 0.068, (0.0, 0.0, 0.082), m_dark, vertices=44)
+    iso.add_torus("CopperCollar", major_radius=0.282, minor_radius=0.011, location=(0.0, 0.0, 0.072), major_segments=44, minor_segments=10, mat=m_copper)
+    bh.add_cone("DomeMidSteel", 0.228, 0.168, 0.038, (0.0, 0.0, 0.132), m_ring, vertices=44)
+    bh.add_cone("DomeShoulder", 0.172, 0.128, 0.022, (0.0, 0.0, 0.158), m_dark, vertices=44)
+    iso.add_torus("ShoulderSeam", major_radius=0.170, minor_radius=0.006, location=(0.0, 0.0, 0.149), major_segments=40, minor_segments=8, mat=m_dark)
 
-    # Upper dark shoulder
-    bpy.ops.mesh.primitive_cone_add(
-        vertices=40, radius1=0.175, radius2=0.135, depth=0.032, location=(0.0, 0.0, 0.178)
-    )
-    shoulder = bpy.context.active_object
-    shoulder.name = "DomeShoulder"
-    iso.set_smooth(shoulder)
-    shoulder.data.materials.append(m_dark)
+    # Rivet bolts ringing the brushed-silver band
+    for bi in range(16):
+        ba = 2.0 * math.pi * bi / 16.0
+        bh.add_cyl(
+            f"DomeBolt_{bi}", 0.0048, 0.010,
+            (math.cos(ba) * 0.214, math.sin(ba) * 0.214, 0.126),
+            m_dark, vertices=6,
+        )
 
-    # 3. Four arched steel confinement buttresses at 45, 135, 225, 315 deg (N, E, S, W on screen)
+    # 3. Four sleek curved steel cooling conduit arches with bolted base flanges (45/135/225/315 deg)
     for i, ang_deg in enumerate((45, 135, 225, 315)):
         ang = math.radians(ang_deg)
         ca, sa = math.cos(ang), math.sin(ang)
         pts = [
-            (ca * 0.31, sa * 0.31, 0.012),
-            (ca * 0.325, sa * 0.325, 0.105),
-            (ca * 0.24, sa * 0.24, 0.170),
-            (ca * 0.155, sa * 0.155, 0.185),
+            (ca * 0.305, sa * 0.305, 0.014),
+            (ca * 0.312, sa * 0.312, 0.105),
+            (ca * 0.232, sa * 0.232, 0.162),
+            (ca * 0.138, sa * 0.138, 0.166),
         ]
-        iso.add_tube_curve(f"Buttress_{i}", pts, bevel_depth=0.024, mat=m_steel, resolution=5)
-        iso.add_cube(
-            f"ButtressNode_{i}",
-            scale=(0.028, 0.028, 0.024),
-            location=(ca * 0.258, sa * 0.258, 0.174),
-            rotation=(0.0, 0.0, ang),
-            mat=m_cyan,
-            bevel=0.003,
+        iso.add_tube_curve(f"CoolingArch_{i}", pts, bevel_depth=0.020, mat=m_steel, resolution=6)
+        bh.add_bolted_flange(
+            f"ArchFoot_{i}", radius=0.032, height=0.018,
+            location=(ca * 0.305, sa * 0.305, 0.014),
+            mat_flange=m_dark, mat_bolt=m_ring, bolts=6,
+        )
+        # Small glowing amber-red collar clamp halfway up arch
+        iso.add_cyl(
+            f"ArchGlow_{i}", 0.024, 0.012,
+            (ca * 0.310, sa * 0.310, 0.088), m_copper, vertices=14,
+        ) if hasattr(iso, "add_cyl") else bh.add_cyl(
+            f"ArchClamp_{i}", 0.024, 0.012,
+            (ca * 0.310, sa * 0.310, 0.088), m_copper, vertices=14,
         )
 
-    # 4. Flanking radiator banks aligned to the isometric tile grid (rotation=0, bars along +Y SW-NE)
-    banks = [
-        ("L", -0.345, -0.345, -1.0),
-        ("R", 0.345, 0.345, 1.0),
-    ]
-    for side_tag, bx, by, sgn in banks:
-        # Dark armored bank base
-        iso.add_cube(
-            f"RadiatorBank_{side_tag}",
-            scale=(0.16, 0.21, 0.068),
-            location=(bx, by, 0.034),
-            rotation=(0.0, 0.0, 0.0),
-            mat=m_dark,
-            bevel=0.003,
-        )
-        # Three recessed cyan radiator bars running along +Y (SW-NE)
+    # 4. Twin ground-mounted capacitor banks (left & right corners) + heavy coiled copper power bus pipes
+    for side_tag, bx, by, sgn in (("L", -0.345, -0.345, -1.0), ("R", 0.345, 0.345, 1.0)):
+        iso.add_cube(f"CapPad_{side_tag}", scale=(0.185, 0.235, 0.012), location=(bx, by, 0.006), mat=m_concrete, bevel=0.002)
+        iso.add_cube(f"CapBase_{side_tag}", scale=(0.164, 0.214, 0.060), location=(bx, by, 0.036), mat=m_dark, bevel=0.004)
+        # Bolted corner brackets
+        for cx_o in (-0.072, 0.072):
+            for cy_o in (-0.096, 0.096):
+                bh.add_cyl(f"CapBolt_{side_tag}_{cx_o:+.2f}_{cy_o:+.2f}", 0.005, 0.010, (bx + cx_o, by + cy_o, 0.070), m_ring, vertices=6)
         for f_idx, x_off in enumerate((-0.048, 0.0, 0.048)):
             iso.add_cube(
-                f"RadiatorFin_{side_tag}_{f_idx}",
-                scale=(0.020, 0.175, 0.032),
-                location=(bx + x_off, by, 0.072),
-                rotation=(0.0, 0.0, 0.0),
+                f"CapFin_{side_tag}_{f_idx}",
+                scale=(0.022, 0.178, 0.030),
+                location=(bx + x_off, by, 0.070),
                 mat=fin_mats[f_idx],
-                bevel=0.0015,
+                bevel=0.002,
             )
-        # Four taller dark louver ribs separating the cooling bars
         for r_idx, x_off in enumerate((-0.072, -0.024, 0.024, 0.072)):
             iso.add_cube(
-                f"RadiatorRib_{side_tag}_{r_idx}",
-                scale=(0.018, 0.195, 0.044),
-                location=(bx + x_off, by, 0.076),
-                rotation=(0.0, 0.0, 0.0),
+                f"CapRib_{side_tag}_{r_idx}",
+                scale=(0.016, 0.198, 0.040),
+                location=(bx + x_off, by, 0.072),
                 mat=m_dark,
                 bevel=0.002,
             )
-
-        # Twin curved copper conduits linking the dome to each grid-aligned radiator bank
-        for c_idx, c_off in enumerate((-0.042, 0.042)):
-            sx = sgn * 0.24 - c_off
-            sy = sgn * 0.24 + c_off
-            mx = sgn * 0.295 - c_off * 1.1
-            my = sgn * 0.295 + c_off * 1.1
-            ex = bx - sgn * 0.055 - c_off * 0.9
-            ey = by - sgn * 0.055 + c_off * 0.9
+        # Twin heavy coiled copper bus pipes with flange rings
+        for c_idx, c_off in enumerate((-0.044, 0.044)):
+            sx = sgn * 0.235 - c_off
+            sy = sgn * 0.235 + c_off
+            mx = sgn * 0.292 - c_off * 1.08
+            my = sgn * 0.292 + c_off * 1.08
+            ex = bx - sgn * 0.055 - c_off * 0.85
+            ey = by - sgn * 0.055 + c_off * 0.85
             iso.add_tube_curve(
-                f"CopperPipe_{side_tag}_{c_idx}",
-                [(sx, sy, 0.068), (mx, my, 0.034), (ex, ey, 0.054)],
-                bevel_depth=0.016,
+                f"CopperBus_{side_tag}_{c_idx}",
+                [(sx, sy, 0.068), (mx, my, 0.030), (ex, ey, 0.054)],
+                bevel_depth=0.0155,
                 mat=m_copper,
-                resolution=5,
+                resolution=6,
             )
+            bh.add_cyl(f"BusCollar_{side_tag}_{c_idx}", 0.021, 0.012, (mx, my, 0.038), m_dark, vertices=12)
 
-    # 5. Animated Central Fusion Crown (rotating outer coil turret + counter-rotating plasma core)
+    # 5. Low sunken magnetic containment crown + shadowless Fresnel glass cap + rotating plasma ring
     outer_pivot = bpy.data.objects.new("OuterTurretPivot", None)
-    outer_pivot.location = (0.0, 0.0, 0.198)
+    outer_pivot.location = (0.0, 0.0, 0.168)
     iso.link_obj(outer_pivot)
 
-    crown_base = iso.add_cylinder(
-        "CrownCollar", radius=0.138, depth=0.052, location=(0.0, 0.0, 0.016), vertices=36, mat=m_dark
-    )
-    crown_base.parent = outer_pivot
-    crown_lip = iso.add_torus(
-        "CrownLip", major_radius=0.122, minor_radius=0.017, location=(0.0, 0.0, 0.046), mat=m_ring
-    )
+    crown_ring = bh.add_cyl("CrownRing", 0.132, 0.032, (0.0, 0.0, 0.014), m_dark, vertices=36)
+    crown_ring.parent = outer_pivot
+    crown_lip = iso.add_torus("CrownLip", major_radius=0.116, minor_radius=0.013, location=(0.0, 0.0, 0.032), major_segments=36, minor_segments=10, mat=m_ring)
     crown_lip.parent = outer_pivot
-
     for i in range(6):
         ang = math.radians(i * 60.0)
         ca, sa = math.cos(ang), math.sin(ang)
-        seg = iso.add_cube(
-            f"FieldCoil_{i}",
-            scale=(0.034, 0.046, 0.052),
-            location=(ca * 0.130, sa * 0.130, 0.022),
-            rotation=(0.0, 0.0, ang),
-            mat=m_steel,
-            bevel=0.004,
-        )
-        seg.parent = outer_pivot
-
-        slot = iso.add_cube(
-            f"PlasmaAperture_{i}",
-            scale=(0.022, 0.056, 0.028),
-            location=(ca * 0.136, sa * 0.136, 0.017),
-            rotation=(0.0, 0.0, ang + math.radians(30.0)),
-            mat=m_cyan,
-            bevel=0.002,
-        )
-        slot.parent = outer_pivot
-
-    core_well = iso.add_cylinder(
-        "CrownCoreWell", radius=0.106, depth=0.054, location=(0.0, 0.0, 0.021), vertices=32, mat=m_dark
-    )
-    core_well.parent = outer_pivot
+        coil = iso.add_cube(f"CoilBlock_{i}", scale=(0.026, 0.036, 0.030), location=(ca * 0.126, sa * 0.126, 0.016), rotation=(0.0, 0.0, ang), mat=m_steel, bevel=0.003)
+        coil.parent = outer_pivot
+        glow = iso.add_cube(f"CoilGlow_{i}", scale=(0.016, 0.044, 0.018), location=(ca * 0.128, sa * 0.128, 0.014), rotation=(0.0, 0.0, ang + math.radians(30.0)), mat=m_cyan, bevel=0.002)
+        glow.parent = outer_pivot
 
     inner_pivot = bpy.data.objects.new("InnerPlasmaPivot", None)
-    inner_pivot.location = (0.0, 0.0, 0.232)
+    inner_pivot.location = (0.0, 0.0, 0.188)
     iso.link_obj(inner_pivot)
 
-    plasma_ring = iso.add_torus(
-        "PlasmaTorus", major_radius=0.074, minor_radius=0.014, location=(0.0, 0.0, 0.016), mat=m_cyan
-    )
-    plasma_ring.parent = inner_pivot
-
-    core_orb = iso.add_torus(
-        "CoreRing", major_radius=0.046, minor_radius=0.0075, location=(0.0, 0.0, 0.020), mat=m_core
-    )
-    core_orb.parent = inner_pivot
-
+    p_torus = iso.add_torus("PlasmaTorus", major_radius=0.080, minor_radius=0.013, location=(0.0, 0.0, 0.008), major_segments=32, minor_segments=10, mat=m_cyan)
+    p_torus.parent = inner_pivot
+    c_ring = iso.add_torus("CoreRing", major_radius=0.048, minor_radius=0.008, location=(0.0, 0.0, 0.012), major_segments=28, minor_segments=8, mat=m_core)
+    c_ring.parent = inner_pivot
     for i in range(3):
         ang = math.radians(i * 120.0)
-        ca, sa = math.cos(ang), math.sin(ang)
-        vane = iso.add_cube(
-            f"RotorVane_{i}",
-            scale=(0.092, 0.022, 0.024),
-            location=(ca * 0.048, sa * 0.048, 0.025),
-            rotation=(0.0, 0.0, ang),
-            mat=m_dark,
-            bevel=0.003,
-        )
+        vane = iso.add_cube(f"RotorVane_{i}", scale=(0.090, 0.018, 0.016), location=(math.cos(ang) * 0.048, math.sin(ang) * 0.048, 0.014), rotation=(0.0, 0.0, ang), mat=m_dark, bevel=0.002)
         vane.parent = inner_pivot
-        node = iso.add_cube(
-            f"RotorSpark_{i}",
-            scale=(0.021, 0.021, 0.018),
-            location=(ca * 0.080, sa * 0.080, 0.024),
-            rotation=(0.0, 0.0, ang),
-            mat=m_core,
-            bevel=0.002,
-        )
-        node.parent = inner_pivot
+
+    # Low domed shadowless Fresnel glass containment cap over the glowing torus
+    glass_cap = bh.add_sphere("PlasmaGlassCap", 0.106, (0.0, 0.0, 0.194), m_glass, scale=(1.0, 1.0, 0.28), segments=32, rings=10)
+    glass_cap.visible_shadow = False
+
+    # Real pulsing cyan Cycles point light illuminating the brushed-silver crown & arches
+    core_lt_d = bpy.data.lights.new("PlasmaCoreLight", type="POINT")
+    core_lt_d.color = (0.14, 0.72, 1.0)
+    core_lt_d.energy = 0.55
+    core_lt_d.shadow_soft_size = 0.045
+    core_lt = bpy.data.objects.new("PlasmaCoreLight", core_lt_d)
+    core_lt.location = (0.0, 0.0, 0.228)
+    iso.link_obj(core_lt)
 
     return {
         "outer_pivot": outer_pivot,
@@ -269,6 +261,8 @@ def build_fusion_reactor() -> dict:
         "bsdf_core": bsdf_core,
         "bsdf_vent": bsdf_vent,
         "fin_bsdfs": fin_bsdfs,
+        "core_lt_d": core_lt_d,
+        "vent_lt_d": vent_lt_d,
     }
 
 
@@ -281,11 +275,14 @@ def render_animation(rig: dict) -> None:
     bsdf_core = rig["bsdf_core"]
     bsdf_vent = rig["bsdf_vent"]
     fin_bsdfs = rig["fin_bsdfs"]
+    core_lt_d = rig["core_lt_d"]
+    vent_lt_d = rig["vent_lt_d"]
 
+    n_render = 1 if SINGLE_FRAME else NUM_FRAMES
     scene.frame_start = 1
     scene.frame_end = NUM_FRAMES
 
-    for idx in range(NUM_FRAMES):
+    for idx in range(n_render):
         t = idx / NUM_FRAMES
         phase = 2.0 * math.pi * t
         outer_pivot.rotation_euler = (0.0, 0.0, math.radians(60.0 * t))
@@ -293,18 +290,15 @@ def render_animation(rig: dict) -> None:
 
         plasma_pulse = 0.5 + 0.5 * math.sin(phase)
         vent_pulse = 0.5 + 0.5 * math.sin(phase + math.pi * 0.5)
-        iso.set_input(bsdf_cyan, ("Emission Strength",), 1.3 + 1.4 * plasma_pulse)
-        iso.set_input(bsdf_core, ("Emission Strength",), 1.8 + 1.8 * plasma_pulse)
-        iso.set_input(bsdf_vent, ("Emission Strength",), 1.2 + 1.6 * vent_pulse)
+        iso.set_input(bsdf_cyan, ("Emission Strength",), 1.35 + 1.55 * plasma_pulse)
+        iso.set_input(bsdf_core, ("Emission Strength",), 2.0 + 2.0 * plasma_pulse)
+        iso.set_input(bsdf_vent, ("Emission Strength",), 1.1 + 1.5 * vent_pulse)
+        core_lt_d.energy = 0.30 + 0.55 * plasma_pulse
+        vent_lt_d.energy = 0.05 + 0.10 * vent_pulse
 
         for fi, fbsdf in enumerate(fin_bsdfs):
             wave = 0.5 + 0.5 * math.sin(phase - fi * (2.0 * math.pi / 3.0))
-            iso.set_input(fbsdf, ("Emission Strength",), 0.7 + 1.9 * wave)
-
-        frame_num = idx + 1
-        scene.frame_set(frame_num)
-        outer_pivot.keyframe_insert(data_path="rotation_euler", frame=frame_num)
-        inner_pivot.keyframe_insert(data_path="rotation_euler", frame=frame_num)
+            iso.set_input(fbsdf, ("Emission Strength",), 0.75 + 2.15 * wave)
 
         out_path = FRAMES_DIR / f"frame_{idx:02d}.png"
         scene.render.filepath = str(out_path)
@@ -316,12 +310,10 @@ def main() -> int:
     iso.clear_scene()
     iso.setup_iso_studio(bpy.context.scene, render_size=RENDER_SIZE, samples=CYCLES_SAMPLES)
     rig = build_fusion_reactor()
-
-    BLEND_OUT.parent.mkdir(parents=True, exist_ok=True)
-    bpy.ops.wm.save_as_mainfile(filepath=str(BLEND_OUT))
     render_animation(rig)
-    bpy.ops.wm.save_as_mainfile(filepath=str(BLEND_OUT))
-    print(f"Saved blend -> {BLEND_OUT}", flush=True)
+    if not SINGLE_FRAME:
+        BLEND_OUT.parent.mkdir(parents=True, exist_ok=True)
+        bpy.ops.wm.save_as_mainfile(filepath=str(BLEND_OUT))
     return 0
 
 

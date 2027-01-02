@@ -9,9 +9,16 @@ and update assets/structures/{tubes,tubes_ug,roads}.sprite.
 from __future__ import annotations
 
 from pathlib import Path
+import sys
 from PIL import Image, ImageFilter
 
-REPO_ROOT = Path(__file__).resolve().parent.parent.parent
+SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
+
+import bc3_style
+
+REPO_ROOT = SCRIPT_DIR.parent.parent
 TUBE_FRAMES = REPO_ROOT / ".build" / "blender_frames" / "tubes_hd"
 ROAD_FRAMES = REPO_ROOT / ".build" / "blender_frames" / "roads_hd"
 STRUCT_DIR = REPO_ROOT / "assets" / "structures"
@@ -49,7 +56,7 @@ ROAD_VARIANTS = [
 ]
 
 
-def load_and_downscale_tile(path: Path, sharpen_percent: int = 105) -> Image.Image:
+def load_and_downscale_tile(path: Path, sharpen_percent: int = 105, shadow_scale: float = 1.0) -> Image.Image:
     im = Image.open(path).convert("RGBA")
     w, h = im.size
     if (w, h) != (512, 512):
@@ -69,13 +76,19 @@ def load_and_downscale_tile(path: Path, sharpen_percent: int = 105) -> Image.Ima
         ImageFilter.UnsharpMask(radius=1.0, percent=sharpen_percent, threshold=2)
     )
     a_clean = a.point(lambda v: 0 if v < 6 else v)
-    return Image.merge("RGBA", (*rgb.split(), a_clean))
+    tile = Image.merge("RGBA", (*rgb.split(), a_clean))
+    if shadow_scale < 0.999:
+        px = tile.load()
+        for y in range(128):
+            for x in range(256):
+                tr, tg, tb, ta = px[x, y]
+                if 0 < ta < 165 and tr < 22 and tg < 22 and tb < 22:
+                    px[x, y] = (tr, tg, tb, int(round(ta * shadow_scale)))
+    return bc3_style.stylize_bc3_frame(tile)
 
 
 def save_quantized_atlas(atlas: Image.Image, out_path: Path) -> int:
-    q = atlas.quantize(colors=256, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE)
-    q.save(out_path, optimize=True)
-    return out_path.stat().st_size
+    return bc3_style.save_bc3_indexed_png(atlas, out_path, opaque_colors=128)
 
 
 def pack_tubes() -> None:
@@ -135,7 +148,7 @@ def pack_roads() -> None:
     for state in ("intact", "decayed", "destroyed"):
         for v in ROAD_VARIANTS:
             src = ROAD_FRAMES / f"{state}_{v}.png"
-            tile = load_and_downscale_tile(src, sharpen_percent=80)
+            tile = load_and_downscale_tile(src, sharpen_percent=80, shadow_scale=0.72)
             gx = (idx % cols) * 256
             gy = (idx // cols) * 128
             atlas.paste(tile, (gx, gy))

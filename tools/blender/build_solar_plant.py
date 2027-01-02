@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""Calibrated 256x256 HD static Blender 4.0 build for OutpostHD Solar Plant (solar_plant).
+"""Hero-tier 256x256 HD static Blender 4.0 build for OutpostHD Solar Plant (solar_plant).
 
-Matched against assets/ui/guide_structures/solar_plant.png and data/structures/solar_plant.png:
-  - Dark charcoal tiled deck framed by crimson perimeter bus rails and dark protruding pipe couplers
-  - Obsidian collector drum under the dish with recessed crimson-red thermal exhaust vents
-  - Wide metallic silver-blue parabolic concentrator dish with radial seams and 4 slim olive cross-ribs
-  - Intense glowing icy-cyan focal ring and slender silver-white receiver spire with small amber tip
-  - 4 razor-thin taut silver guy struts + compact dark SW control terminal with glowing blue display
+Matched faithfully to assets/ui/guide_structures/solar_plant.png:
+  - Dark armored checkered square deck pad bordered by a bolted crimson power busbar
+  - Detailed corner inverter/control box with glowing blue telemetry screen, louvers & side junctions
+  - Circular recessed dark turbine plinth ringed with glowing molten-red radial vent slots behind
+    vertical armor ribs + subtle warm red Cycles under-glow
+  - Large beveled concave parabolic collector dish with radial mirror seams & glowing cyan focal ring
+  - Tall crisp white-and-blue central receiver mast with 4 guy-wire struts & glowing amber collector tip
 """
 
 from __future__ import annotations
@@ -24,6 +25,7 @@ if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
 import iso_studio as iso
+import batch_helpers as bh
 
 REPO_ROOT = SCRIPT_DIR.parent.parent
 FRAMES_DIR = Path(os.environ.get("OPHD_FRAMES_DIR", str(REPO_ROOT / ".build" / "blender_frames" / "solar_plant")))
@@ -34,7 +36,6 @@ CYCLES_SAMPLES = 44
 
 
 def make_deck_pad_material() -> bpy.types.Material:
-    """Dark charcoal-slate gridded foundation pad (subtle contrast matching guide_structures/solar_plant.png)."""
     mat = bpy.data.materials.new(name="mat_solar_pad")
     mat.use_nodes = True
     nt = mat.node_tree
@@ -43,13 +44,18 @@ def make_deck_pad_material() -> bpy.types.Material:
     bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
     tc = nt.nodes.new("ShaderNodeTexCoord")
     chk = nt.nodes.new("ShaderNodeTexChecker")
+    bump = nt.nodes.new("ShaderNodeBump")
     chk.inputs["Scale"].default_value = 8.0
-    chk.inputs["Color1"].default_value = (0.055, 0.065, 0.085, 1.0)
-    chk.inputs["Color2"].default_value = (0.125, 0.145, 0.175, 1.0)
-    iso.set_input(bsdf, ("Metallic",), 0.42)
-    iso.set_input(bsdf, ("Roughness",), 0.52)
+    chk.inputs["Color1"].default_value = (0.048, 0.056, 0.072, 1.0)
+    chk.inputs["Color2"].default_value = (0.145, 0.165, 0.195, 1.0)
+    bump.inputs["Strength"].default_value = 0.12
+    bump.inputs["Distance"].default_value = 0.008
+    iso.set_input(bsdf, ("Metallic",), 0.36)
+    iso.set_input(bsdf, ("Roughness",), 0.56)
     nt.links.new(tc.outputs["Object"], chk.inputs["Vector"])
     nt.links.new(chk.outputs["Color"], bsdf.inputs["Base Color"])
+    nt.links.new(chk.outputs["Fac"], bump.inputs["Height"])
+    nt.links.new(bump.outputs["Normal"], bsdf.inputs["Normal"])
     nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
     return mat
 
@@ -58,46 +64,35 @@ def build_parabolic_dish(
     m_dish: bpy.types.Material,
     m_rib: bpy.types.Material,
     m_seam: bpy.types.Material,
-    base_z: float = 0.090,
+    base_z: float = 0.092,
 ) -> None:
-    """Create a wide silver-blue parabolic concentrator dish with radial panel ribs."""
     bm = bmesh.new()
     n_seg = 48
     n_rings = 10
     r_max = 0.348
     depth = 0.112
-
     rings = []
     for ri in range(n_rings):
         t = ri / (n_rings - 1)
         r = 0.032 + (r_max - 0.032) * t
         z = base_z + depth * (t * t)
-        row = []
-        for s in range(n_seg):
-            ang = 2.0 * math.pi * s / n_seg
-            row.append(bm.verts.new((math.cos(ang) * r, math.sin(ang) * r, z)))
-        rings.append(row)
-
+        rings.append([bm.verts.new((math.cos(2.0 * math.pi * s / n_seg) * r, math.sin(2.0 * math.pi * s / n_seg) * r, z)) for s in range(n_seg)])
     for ri in range(n_rings - 1):
         for s in range(n_seg):
             sn = (s + 1) % n_seg
             bm.faces.new((rings[ri][s], rings[ri][sn], rings[ri + 1][sn], rings[ri + 1][s]))
-
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     mesh = bpy.data.meshes.new("ParabolicDishMesh")
     bm.to_mesh(mesh)
     bm.free()
-
     dish = bpy.data.objects.new("ParabolicDish", mesh)
     iso.link_obj(dish)
     iso.set_smooth(dish, split_angle_deg=35.0)
     dish.data.materials.append(m_dish)
-
     solid = dish.modifiers.new(name="Solidify", type="SOLIDIFY")
     solid.thickness = 0.012
     solid.offset = -1.0
 
-    # 8 radial mirror panel seams + 4 olive structural sector ribs
     for i in range(8):
         ang = math.radians(i * 45.0)
         ca, sa = math.cos(ang), math.sin(ang)
@@ -107,117 +102,102 @@ def build_parabolic_dish(
             (ca * 0.220, sa * 0.220, base_z + 0.046),
             (ca * 0.342, sa * 0.342, base_z + depth + 0.002),
         ]
-        iso.add_tube_curve(
-            f"DishRib_{i}",
-            pts,
-            bevel_depth=0.0085 if is_major else 0.0035,
-            mat=m_rib if is_major else m_seam,
-            resolution=4,
-        )
+        iso.add_tube_curve(f"DishRib_{i}", pts, bevel_depth=0.009 if is_major else 0.0036, mat=m_rib if is_major else m_seam, resolution=4)
 
 
 def build_solar_plant() -> None:
     m_pad = make_deck_pad_material()
-    m_dark = iso.make_metal_material(
-        "mat_plant_dark", (0.06, 0.07, 0.09), metallic=0.52, roughness=0.52, noise_scale=46.0, bump_strength=0.14
-    )
-    m_dish = iso.make_metal_material(
-        "mat_dish_mirror", (0.40, 0.52, 0.66), metallic=0.66, roughness=0.24, noise_scale=64.0, bump_strength=0.04
-    )
-    m_seam = iso.make_metal_material(
-        "mat_dish_seam", (0.16, 0.21, 0.28), metallic=0.55, roughness=0.38, noise_scale=52.0, bump_strength=0.06
-    )
-    m_rib = iso.make_metal_material(
-        "mat_dish_olive", (0.30, 0.34, 0.26), metallic=0.44, roughness=0.44, noise_scale=48.0, bump_strength=0.08
-    )
-    m_red = iso.make_metal_material(
-        "mat_conduit_red", (0.58, 0.05, 0.05), metallic=0.34, roughness=0.44, noise_scale=38.0, bump_strength=0.08
-    )
-    m_spire = iso.make_metal_material(
-        "mat_spire_white", (0.76, 0.82, 0.88), metallic=0.62, roughness=0.26, noise_scale=60.0, bump_strength=0.04
-    )
-    m_ring_glow, _ = iso.make_emissive_material("mat_focal_ring", (0.38, 0.84, 1.0), strength=2.8)
-    m_thermal, _ = iso.make_emissive_material("mat_thermal_red", (1.0, 0.08, 0.02), strength=2.4)
-    m_amber, _ = iso.make_emissive_material("mat_collector_amber", (1.0, 0.42, 0.05), strength=2.5)
-    m_led, _ = iso.make_emissive_material("mat_box_blue", (0.10, 0.60, 1.0), strength=2.2)
+    m_concrete = iso.make_metal_material("mat_plant_conc", (0.19, 0.20, 0.16), metallic=0.04, roughness=0.86, noise_scale=52.0, bump_strength=0.18, color_var=0.16, dust_factor=0.26)
+    m_dark = iso.make_metal_material("mat_plant_dark", (0.055, 0.065, 0.082), metallic=0.52, roughness=0.52, noise_scale=46.0, bump_strength=0.14, color_var=0.14, ao_factor=0.88, dust_factor=0.18)
+    m_dish = iso.make_metal_material("mat_dish_mirror", (0.48, 0.59, 0.72), metallic=0.64, roughness=0.22, noise_scale=64.0, bump_strength=0.04, color_var=0.08)
+    m_seam = iso.make_metal_material("mat_dish_seam", (0.14, 0.19, 0.26), metallic=0.55, roughness=0.38, noise_scale=52.0, bump_strength=0.06)
+    m_rib = iso.make_metal_material("mat_dish_olive", (0.30, 0.34, 0.25), metallic=0.44, roughness=0.44, noise_scale=48.0, bump_strength=0.10, color_var=0.14)
+    m_red = iso.make_metal_material("mat_conduit_red", (0.64, 0.032, 0.024), metallic=0.28, roughness=0.40, noise_scale=42.0, bump_strength=0.08, color_var=0.10)
+    m_spire = iso.make_metal_material("mat_spire_white", (0.78, 0.84, 0.90), metallic=0.42, roughness=0.28, noise_scale=56.0, bump_strength=0.04)
+    m_blue_band = iso.make_metal_material("mat_spire_blue", (0.05, 0.24, 0.62), metallic=0.36, roughness=0.34, noise_scale=48.0, bump_strength=0.04)
+    m_ring_glow = bh.make_emissive("mat_focal_ring", (0.36, 0.86, 1.0), strength=3.0)
+    m_thermal = bh.make_emissive("mat_thermal_red", (1.0, 0.018, 0.004), strength=2.2)
+    m_amber = bh.make_emissive("mat_collector_amber", (1.0, 0.42, 0.04), strength=2.6)
+    m_led = bh.make_emissive("mat_box_blue", (0.10, 0.62, 1.0), strength=2.2)
 
-    # 1. Dark tiled foundation platform with beveled rim
-    iso.add_cube("FoundationPad", scale=(0.86, 0.86, 0.020), location=(0.0, 0.0, 0.010), mat=m_pad, bevel=0.003)
-    iso.add_cube("PadRim", scale=(0.90, 0.90, 0.010), location=(0.0, 0.0, 0.005), mat=m_dark, bevel=0.002)
+    # 1. Armored checkered square pad on concrete apron + bolted crimson perimeter busbar
+    iso.add_cube("PadFoot", scale=(0.915, 0.915, 0.010), location=(0.0, 0.0, 0.005), mat=m_concrete, bevel=0.002)
+    iso.add_cube("FoundationPad", scale=(0.86, 0.86, 0.020), location=(0.0, 0.0, 0.012), mat=m_pad, bevel=0.003)
 
-    # 2. Crimson perimeter power bus + dark structural pipe couplers on edges
     r_bus = 0.402
     for side_idx, (a, b) in enumerate((
-        ((-r_bus, -r_bus, 0.024), (r_bus, -r_bus, 0.024)),
-        ((r_bus, -r_bus, 0.024), (r_bus, r_bus, 0.024)),
-        ((r_bus, r_bus, 0.024), (-r_bus, r_bus, 0.024)),
-        ((-r_bus, r_bus, 0.024), (-r_bus, -r_bus, 0.024)),
+        ((-r_bus, -r_bus, 0.026), (r_bus, -r_bus, 0.026)),
+        ((r_bus, -r_bus, 0.026), (r_bus, r_bus, 0.026)),
+        ((r_bus, r_bus, 0.026), (-r_bus, r_bus, 0.026)),
+        ((-r_bus, r_bus, 0.026), (-r_bus, -r_bus, 0.026)),
     )):
-        iso.add_tube_curve(f"RedBus_{side_idx}", [a, b], bevel_depth=0.012, mat=m_red, resolution=5)
+        iso.add_tube_curve(f"RedBus_{side_idx}", [a, b], bevel_depth=0.0125, mat=m_red, resolution=5)
+    # Bolted corner clamps on the red busbar
+    for cx_s in (-r_bus, r_bus):
+        for cy_s in (-r_bus, r_bus):
+            bh.add_bolted_flange(f"BusCorner_{cx_s:+.2f}_{cy_s:+.2f}", 0.024, 0.018, (cx_s, cy_s, 0.024), m_dark, m_spire, bolts=4)
 
     for idx, (px, py, rot_z) in enumerate((
-        (-0.455, -0.18, 0.0),
-        (0.455, -0.18, 0.0),
-        (-0.455, 0.18, 0.0),
-        (0.455, 0.18, 0.0),
-        (-0.18, -0.455, math.pi / 2.0),
-        (0.18, -0.455, math.pi / 2.0),
+        (-0.455, -0.18, 0.0), (0.455, -0.18, 0.0), (-0.455, 0.18, 0.0),
+        (0.455, 0.18, 0.0), (-0.18, -0.455, math.pi / 2.0), (0.18, -0.455, math.pi / 2.0),
     )):
-        iso.add_cylinder(
-            f"BusCoupler_{idx}",
-            radius=0.018,
-            depth=0.056,
-            location=(px, py, 0.020),
-            rotation=(0.0, math.pi / 2.0, rot_z),
-            vertices=14,
-            mat=m_dark,
-        )
+        bh.add_cyl(f"BusCoupler_{idx}", 0.018, 0.056, (px, py, 0.020), m_dark, rotation=(0.0, math.pi / 2.0, rot_z), vertices=14)
 
-    # SW control/combiner unit with blue display panels
-    iso.add_cube("CombinerBox", scale=(0.092, 0.072, 0.064), location=(-0.12, -0.365, 0.042), mat=m_dark, bevel=0.003)
-    iso.add_cube("CombinerTop", scale=(0.060, 0.042, 0.007), location=(-0.12, -0.365, 0.076), mat=m_led, bevel=0.001)
+    # Detailed SW inverter/control box with glowing blue screen, side louvers & pipe taps
+    bx, by = -0.125, -0.365
+    iso.add_cube("CombinerBox", scale=(0.098, 0.076, 0.068), location=(bx, by, 0.044), mat=m_dark, bevel=0.004)
+    iso.add_cube("CombinerBezel", scale=(0.068, 0.050, 0.008), location=(bx, by, 0.079), mat=m_rib, bevel=0.001)
+    iso.add_cube("CombinerScreen", scale=(0.056, 0.038, 0.007), location=(bx, by, 0.082), mat=m_led, bevel=0.001)
+    for li in range(3):
+        iso.add_cube(f"CombLouver_{li}", scale=(0.058, 0.008, 0.006), location=(bx, by - 0.040, 0.028 + li * 0.014), mat=m_spire, bevel=0.001)
+    bh.add_rigid_pipe_segment("CombTap", (bx + 0.048, by, 0.028), (bx + 0.090, by, 0.028), 0.009, m_red, vertices=8)
 
-    # 3. Obsidian collector drum under the dish with recessed crimson-red thermal exhaust slots
-    iso.add_cylinder("CollectorDrum", radius=0.228, depth=0.084, location=(0.0, 0.0, 0.056), vertices=36, mat=m_dark)
-    iso.add_torus("DrumLip", major_radius=0.232, minor_radius=0.010, location=(0.0, 0.0, 0.092), major_segments=36, minor_segments=10, mat=m_dark)
+    # 3. Circular dark turbine plinth + recessed molten-red vent slots + vertical armor ribs + red underglow
+    bh.add_cyl("CollectorDrum", 0.228, 0.084, (0.0, 0.0, 0.058), m_dark, vertices=36)
+    iso.add_torus("DrumLip", major_radius=0.232, minor_radius=0.011, location=(0.0, 0.0, 0.094), major_segments=36, minor_segments=10, mat=m_dark)
     for i in range(14):
         ang = math.radians(i * (360.0 / 14.0))
-        iso.add_cube(
-            f"ThermalSlot_{i}",
-            scale=(0.030, 0.014, 0.013),
-            location=(math.cos(ang) * 0.228, math.sin(ang) * 0.228, 0.062),
-            rotation=(0.0, 0.0, ang + math.pi / 2.0),
-            mat=m_thermal,
-            bevel=0.001,
-        )
+        ca, sa = math.cos(ang), math.sin(ang)
+        iso.add_cube(f"ThermalSlot_{i}", scale=(0.014, 0.032, 0.014), location=(ca * 0.228, sa * 0.228, 0.062), rotation=(0.0, 0.0, ang), mat=m_thermal, bevel=0.001)
+        iso.add_cube(f"DrumRib_{i}", scale=(0.018, 0.010, 0.066), location=(ca * 0.234, sa * 0.234, 0.058), rotation=(0.0, 0.0, ang), mat=m_rib, bevel=0.001)
+    th_d = bpy.data.lights.new("ThermalRedSpill", type="POINT")
+    th_d.color = (1.0, 0.04, 0.008)
+    th_d.energy = 0.12
+    th_d.shadow_soft_size = 0.06
+    th_l = bpy.data.objects.new("ThermalRedSpill", th_d)
+    th_l.location = (0.14, -0.26, 0.055)
+    iso.link_obj(th_l)
 
-    # 4. Wide silver-blue parabolic concentrator dish + crisp glowing cyan focal ring
-    build_parabolic_dish(m_dish, m_rib, m_seam, base_z=0.090)
-    iso.add_torus("DishRim", major_radius=0.348, minor_radius=0.010, location=(0.0, 0.0, 0.202), major_segments=48, minor_segments=10, mat=m_dark)
-    iso.add_torus("FocalRing", major_radius=0.098, minor_radius=0.013, location=(0.0, 0.0, 0.110), major_segments=36, minor_segments=10, mat=m_ring_glow)
-    iso.add_torus("FocalRingInner", major_radius=0.052, minor_radius=0.008, location=(0.0, 0.0, 0.104), major_segments=28, minor_segments=8, mat=m_dark)
+    # 4. Large concave parabolic collector dish + glowing cyan focal ring + bolted center hub
+    build_parabolic_dish(m_dish, m_rib, m_seam, base_z=0.092)
+    iso.add_torus("DishRim", major_radius=0.348, minor_radius=0.011, location=(0.0, 0.0, 0.204), major_segments=48, minor_segments=10, mat=m_dark)
+    iso.add_torus("FocalRing", major_radius=0.098, minor_radius=0.013, location=(0.0, 0.0, 0.112), major_segments=36, minor_segments=10, mat=m_ring_glow)
+    iso.add_torus("FocalRingInner", major_radius=0.054, minor_radius=0.009, location=(0.0, 0.0, 0.106), major_segments=28, minor_segments=8, mat=m_dark)
+    fc_d = bpy.data.lights.new("FocalCyanLight", type="POINT")
+    fc_d.color = (0.28, 0.80, 1.0)
+    fc_d.energy = 0.42
+    fc_d.shadow_soft_size = 0.06
+    fc_l = bpy.data.objects.new("FocalCyanLight", fc_d)
+    fc_l.location = (0.0, 0.0, 0.155)
+    iso.link_obj(fc_l)
 
-    # 5. Slender white-silver focal spire + small crisp amber collector tip (matches guide_structures/solar_plant.png!)
-    iso.add_cylinder("FocalBase", radius=0.030, depth=0.032, location=(0.0, 0.0, 0.114), vertices=18, mat=m_dark)
-    iso.add_cylinder("FocalMast", radius=0.014, depth=0.258, location=(0.0, 0.0, 0.236), vertices=18, mat=m_spire)
-    iso.add_cylinder("FocalCollar", radius=0.024, depth=0.018, location=(0.0, 0.0, 0.340), vertices=18, mat=m_ring_glow)
-    # Sleek small tapered amber beacon tip + thin antenna needle
-    iso.add_cylinder("FocalTip", radius=0.017, depth=0.024, location=(0.0, 0.0, 0.362), vertices=18, mat=m_amber)
-    iso.add_cylinder("FocalNeedle", radius=0.004, depth=0.034, location=(0.0, 0.0, 0.390), vertices=10, mat=m_spire)
+    # 5. Tall crisp white-and-blue central receiver mast with 4 guy-wire struts & amber tip
+    bh.add_bolted_flange("FocalBase", 0.036, 0.026, (0.0, 0.0, 0.114), m_dark, m_spire, bolts=6)
+    bh.add_cyl("FocalMast", 0.015, 0.256, (0.0, 0.0, 0.238), m_spire, vertices=18)
+    for bz in (0.185, 0.255, 0.312):
+        bh.add_cyl(f"MastBlueBand_{bz:.3f}", 0.0175, 0.020, (0.0, 0.0, bz), m_blue_band, vertices=18)
+    bh.add_cyl("FocalCollar", 0.026, 0.018, (0.0, 0.0, 0.342), m_ring_glow, vertices=18)
+    bh.add_cyl("FocalTip", 0.018, 0.026, (0.0, 0.0, 0.364), m_amber, vertices=18)
+    bh.add_cyl("FocalNeedle", 0.004, 0.034, (0.0, 0.0, 0.392), m_spire, vertices=10)
 
-    # 4 razor-thin taut silver guy struts from dish rim to receiver collar
     for i in range(4):
         ang = math.radians(i * 90.0 + 45.0)
         ca, sa = math.cos(ang), math.sin(ang)
-        iso.add_tube_curve(
+        bh.add_rigid_pipe_segment(
             f"GuyStrut_{i}",
-            [
-                (ca * 0.336, sa * 0.336, 0.200),
-                (ca * 0.018, sa * 0.018, 0.342),
-            ],
-            bevel_depth=0.004,
-            mat=m_spire,
-            resolution=4,
+            (ca * 0.336, sa * 0.336, 0.202),
+            (ca * 0.018, sa * 0.018, 0.342),
+            0.0042, m_spire, vertices=6,
         )
 
 
@@ -225,14 +205,14 @@ def main() -> int:
     iso.clear_scene()
     iso.setup_iso_studio(bpy.context.scene, render_size=RENDER_SIZE, samples=CYCLES_SAMPLES)
     build_solar_plant()
-
     FRAMES_DIR.mkdir(parents=True, exist_ok=True)
-    BLEND_OUT.parent.mkdir(parents=True, exist_ok=True)
     out_path = FRAMES_DIR / "frame_00.png"
     bpy.context.scene.render.filepath = str(out_path)
     bpy.ops.render.render(write_still=True)
-    bpy.ops.wm.save_as_mainfile(filepath=str(BLEND_OUT))
-    print(f"Rendered {out_path} and saved {BLEND_OUT}", flush=True)
+    if os.environ.get("OPHD_SINGLE_FRAME", "0") != "1":
+        BLEND_OUT.parent.mkdir(parents=True, exist_ok=True)
+        bpy.ops.wm.save_as_mainfile(filepath=str(BLEND_OUT))
+    print(f"Rendered {out_path}", flush=True)
     return 0
 
 

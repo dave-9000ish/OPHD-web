@@ -226,8 +226,7 @@
       "sprite": "assets/structures/air_shaft.sprite",
       "sharpen": 0.85,
       "alpha_floor": 14,
-      "colors": 256,
-      "guide_ref": "assets/ui/guide_structures/air_shaft.png"
+      "colors": 256
     },
     {
       "id": "air_shaft_ug",
@@ -240,7 +239,8 @@
       "sprite": "assets/structures/air_shaft_ug.sprite",
       "sharpen": 0.85,
       "alpha_floor": 14,
-      "colors": 256
+      "colors": 256,
+      "guide_ref": "assets/ui/guide_structures/air_shaft.png"
     },
     {
       "id": "atmosphere_processor",

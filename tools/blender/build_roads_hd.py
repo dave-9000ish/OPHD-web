@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Calibrated 256x128 HD Blender 4.0 builder for OutpostHD Roads (intact, decayed, destroyed).
+"""Calibrated 256x128 HD Blender 4.0 builder for OutpostHD Roads v2 (intact, decayed, destroyed).
 
-Renders all 15 road shapes (intersection, right, left, 4 bends, 4 diagonals, 4 tees) x 3 wear states
-at 512x512 (bottom half cropped and downscaled to 256x128) using the exact iso_studio.py camera,
-directional sunlight, and gritty industrial asphalt + Mars-dust weathering.
-
-Outputs:
-  - .build/blender_frames/roads_hd/<state>_<variant>.png
+Upgrades from v1:
+  - Seamless edge-mitered straight & diagonal segments flush along x = +-0.502 / y = +-0.502
+    (zero straight<->diagonal sawtooth notch).
+  - Raised segmented concrete curbs with expansion joints + crushed basalt/Mars gravel embankment.
+  - Subtle darkened haul-truck wheel tracks + weathered ochre-amber colony dashes.
+  - All 15 road shapes x 3 wear states = 45 frames rendered into .build/blender_frames/roads_hd/.
 """
 
 from __future__ import annotations
@@ -31,17 +31,23 @@ RENDER_SIZE = int(os.environ.get("OPHD_RENDER_SIZE", "512"))
 CYCLES_SAMPLES = 24
 
 DIR_VEC = {
-    "E": (1.0, 0.0, 0.0),
-    "N": (0.0, 1.0, math.pi * 0.5),
-    "W": (-1.0, 0.0, math.pi),
-    "S": (0.0, -1.0, math.pi * 1.5),
+    "E": (1.0, 0.0),
+    "N": (0.0, 1.0),
+    "W": (-1.0, 0.0),
+    "S": (0.0, -1.0),
 }
 
-ROAD_HALF_W = 0.135
-ROAD_H = 0.010
+# Exact cross-section matching approved v2 mockup
+ROAD_HALF_W = 0.136
+CURB_W = 0.024
+SHOULDER_EXTRA = 0.056
+ROAD_H = 0.008
+CURB_H = 0.015
+SHOULDER_H = 0.0045
+END_R = 0.502
 
 VARIANTS: list[tuple[str, str, tuple[str, ...]]] = [
-    ("intersection", "straight", ("N", "E", "S", "W")),
+    ("intersection", "junction", ("N", "E", "S", "W")),
     ("right", "straight", ("W", "E")),
     ("left", "straight", ("N", "S")),
     ("bend-ne", "bend", ("N", "E")),
@@ -52,16 +58,36 @@ VARIANTS: list[tuple[str, str, tuple[str, ...]]] = [
     ("diagonal-es", "diagonal", ("E", "S")),
     ("diagonal-sw", "diagonal", ("S", "W")),
     ("diagonal-wn", "diagonal", ("W", "N")),
-    ("tee-nes", "straight", ("N", "E", "S")),
-    ("tee-esw", "straight", ("E", "S", "W")),
-    ("tee-swn", "straight", ("S", "W", "N")),
-    ("tee-wne", "straight", ("W", "N", "E")),
+    ("tee-nes", "junction", ("N", "E", "S")),
+    ("tee-esw", "junction", ("E", "S", "W")),
+    ("tee-swn", "junction", ("S", "W", "N")),
+    ("tee-wne", "junction", ("W", "N", "E")),
 ]
 
 
-def make_asphalt_material(state: str) -> bpy.types.Material:
-    """Gritty Factorio-style industrial asphalt with procedural cracks & alpha-cutout rubble for wear states."""
-    mat = bpy.data.materials.new(name=f"mat_road_{state}")
+def try_enable_gpu(scene: bpy.types.Scene) -> str:
+    try:
+        prefs = bpy.context.preferences.addons["cycles"].preferences
+        for dt in ("HIP", "CUDA", "OPTIX", "ONEAPI"):
+            try:
+                prefs.compute_device_type = dt
+                prefs.get_devices()
+                gpu_devs = [d for d in prefs.devices if d.type != "CPU"]
+                if gpu_devs:
+                    for d in prefs.devices:
+                        d.use = (d.type != "CPU")
+                    scene.cycles.device = "GPU"
+                    return f"GPU:{dt} ({[d.name for d in gpu_devs]})"
+            except Exception:
+                continue
+    except Exception:
+        pass
+    scene.cycles.device = "CPU"
+    return "CPU"
+
+
+def make_road_tarmac_mat(state: str) -> bpy.types.Material:
+    mat = bpy.data.materials.new(f"mat_haulway_tarmac_{state}")
     mat.use_nodes = True
     nt = mat.node_tree
     nt.nodes.clear()
@@ -69,154 +95,153 @@ def make_asphalt_material(state: str) -> bpy.types.Material:
     out = nt.nodes.new("ShaderNodeOutputMaterial")
     bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
     tc = nt.nodes.new("ShaderNodeTexCoord")
-    noise_grain = nt.nodes.new("ShaderNodeTexNoise")
-    noise_patch = nt.nodes.new("ShaderNodeTexNoise")
+    grain = nt.nodes.new("ShaderNodeTexNoise")
+    dust_n = nt.nodes.new("ShaderNodeTexNoise")
     vor = nt.nodes.new("ShaderNodeTexVoronoi")
     ramp = nt.nodes.new("ShaderNodeValToRGB")
     bump = nt.nodes.new("ShaderNodeBump")
 
-    noise_grain.inputs["Scale"].default_value = 95.0
-    noise_grain.inputs["Detail"].default_value = 8.0
-    noise_grain.inputs["Roughness"].default_value = 0.78
+    grain.inputs["Scale"].default_value = 140.0
+    grain.inputs["Detail"].default_value = 10.0
+    grain.inputs["Roughness"].default_value = 0.82
 
-    noise_patch.inputs["Scale"].default_value = 14.0
-    noise_patch.inputs["Detail"].default_value = 6.0
-    noise_patch.inputs["Roughness"].default_value = 0.65
+    dust_n.inputs["Scale"].default_value = 11.0 if state == "intact" else 13.0
+    dust_n.inputs["Detail"].default_value = 6.0
+    dust_n.inputs["Roughness"].default_value = 0.68
 
     vor.feature = "DISTANCE_TO_EDGE"
-    vor.inputs["Scale"].default_value = 9.0 if state == "decayed" else 7.5
+    vor.inputs["Scale"].default_value = 12.0 if state == "intact" else (9.5 if state == "decayed" else 7.5)
 
-    ramp.color_ramp.elements[0].position = 0.22
-    ramp.color_ramp.elements[0].color = (0.048, 0.050, 0.058, 1.0)
-    ramp.color_ramp.elements[1].position = 0.80
-    ramp.color_ramp.elements[1].color = (0.125, 0.128, 0.136, 1.0)
+    ramp.color_ramp.elements[0].position = 0.20
+    ramp.color_ramp.elements[0].color = (0.042, 0.040, 0.044, 1.0)
+    ramp.color_ramp.elements[1].position = 0.82
+    ramp.color_ramp.elements[1].color = (0.115, 0.106, 0.102, 1.0)
 
-    bump.inputs["Strength"].default_value = 0.22 if state == "intact" else 0.38
-    bump.inputs["Distance"].default_value = 0.009
+    cr_ramp = nt.nodes.new("ShaderNodeValToRGB")
+    if state == "intact":
+        cr_ramp.color_ramp.elements[0].position = 0.008
+        cr_ramp.color_ramp.elements[0].color = (0.55, 0.55, 0.55, 1.0)
+        cr_ramp.color_ramp.elements[1].position = 0.032
+        cr_ramp.color_ramp.elements[1].color = (0.0, 0.0, 0.0, 1.0)
+    else:
+        cr_ramp.color_ramp.elements[0].position = 0.015
+        cr_ramp.color_ramp.elements[0].color = (0.95, 0.95, 0.95, 1.0)
+        cr_ramp.color_ramp.elements[1].position = 0.068
+        cr_ramp.color_ramp.elements[1].color = (0.0, 0.0, 0.0, 1.0)
 
-    iso.set_input(bsdf, ("Metallic",), 0.06)
-    iso.set_input(bsdf, ("Roughness",), 0.86)
-    iso.set_input(bsdf, ("Specular IOR Level", "Specular"), 0.22)
+    dust_ramp = nt.nodes.new("ShaderNodeValToRGB")
+    dust_ramp.color_ramp.elements[0].position = 0.44 if state == "intact" else 0.30
+    dust_ramp.color_ramp.elements[0].color = (0.08, 0.08, 0.08, 1.0) if state == "intact" else (0.24, 0.24, 0.24, 1.0)
+    dust_ramp.color_ramp.elements[1].position = 0.82
+    dust_ramp.color_ramp.elements[1].color = (0.42, 0.42, 0.42, 1.0) if state == "intact" else (0.62, 0.62, 0.62, 1.0)
 
-    nt.links.new(tc.outputs["Object"], noise_grain.inputs["Vector"])
-    nt.links.new(tc.outputs["Object"], noise_patch.inputs["Vector"])
+    mix_dust = nt.nodes.new("ShaderNodeMix")
+    mix_dust.data_type = "RGBA"
+    d_in = [i for i in mix_dust.inputs if i.type == "RGBA"]
+    d_out = [o for o in mix_dust.outputs if o.type == "RGBA"][0]
+    d_in[1].default_value = (0.21, 0.095, 0.052, 1.0)
+
+    mix_cr = nt.nodes.new("ShaderNodeMix")
+    mix_cr.data_type = "RGBA"
+    c_in = [i for i in mix_cr.inputs if i.type == "RGBA"]
+    c_out = [o for o in mix_cr.outputs if o.type == "RGBA"][0]
+    c_in[1].default_value = (0.05, 0.025, 0.015, 1.0) if state == "intact" else (0.14, 0.062, 0.036, 1.0)
+
+    bump.inputs["Strength"].default_value = 0.36 if state == "intact" else 0.48
+    bump.inputs["Distance"].default_value = 0.010
+
+    iso.set_input(bsdf, ("Metallic",), 0.04)
+    iso.set_input(bsdf, ("Roughness",), 0.92)
+    iso.set_input(bsdf, ("Specular IOR Level", "Specular"), 0.16)
+
+    nt.links.new(tc.outputs["Object"], grain.inputs["Vector"])
+    nt.links.new(tc.outputs["Object"], dust_n.inputs["Vector"])
     nt.links.new(tc.outputs["Object"], vor.inputs["Vector"])
-    nt.links.new(noise_grain.outputs["Fac"], ramp.inputs["Fac"])
-    nt.links.new(noise_grain.outputs["Fac"], bump.inputs["Height"])
+
+    nt.links.new(grain.outputs["Fac"], ramp.inputs["Fac"])
+    nt.links.new(dust_n.outputs["Fac"], dust_ramp.inputs["Fac"])
+    nt.links.new(vor.outputs["Distance"], cr_ramp.inputs["Fac"])
+
+    nt.links.new(dust_ramp.outputs["Color"], mix_dust.inputs["Factor"])
+    nt.links.new(ramp.outputs["Color"], d_in[0])
+    nt.links.new(cr_ramp.outputs["Color"], mix_cr.inputs["Factor"])
+    nt.links.new(d_out, c_in[0])
+    nt.links.new(c_out, bsdf.inputs["Base Color"])
+
+    nt.links.new(grain.outputs["Fac"], bump.inputs["Height"])
     nt.links.new(bump.outputs["Normal"], bsdf.inputs["Normal"])
 
     if state == "intact":
-        # Subtle Mars-dust weathering patches on intact asphalt for cohesion with terrain
-        dust_mix = nt.nodes.new("ShaderNodeMix")
-        dust_mix.data_type = "RGBA"
-        dust_ramp = nt.nodes.new("ShaderNodeValToRGB")
-        dust_ramp.color_ramp.elements[0].position = 0.56
-        dust_ramp.color_ramp.elements[0].color = (0.0, 0.0, 0.0, 1.0)
-        dust_ramp.color_ramp.elements[1].position = 0.86
-        dust_ramp.color_ramp.elements[1].color = (0.24, 0.24, 0.24, 1.0)
-        nt.links.new(noise_patch.outputs["Fac"], dust_ramp.inputs["Fac"])
-        rgba_in = [i for i in dust_mix.inputs if i.type == "RGBA"]
-        rgba_out = [o for o in dust_mix.outputs if o.type == "RGBA"][0]
-        rgba_in[1].default_value = (0.22, 0.11, 0.065, 1.0)
-        nt.links.new(dust_ramp.outputs["Color"], dust_mix.inputs["Factor"])
-        nt.links.new(ramp.outputs["Color"], rgba_in[0])
-        nt.links.new(rgba_out, bsdf.inputs["Base Color"])
         nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
         return mat
 
-    # Decayed & Destroyed: mix Mars dust into cracks AND cut organic potholes/rubble
+    # Decayed / Destroyed: alpha-cutout potholes & rubble chunks
     transp = nt.nodes.new("ShaderNodeBsdfTransparent")
     mix_sh = nt.nodes.new("ShaderNodeMixShader")
-
+    cut_ramp = nt.nodes.new("ShaderNodeValToRGB")
     if state == "decayed":
-        # Dark dusty fracture lines (NOT transparent chicken-wire!) + organic broken-out potholes
-        crack_col_ramp = nt.nodes.new("ShaderNodeValToRGB")
-        crack_col_ramp.color_ramp.elements[0].position = 0.015
-        crack_col_ramp.color_ramp.elements[0].color = (1.0, 1.0, 1.0, 1.0)
-        crack_col_ramp.color_ramp.elements[1].position = 0.065
-        crack_col_ramp.color_ramp.elements[1].color = (0.0, 0.0, 0.0, 1.0)
-        nt.links.new(vor.outputs["Distance"], crack_col_ramp.inputs["Fac"])
-
-        # Mix dark Mars-filled cracks + dusty patches into asphalt color
-        dust_mix = nt.nodes.new("ShaderNodeMix")
-        dust_mix.data_type = "RGBA"
-        dust_mix.inputs["Factor"].default_value = 0.30
-        rgba_in = [i for i in dust_mix.inputs if i.type == "RGBA"]
-        rgba_out = [o for o in dust_mix.outputs if o.type == "RGBA"][0]
-        rgba_in[1].default_value = (0.24, 0.12, 0.07, 1.0)
-        nt.links.new(ramp.outputs["Color"], rgba_in[0])
-
-        crack_mix = nt.nodes.new("ShaderNodeMix")
-        crack_mix.data_type = "RGBA"
-        c_in = [i for i in crack_mix.inputs if i.type == "RGBA"]
-        c_out = [o for o in crack_mix.outputs if o.type == "RGBA"][0]
-        c_in[1].default_value = (0.14, 0.065, 0.038, 1.0)
-        nt.links.new(crack_col_ramp.outputs["Color"], crack_mix.inputs["Factor"])
-        nt.links.new(rgba_out, c_in[0])
-        nt.links.new(c_out, bsdf.inputs["Base Color"])
-
-        # Only sparse organic potholes open through to Mars soil
-        pothole_ramp = nt.nodes.new("ShaderNodeValToRGB")
-        pothole_ramp.color_ramp.elements[0].position = 0.30
-        pothole_ramp.color_ramp.elements[0].color = (0.0, 0.0, 0.0, 1.0)
-        pothole_ramp.color_ramp.elements[1].position = 0.36
-        pothole_ramp.color_ramp.elements[1].color = (1.0, 1.0, 1.0, 1.0)
-        nt.links.new(noise_patch.outputs["Fac"], pothole_ramp.inputs["Fac"])
-        nt.links.new(pothole_ramp.outputs["Color"], mix_sh.inputs["Fac"])
+        cut_ramp.color_ramp.elements[0].position = 0.30
+        cut_ramp.color_ramp.elements[0].color = (0.0, 0.0, 0.0, 1.0)
+        cut_ramp.color_ramp.elements[1].position = 0.37
+        cut_ramp.color_ramp.elements[1].color = (1.0, 1.0, 1.0, 1.0)
     else:
-        # Destroyed: bold scattered broken chunks of dark dusty asphalt rubble
-        rubble_ramp = nt.nodes.new("ShaderNodeValToRGB")
-        rubble_ramp.color_ramp.elements[0].position = 0.49
-        rubble_ramp.color_ramp.elements[0].color = (0.0, 0.0, 0.0, 1.0)
-        rubble_ramp.color_ramp.elements[1].position = 0.54
-        rubble_ramp.color_ramp.elements[1].color = (1.0, 1.0, 1.0, 1.0)
-        nt.links.new(noise_patch.outputs["Fac"], rubble_ramp.inputs["Fac"])
+        cut_ramp.color_ramp.elements[0].position = 0.50
+        cut_ramp.color_ramp.elements[0].color = (0.0, 0.0, 0.0, 1.0)
+        cut_ramp.color_ramp.elements[1].position = 0.56
+        cut_ramp.color_ramp.elements[1].color = (1.0, 1.0, 1.0, 1.0)
 
-        dust_mix = nt.nodes.new("ShaderNodeMix")
-        dust_mix.data_type = "RGBA"
-        dust_mix.inputs["Factor"].default_value = 0.36
-        rgba_in = [i for i in dust_mix.inputs if i.type == "RGBA"]
-        rgba_out = [o for o in dust_mix.outputs if o.type == "RGBA"][0]
-        rgba_in[1].default_value = (0.22, 0.11, 0.06, 1.0)
-        nt.links.new(ramp.outputs["Color"], rgba_in[0])
-        nt.links.new(rgba_out, bsdf.inputs["Base Color"])
-
-        nt.links.new(rubble_ramp.outputs["Color"], mix_sh.inputs["Fac"])
-
+    nt.links.new(dust_n.outputs["Fac"], cut_ramp.inputs["Fac"])
+    nt.links.new(cut_ramp.outputs["Color"], mix_sh.inputs["Fac"])
     nt.links.new(transp.outputs["BSDF"], mix_sh.inputs[1])
     nt.links.new(bsdf.outputs["BSDF"], mix_sh.inputs[2])
     nt.links.new(mix_sh.outputs["Shader"], out.inputs["Surface"])
     return mat
 
 
-def make_paint_material(state: str) -> bpy.types.Material:
-    mat = bpy.data.materials.new(name=f"mat_paint_{state}")
-    mat.use_nodes = True
+def make_curb_mat(state: str) -> bpy.types.Material:
+    dust = 0.38 if state == "intact" else (0.55 if state == "decayed" else 0.68)
+    base = (0.24, 0.22, 0.20) if state == "intact" else (0.20, 0.16, 0.14)
+    return iso.make_metal_material(
+        f"mat_haulway_curb_{state}",
+        base_rgb=base,
+        metallic=0.10,
+        roughness=0.88,
+        noise_scale=68.0,
+        bump_strength=0.30 if state == "intact" else 0.42,
+        color_var=0.24,
+        ao_factor=0.90,
+        dust_factor=dust,
+    )
+
+
+def make_shoulder_mat(state: str) -> bpy.types.Material:
+    mat = iso.make_metal_material(
+        f"mat_haulway_shoulder_{state}",
+        base_rgb=(0.18, 0.095, 0.058),
+        metallic=0.02,
+        roughness=0.96,
+        noise_scale=110.0,
+        bump_strength=0.38,
+        color_var=0.28,
+        ao_factor=0.85,
+        dust_factor=0.45 if state == "intact" else 0.62,
+    )
+    if state != "destroyed":
+        return mat
     nt = mat.node_tree
-    nt.nodes.clear()
-    out = nt.nodes.new("ShaderNodeOutputMaterial")
-    bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
+    out = [n for n in nt.nodes if n.type == "OUTPUT_MATERIAL"][0]
+    bsdf = [n for n in nt.nodes if n.type == "BSDF_PRINCIPLED"][0]
     tc = nt.nodes.new("ShaderNodeTexCoord")
     noise = nt.nodes.new("ShaderNodeTexNoise")
-    noise.inputs["Scale"].default_value = 18.0
+    noise.inputs["Scale"].default_value = 12.0
     noise.inputs["Detail"].default_value = 6.0
-
-    rgb = (0.72, 0.56, 0.06, 1.0) if state == "intact" else (0.56, 0.44, 0.08, 1.0)
-    iso.set_input(bsdf, ("Base Color",), rgb)
-    iso.set_input(bsdf, ("Roughness",), 0.72)
-
-    if state == "intact":
-        nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
-        return mat
-
+    ramp = nt.nodes.new("ShaderNodeValToRGB")
+    ramp.color_ramp.elements[0].position = 0.42
+    ramp.color_ramp.elements[0].color = (0.0, 0.0, 0.0, 1.0)
+    ramp.color_ramp.elements[1].position = 0.50
+    ramp.color_ramp.elements[1].color = (1.0, 1.0, 1.0, 1.0)
     transp = nt.nodes.new("ShaderNodeBsdfTransparent")
     mix_sh = nt.nodes.new("ShaderNodeMixShader")
-    ramp = nt.nodes.new("ShaderNodeValToRGB")
-    lo = 0.44 if state == "decayed" else 0.64
-    ramp.color_ramp.elements[0].position = lo
-    ramp.color_ramp.elements[0].color = (0.0, 0.0, 0.0, 1.0)
-    ramp.color_ramp.elements[1].position = lo + 0.08
-    ramp.color_ramp.elements[1].color = (1.0, 1.0, 1.0, 1.0)
     nt.links.new(tc.outputs["Object"], noise.inputs["Vector"])
     nt.links.new(noise.outputs["Fac"], ramp.inputs["Fac"])
     nt.links.new(ramp.outputs["Color"], mix_sh.inputs["Fac"])
@@ -226,51 +251,97 @@ def make_paint_material(state: str) -> bpy.types.Material:
     return mat
 
 
-def build_ribbon(
+def make_tire_mat() -> bpy.types.Material:
+    return iso.make_metal_material(
+        "mat_haulway_tire",
+        base_rgb=(0.032, 0.030, 0.032),
+        metallic=0.02,
+        roughness=0.95,
+        noise_scale=90.0,
+        bump_strength=0.18,
+        color_var=0.15,
+        ao_factor=0.6,
+        dust_factor=0.16,
+    )
+
+
+def make_weathered_paint_mat(state: str) -> bpy.types.Material:
+    mat = bpy.data.materials.new(f"mat_haulway_paint_{state}")
+    mat.use_nodes = True
+    nt = mat.node_tree
+    nt.nodes.clear()
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    noise = nt.nodes.new("ShaderNodeTexNoise")
+    noise.inputs["Scale"].default_value = 34.0
+    noise.inputs["Detail"].default_value = 7.0
+    noise.inputs["Roughness"].default_value = 0.78
+
+    ramp = nt.nodes.new("ShaderNodeValToRGB")
+    ramp.color_ramp.elements[0].position = 0.28
+    ramp.color_ramp.elements[0].color = (0.28, 0.20, 0.06, 1.0)
+    ramp.color_ramp.elements[1].position = 0.72
+    ramp.color_ramp.elements[1].color = (0.58, 0.42, 0.08, 1.0) if state == "intact" else (0.46, 0.34, 0.08, 1.0)
+
+    iso.set_input(bsdf, ("Roughness",), 0.88)
+    iso.set_input(bsdf, ("Specular IOR Level", "Specular"), 0.14)
+    nt.links.new(tc.outputs["Object"], noise.inputs["Vector"])
+    nt.links.new(noise.outputs["Fac"], ramp.inputs["Fac"])
+    nt.links.new(ramp.outputs["Color"], bsdf.inputs["Base Color"])
+
+    if state == "intact":
+        nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
+        return mat
+
+    transp = nt.nodes.new("ShaderNodeBsdfTransparent")
+    mix_sh = nt.nodes.new("ShaderNodeMixShader")
+    cut = nt.nodes.new("ShaderNodeValToRGB")
+    lo = 0.42 if state == "decayed" else 0.64
+    cut.color_ramp.elements[0].position = lo
+    cut.color_ramp.elements[0].color = (0.0, 0.0, 0.0, 1.0)
+    cut.color_ramp.elements[1].position = lo + 0.09
+    cut.color_ramp.elements[1].color = (1.0, 1.0, 1.0, 1.0)
+    nt.links.new(noise.outputs["Fac"], cut.inputs["Fac"])
+    nt.links.new(cut.outputs["Color"], mix_sh.inputs["Fac"])
+    nt.links.new(transp.outputs["BSDF"], mix_sh.inputs[1])
+    nt.links.new(bsdf.outputs["BSDF"], mix_sh.inputs[2])
+    nt.links.new(mix_sh.outputs["Shader"], out.inputs["Surface"])
+    return mat
+
+
+def build_swept_profile(
     name: str,
-    centerline: list[tuple[float, float]],
-    half_w: float,
-    height: float,
-    z_base: float,
+    rings_xy: list[tuple[tuple[float, float], tuple[float, float]]],
     mat: bpy.types.Material,
+    z_bot: float,
+    z_top: float,
+    bevel_frac: float = 0.08,
+    cap_ends: bool = False,
 ) -> bpy.types.Object:
-    """Extrude a beveled flat asphalt ribbon along a 2D XY centerline."""
     bm = bmesh.new()
-    n_pts = len(centerline)
-    # 4-vertex cross-section per centerline point: outer-left bottom, inner-left top, inner-right top, outer-right bottom
-    bevel = min(0.016, half_w * 0.25)
-    rings: list[list[bmesh.types.BMVert]] = []
+    v_rings = []
+    for (lx, ly), (rx, ry) in rings_xy:
+        dx, dy = rx - lx, ry - ly
+        ilx = lx + dx * bevel_frac
+        ily = ly + dy * bevel_frac
+        irx = rx - dx * bevel_frac
+        iry = ry - dy * bevel_frac
+        v_rings.append([
+            bm.verts.new((lx, ly, z_bot)),
+            bm.verts.new((ilx, ily, z_top)),
+            bm.verts.new((irx, iry, z_top)),
+            bm.verts.new((rx, ry, z_bot)),
+        ])
 
-    for i, (px, py) in enumerate(centerline):
-        if i == 0:
-            tx, ty = centerline[1][0] - px, centerline[1][1] - py
-        elif i == n_pts - 1:
-            tx, ty = px - centerline[i - 1][0], py - centerline[i - 1][1]
-        else:
-            tx, ty = centerline[i + 1][0] - centerline[i - 1][0], centerline[i + 1][1] - centerline[i - 1][1]
-        tlen = math.hypot(tx, ty) or 1.0
-        tx /= tlen
-        ty /= tlen
-        rx, ry = -ty, tx
-
-        profile = [
-            (-half_w, z_base),
-            (-(half_w - bevel), z_base + height),
-            ((half_w - bevel), z_base + height),
-            (half_w, z_base),
-        ]
-        rings.append([bm.verts.new((px + rx * u, py + ry * u, z)) for u, z in profile])
-
-    for i in range(n_pts - 1):
-        a = rings[i]
-        b = rings[i + 1]
+    for i in range(len(v_rings) - 1):
+        a, b = v_rings[i], v_rings[i + 1]
         for k in range(3):
             bm.faces.new((a[k], a[k + 1], b[k + 1], b[k]))
-        # Bottom face
         bm.faces.new((a[3], a[0], b[0], b[3]))
-
-    bm.faces.new(list(reversed(rings[0])))
-    bm.faces.new(rings[-1])
+    if cap_ends:
+        bm.faces.new(list(reversed(v_rings[0])))
+        bm.faces.new(v_rings[-1])
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
 
     mesh = bpy.data.meshes.new(f"{name}Mesh")
@@ -282,43 +353,242 @@ def build_ribbon(
     return obj
 
 
-def add_dashed_centerline(
+def oriented_edge_station(
+    d_name: str, w: float, right_xy: tuple[float, float], r: float = END_R
+) -> tuple[tuple[float, float], tuple[float, float]]:
+    dx, dy = DIR_VEC[d_name]
+    px, py = -dy, dx
+    cx, cy = dx * r, dy * r
+    p_a = (cx - px * w, cy - py * w)
+    p_b = (cx + px * w, cy + py * w)
+    if (p_b[0] - p_a[0]) * right_xy[0] + (p_b[1] - p_a[1]) * right_xy[1] < 0:
+        return p_b, p_a
+    return p_a, p_b
+
+
+def lerp_station(s0, s1, t):
+    return (
+        (s0[0][0] + (s1[0][0] - s0[0][0]) * t, s0[0][1] + (s1[0][1] - s0[0][1]) * t),
+        (s0[1][0] + (s1[1][0] - s0[1][0]) * t, s0[1][1] + (s1[1][1] - s0[1][1]) * t),
+    )
+
+
+def sub_band(st, f0: float, f1: float):
+    (lx, ly), (rx, ry) = st
+    return (
+        (lx + (rx - lx) * f0, ly + (ry - ly) * f0),
+        (lx + (rx - lx) * f1, ly + (ry - ly) * f1),
+    )
+
+
+def add_station_road(
     prefix: str,
-    centerline: list[tuple[float, float]],
-    mat_paint: bpy.types.Material,
-    dash_len: float = 0.068,
-    gap_len: float = 0.068,
-    z_top: float = ROAD_H + 0.002,
+    stations_road: list[tuple[tuple[float, float], tuple[float, float]]],
+    stations_sh: list[tuple[tuple[float, float], tuple[float, float]]],
+    mats: dict[str, bpy.types.Material],
+    state: str,
+    n_curb_segs: int = 5,
     skip_center_r: float = 0.0,
 ) -> None:
+    cf = CURB_W / (ROAD_HALF_W * 2.0)
+
+    build_swept_profile(f"{prefix}_Shoulder", stations_sh, mats["shoulder"], 0.0, SHOULDER_H, bevel_frac=0.22, cap_ends=False)
+    build_swept_profile(
+        f"{prefix}_Tarmac",
+        [sub_band(s, cf * 0.5, 1.0 - cf * 0.5) for s in stations_road],
+        mats["tarmac"],
+        0.0,
+        ROAD_H,
+        bevel_frac=0.04,
+        cap_ends=False,
+    )
+
+    if state != "destroyed":
+        for t_idx, (u0, u1) in enumerate(((0.24, 0.36), (0.64, 0.76))):
+            build_swept_profile(
+                f"{prefix}_Tire_{t_idx}",
+                [sub_band(s, u0, u1) for s in stations_road],
+                mats["tire"],
+                ROAD_H - 0.0005,
+                ROAD_H + 0.0007,
+                bevel_frac=0.15,
+                cap_ends=False,
+            )
+
+    # Segmented raised concrete curbs along the swept polyline
+    # Compute cumulative length of centerline
+    centers = [((s[0][0] + s[1][0]) * 0.5, (s[0][1] + s[1][1]) * 0.5) for s in stations_road]
     cum = [0.0]
-    for i in range(1, len(centerline)):
-        cum.append(cum[-1] + math.hypot(centerline[i][0] - centerline[i - 1][0], centerline[i][1] - centerline[i - 1][1]))
-    total = cum[-1]
-    step = dash_len + gap_len
-    s = gap_len * 0.5
-    idx = 0
-    while s + dash_len * 0.5 < total:
-        sc = s + dash_len * 0.5
-        for j in range(1, len(centerline)):
-            if cum[j] >= sc:
+    for i in range(1, len(centers)):
+        cum.append(cum[-1] + math.hypot(centers[i][0] - centers[i - 1][0], centers[i][1] - centers[i - 1][1]))
+    tot = cum[-1]
+
+    def sample_station(dist: float):
+        if dist <= 0.0:
+            return stations_road[0]
+        if dist >= tot:
+            return stations_road[-1]
+        for j in range(1, len(cum)):
+            if cum[j] >= dist:
                 seg = max(1e-6, cum[j] - cum[j - 1])
-                frac = (sc - cum[j - 1]) / seg
-                px = centerline[j - 1][0] + (centerline[j][0] - centerline[j - 1][0]) * frac
-                py = centerline[j - 1][1] + (centerline[j][1] - centerline[j - 1][1]) * frac
-                if skip_center_r <= 0.0 or math.hypot(px, py) > skip_center_r:
-                    ang = math.atan2(centerline[j][1] - centerline[j - 1][1], centerline[j][0] - centerline[j - 1][0])
-                    iso.add_cube(
-                        f"{prefix}_Dash_{idx}",
-                        scale=(dash_len, 0.015, 0.003),
-                        location=(px, py, z_top),
-                        rotation=(0.0, 0.0, ang),
-                        mat=mat_paint,
-                        bevel=0.0,
-                    )
-                break
-        s += step
-        idx += 1
+                return lerp_station(stations_road[j - 1], stations_road[j], (dist - cum[j - 1]) / seg)
+        return stations_road[-1]
+
+    for side_idx, (f0, f1) in enumerate(((0.0, cf), (1.0 - cf, 1.0))):
+        for k in range(n_curb_segs):
+            # Destroyed roads lose some curb blocks cleanly
+            if state == "destroyed" and (k + side_idx) % 2 == 1:
+                continue
+            d0 = (k / n_curb_segs) * tot + (0.008 if k > 0 else 0.0)
+            d1 = ((k + 1) / n_curb_segs) * tot - (0.008 if k < n_curb_segs - 1 else 0.0)
+            seg_rings = [sub_band(sample_station(d0), f0, f1)]
+            for j in range(1, len(cum) - 1):
+                if d0 < cum[j] < d1:
+                    seg_rings.append(sub_band(stations_road[j], f0, f1))
+            seg_rings.append(sub_band(sample_station(d1), f0, f1))
+            curb_h = CURB_H if state != "destroyed" else CURB_H * (0.68 if k % 2 == 0 else 0.90)
+            build_swept_profile(
+                f"{prefix}_Curb_{side_idx}_{k}",
+                seg_rings,
+                mats["curb"],
+                0.0,
+                curb_h,
+                bevel_frac=0.18,
+                cap_ends=(0 < k < n_curb_segs - 1),
+            )
+
+    # Dashed weathered ochre-amber centerline
+    n_dash = max(2, int(round(tot / 0.145)))
+    for k in range(n_dash):
+        dc = ((k + 0.5) / n_dash) * tot
+        st_c = sample_station(dc)
+        st_a = sample_station(max(0.0, dc - 0.01))
+        st_b = sample_station(min(tot, dc + 0.01))
+        px = (st_c[0][0] + st_c[1][0]) * 0.5
+        py = (st_c[0][1] + st_c[1][1]) * 0.5
+        if skip_center_r > 0.0 and math.hypot(px, py) <= skip_center_r:
+            continue
+        ax = (st_a[0][0] + st_a[1][0]) * 0.5
+        ay = (st_a[0][1] + st_a[1][1]) * 0.5
+        bx = (st_b[0][0] + st_b[1][0]) * 0.5
+        by = (st_b[0][1] + st_b[1][1]) * 0.5
+        ang = math.atan2(by - ay, bx - ax)
+        iso.add_cube(
+            f"{prefix}_Dash_{k}",
+            scale=(0.058, 0.013, 0.0022),
+            location=(px, py, ROAD_H + 0.0012),
+            rotation=(0.0, 0.0, ang),
+            mat=mats["paint"],
+            bevel=0.0,
+        )
+
+
+def build_straight_or_diag(d_from: str, d_to: str, mats: dict[str, bpy.types.Material], state: str) -> None:
+    fx, fy = DIR_VEC[d_from]
+    tx, ty = DIR_VEC[d_to]
+    vx, vy = tx - fx, ty - fy
+    vlen = math.hypot(vx, vy) or 1.0
+    right_xy = (vy / vlen, -vx / vlen)
+
+    st0 = oriented_edge_station(d_from, ROAD_HALF_W, right_xy)
+    st1 = oriented_edge_station(d_to, ROAD_HALF_W, right_xy)
+    sh0 = oriented_edge_station(d_from, ROAD_HALF_W + SHOULDER_EXTRA, right_xy)
+    sh1 = oriented_edge_station(d_to, ROAD_HALF_W + SHOULDER_EXTRA, right_xy)
+    n_segs = 5 if (abs(fx + tx) < 0.01 and abs(fy + ty) < 0.01) else 4
+    add_station_road("Seg", [st0, st1], [sh0, sh1], mats, state, n_curb_segs=n_segs)
+
+
+def build_bend(d_from: str, d_to: str, mats: dict[str, bpy.types.Material], state: str) -> None:
+    ax, ay = DIR_VEC[d_from]
+    bx, by = DIR_VEC[d_to]
+    elbow_r = 0.28
+    cx, cy = (ax + bx) * elbow_r, (ay + by) * elbow_r
+
+    pts: list[tuple[float, float]] = [(ax * END_R, ay * END_R), (ax * elbow_r, ay * elbow_r)]
+    n_arc = 14
+    for k in range(1, n_arc):
+        th = (math.pi * 0.5) * (k / n_arc)
+        vx = -bx * math.cos(th) - ax * math.sin(th)
+        vy = -by * math.cos(th) - ay * math.sin(th)
+        pts.append((cx + vx * elbow_r, cy + vy * elbow_r))
+    pts.extend([(bx * elbow_r, by * elbow_r), (bx * END_R, by * END_R)])
+
+    def make_stations(half_w: float):
+        sts = []
+        n = len(pts)
+        for i, (px, py) in enumerate(pts):
+            if i == 0:
+                tx, ty = pts[1][0] - px, pts[1][1] - py
+            elif i == n - 1:
+                tx, ty = px - pts[i - 1][0], py - pts[i - 1][1]
+            else:
+                tx, ty = pts[i + 1][0] - pts[i - 1][0], pts[i + 1][1] - pts[i - 1][1]
+            tlen = math.hypot(tx, ty) or 1.0
+            rx, ry = ty / tlen, -tx / tlen
+            sts.append(((px - rx * half_w, py - ry * half_w), (px + rx * half_w, py + ry * half_w)))
+        return sts
+
+    add_station_road("Bend", make_stations(ROAD_HALF_W), make_stations(ROAD_HALF_W + SHOULDER_EXTRA), mats, state, n_curb_segs=5)
+
+
+def build_junction(dirs: tuple[str, ...], mats: dict[str, bpy.types.Material], state: str) -> None:
+    sh_hw = ROAD_HALF_W + SHOULDER_EXTRA
+    # Central shoulder pad & tarmac pad (slight Z bump on pad avoids coplanar Z-fighting)
+    iso.add_cube(
+        "JctShoulderPad",
+        scale=(sh_hw * 2.0, sh_hw * 2.0, SHOULDER_H),
+        location=(0.0, 0.0, SHOULDER_H * 0.5),
+        mat=mats["shoulder"],
+        bevel=0.004,
+    )
+    iso.add_cube(
+        "JctTarmacPad",
+        scale=(ROAD_HALF_W * 2.0, ROAD_HALF_W * 2.0, ROAD_H + 0.0004),
+        location=(0.0, 0.0, (ROAD_H + 0.0004) * 0.5),
+        mat=mats["tarmac"],
+        bevel=0.002,
+    )
+
+    # Junction safety box markings (subtle weathered ochre)
+    box_r = ROAD_HALF_W * 0.78
+    for side_ang in (0.0, 90.0, 180.0, 270.0):
+        rad = math.radians(side_ang)
+        iso.add_cube(
+            f"JctBox_{int(side_ang)}",
+            scale=(0.012, box_r * 2.0, 0.0022),
+            location=(math.cos(rad) * box_r, math.sin(rad) * box_r, ROAD_H + 0.0014),
+            rotation=(0.0, 0.0, rad),
+            mat=mats["paint"],
+            bevel=0.0,
+        )
+
+    # Continuous back curb closing the unconnected 4th side on Tees
+    for d_name, (dx, dy) in DIR_VEC.items():
+        if d_name in dirs:
+            continue
+        px, py = -dy, dx
+        hw = ROAD_HALF_W
+        cx, cy = dx * (ROAD_HALF_W - CURB_W * 0.5), dy * (ROAD_HALF_W - CURB_W * 0.5)
+        ang = math.atan2(py, px)
+        iso.add_cube(
+            f"BackCurb_{d_name}",
+            scale=(hw * 2.0, CURB_W, CURB_H),
+            location=(cx, cy, CURB_H * 0.5),
+            rotation=(0.0, 0.0, ang),
+            mat=mats["curb"],
+            bevel=0.002,
+        )
+
+    # Build each arm from just inside the central pad to END_R (flush on tile edge)
+    start_r = ROAD_HALF_W - 0.004
+    for d_name in dirs:
+        dx, dy = DIR_VEC[d_name]
+        right_xy = (dy, -dx)
+        st_end = oriented_edge_station(d_name, ROAD_HALF_W, right_xy, r=END_R)
+        st_in = oriented_edge_station(d_name, ROAD_HALF_W, right_xy, r=start_r)
+        sh_end = oriented_edge_station(d_name, sh_hw, right_xy, r=END_R)
+        sh_in = oriented_edge_station(d_name, sh_hw, right_xy, r=start_r)
+        add_station_road(f"Arm_{d_name}", [st_in, st_end], [sh_in, sh_end], mats, state, n_curb_segs=2, skip_center_r=ROAD_HALF_W * 0.92)
 
 
 def clear_road_geometry() -> None:
@@ -327,100 +597,37 @@ def clear_road_geometry() -> None:
             bpy.data.objects.remove(obj, do_unlink=True)
 
 
-def build_road_variant(
-    kind: str,
-    dirs: tuple[str, ...],
-    m_road: bpy.types.Material,
-    m_paint: bpy.types.Material,
-) -> None:
-    end_r = 0.502
-
-    if kind == "diagonal":
-        # Clean straight diagonal road connecting adjacent edge midpoints (matches road_diagonals.png!)
-        ax, ay, _ = DIR_VEC[dirs[0]]
-        bx, by, _ = DIR_VEC[dirs[1]]
-        p0 = (ax * end_r, ay * end_r)
-        p1 = (bx * end_r, by * end_r)
-        # Slightly extend ends by 0.02 along direction? No — exact mitered cut at tile edge!
-        pts = [p0, ((p0[0] + p1[0]) * 0.5, (p0[1] + p1[1]) * 0.5), p1]
-        build_ribbon("DiagRoad", pts, ROAD_HALF_W * 0.92, ROAD_H, 0.0, m_road)
-        add_dashed_centerline("Diag", pts, m_paint, dash_len=0.055, gap_len=0.055)
-        return
-
-    if kind == "bend":
-        ax, ay, _ = DIR_VEC[dirs[0]]
-        bx, by, _ = DIR_VEC[dirs[1]]
-        elbow_r = 0.30
-        cx, cy = (ax + bx) * elbow_r, (ay + by) * elbow_r
-        pts: list[tuple[float, float]] = [(ax * end_r, ay * end_r), (ax * elbow_r, ay * elbow_r)]
-        n_arc = 14
-        for k in range(1, n_arc):
-            th = (math.pi * 0.5) * (k / n_arc)
-            vx = -bx * math.cos(th) - ax * math.sin(th)
-            vy = -by * math.cos(th) - ay * math.sin(th)
-            pts.append((cx + vx * elbow_r, cy + vy * elbow_r))
-        pts.extend([(bx * elbow_r, by * elbow_r), (bx * end_r, by * end_r)])
-        build_ribbon("BendRoad", pts, ROAD_HALF_W, ROAD_H, 0.0, m_road)
-        add_dashed_centerline("Bend", pts, m_paint, dash_len=0.058, gap_len=0.058)
-        return
-
-    # Straight, Tee, or 4-way Intersection
-    is_junction = len(dirs) >= 3
-    if is_junction:
-        # Central square junction pad (raised by 0.0005 above arms to guarantee zero Cycles Z-fighting)
-        iso.add_cube(
-            "JunctionPad",
-            scale=(ROAD_HALF_W * 2.0, ROAD_HALF_W * 2.0, ROAD_H + 0.0005),
-            location=(0.0, 0.0, (ROAD_H + 0.0005) * 0.5),
-            mat=m_road,
-            bevel=0.002,
-        )
-        # Yellow safety box markings around the junction square matching data/structures/roads.png
-        box_r = ROAD_HALF_W * 0.86
-        for side_ang in (0.0, 90.0, 180.0, 270.0):
-            rad = math.radians(side_ang)
-            iso.add_cube(
-                f"BoxLine_{int(side_ang)}",
-                scale=(0.014, box_r * 2.0, 0.003),
-                location=(math.cos(rad) * box_r, math.sin(rad) * box_r, ROAD_H + 0.002),
-                rotation=(0.0, 0.0, rad),
-                mat=m_paint,
-                bevel=0.0,
-            )
-
-    for d_name in dirs:
-        dx, dy, _ = DIR_VEC[d_name]
-        # Start each arm cleanly outside the central JunctionPad to prevent coplanar Z-fighting in Cycles!
-        start_r = (ROAD_HALF_W - 0.004) if is_junction else 0.0
-        pts = [(dx * start_r, dy * start_r), (dx * end_r, dy * end_r)]
-        build_ribbon(f"Arm_{d_name}", pts, ROAD_HALF_W, ROAD_H, 0.0, m_road)
-        add_dashed_centerline(
-            f"Arm_{d_name}",
-            [(0.0, 0.0), (dx * end_r, dy * end_r)],
-            m_paint,
-            dash_len=0.060,
-            gap_len=0.062,
-            skip_center_r=ROAD_HALF_W * 1.05 if is_junction else 0.0,
-        )
-
-
 def main() -> int:
     iso.clear_scene()
-    iso.setup_iso_studio(bpy.context.scene, render_size=RENDER_SIZE, samples=CYCLES_SAMPLES)
+    scene = bpy.context.scene
+    iso.setup_iso_studio(scene, render_size=RENDER_SIZE, samples=CYCLES_SAMPLES)
+    dev_info = try_enable_gpu(scene)
+    print(f"CYCLES_DEVICE={dev_info}", flush=True)
 
+    m_tire = make_tire_mat()
     FRAMES_DIR.mkdir(parents=True, exist_ok=True)
     for state in ("intact", "decayed", "destroyed"):
-        m_road = make_asphalt_material(state)
-        m_paint = make_paint_material(state)
+        mats = {
+            "tarmac": make_road_tarmac_mat(state),
+            "curb": make_curb_mat(state),
+            "shoulder": make_shoulder_mat(state),
+            "tire": m_tire,
+            "paint": make_weathered_paint_mat(state),
+        }
         for v_name, kind, dirs in VARIANTS:
             clear_road_geometry()
-            build_road_variant(kind, dirs, m_road, m_paint)
+            if kind in ("straight", "diagonal"):
+                build_straight_or_diag(dirs[0], dirs[1], mats, state)
+            elif kind == "bend":
+                build_bend(dirs[0], dirs[1], mats, state)
+            else:
+                build_junction(dirs, mats, state)
             out_path = FRAMES_DIR / f"{state}_{v_name}.png"
-            bpy.context.scene.render.filepath = str(out_path)
+            scene.render.filepath = str(out_path)
             bpy.ops.render.render(write_still=True)
-            print(f"Rendered {out_path}", flush=True)
+            print(f"Rendered {out_path.name}", flush=True)
 
-    print("All 45 HD road frames rendered successfully.", flush=True)
+    print("All 45 HD road v2 frames rendered successfully.", flush=True)
     return 0
 
 
