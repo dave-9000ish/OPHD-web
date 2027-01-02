@@ -663,6 +663,26 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 		}
 	};
 
+	const bool isHdTerraformOverlay = mTerraformOverlay.has_value()
+		&& (mTerraformOverlay->size().y >= TileDrawSize.y * 28);
+	const auto drawTerraformOverlayCell = [&](NAS2D::Point<int> pos1x, NAS2D::Point<int> pos2x, int col, int row, NAS2D::Color colTint)
+	{
+		if (isHdTerraformOverlay)
+		{
+			constexpr float sf = 2.0f;
+			const auto cellSize = TileDrawSize * 2;
+			const int localCol = col & 7;
+			const int localRow = row * 2 + (col >> 3);
+			renderer.setOrthoProjection({{activeOrtho.position.x * sf, activeOrtho.position.y * sf}, activeOrtho.size * sf});
+			renderer.drawSubImage(*mTerraformOverlay, pos2x, NAS2D::Rectangle{{localCol * cellSize.x, localRow * cellSize.y}, cellSize}, colTint);
+			renderer.setOrthoProjection(activeOrtho);
+		}
+		else
+		{
+			renderer.drawSubImage(*mTerraformOverlay, pos1x, NAS2D::Rectangle{{col * TileDrawSize.x, row * TileDrawSize.y}, TileDrawSize}, colTint);
+		}
+	};
+
 	const auto drawSeamlessTerrain = [&](NAS2D::Point<int> tilePosition, NAS2D::Vector<int> offset, const Tile& tile, NAS2D::Point<int> position, NAS2D::Color tint)
 	{
 		if (!isSeamlessSheet)
@@ -724,14 +744,13 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 
 			if (hasTerraform && terrainIdx >= 1 && isTileWet(tilePosition.x, tilePosition.y))
 			{
-				const int cellX = (ty * 4 + tx) * TileDrawSize.x;
-				renderer.drawSubImage(*mTerraformOverlay, position, NAS2D::Rectangle{{cellX, 0}, TileDrawSize}, tint);
+				drawTerraformOverlayCell(position, pos2x, ty * 4 + tx, 0, tint);
 
 				const auto isDryNb = [&](int px, int py) -> bool { return !isTileWet(px, py); };
 				const int dryMask = buildHydroMask(isDryNb);
 				if (dryMask != 0)
 				{
-					renderer.drawSubImage(*mTerraformOverlay, position, NAS2D::Rectangle{{dryMask * TileDrawSize.x, TileDrawSize.y}, TileDrawSize}, tint);
+					drawTerraformOverlayCell(position, pos2x, dryMask, 1, tint);
 				}
 
 				// Vertical retaining walls are drawn in a dedicated post-terrain pass below
@@ -824,21 +843,20 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 					// Crisp rugged boreal tundra replaces bare rock on green non-dozed tiles
 					if (terrainIdx >= 1 && mTerraformBiomassPct > 5.0f)
 					{
-						const int cellX = (ty * 4 + tx) * TileDrawSize.x;
 						if (isTileGreen(tilePosition.x, tilePosition.y))
 						{
 							const float fd = mHydrology.floraDensity(tilePosition.x, tilePosition.y, mTerraformBiomassPct);
 							float baseAlpha = 205.0f + fd * 50.0f;
 							if (terrainIdx == 2)
 							{
-								baseAlpha = 150.0f + fd * 62.0f;
+								baseAlpha = 135.0f + fd * 60.0f;
 							}
 							else if (terrainIdx == 3)
 							{
-								baseAlpha = 85.0f + fd * 55.0f;
+								baseAlpha = 75.0f + fd * 55.0f;
 							}
 							const NAS2D::Color btint{tint.red, tint.green, tint.blue, static_cast<uint8_t>(std::clamp(baseAlpha, 0.0f, 255.0f))};
-							renderer.drawSubImage(*mTerraformOverlay, position, NAS2D::Rectangle{{cellX, 3 * TileDrawSize.y}, TileDrawSize}, btint);
+							drawTerraformOverlayCell(position, pos2x, ty * 4 + tx, 3, btint);
 						}
 						else
 						{
@@ -846,7 +864,7 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 							if (greenMask != 0)
 							{
 								const NAS2D::Color btint{tint.red, tint.green, tint.blue, 232};
-								renderer.drawSubImage(*mTerraformOverlay, position, NAS2D::Rectangle{{greenMask * TileDrawSize.x, 4 * TileDrawSize.y}, TileDrawSize}, btint);
+								drawTerraformOverlayCell(position, pos2x, greenMask, 4, btint);
 							}
 						}
 
@@ -869,25 +887,25 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 							if (wetMask != 0)
 							{
 								const int shoreRow = (terrainIdx == 0 && mTerraformOverlay->size().y >= TileDrawSize.y * 6) ? 5 : 2;
-								renderer.drawSubImage(*mTerraformOverlay, position, NAS2D::Rectangle{{wetMask * TileDrawSize.x, shoreRow * TileDrawSize.y}, TileDrawSize}, tint);
+								drawTerraformOverlayCell(position, pos2x, wetMask, shoreRow, tint);
 							}
 							if (terrainIdx == 0 && mTerraformOverlay->size().y >= TileDrawSize.y * 7)
 							{
 								if (isTileWet(tilePosition.x + 1, tilePosition.y + 1))
 								{
-									renderer.drawSubImage(*mTerraformOverlay, position, NAS2D::Rectangle{{4 * TileDrawSize.x, 6 * TileDrawSize.y}, TileDrawSize}, tint);
+									drawTerraformOverlayCell(position, pos2x, 4, 6, tint);
 								}
 								if (isTileWet(tilePosition.x - 1, tilePosition.y + 1))
 								{
-									renderer.drawSubImage(*mTerraformOverlay, position, NAS2D::Rectangle{{5 * TileDrawSize.x, 6 * TileDrawSize.y}, TileDrawSize}, tint);
+									drawTerraformOverlayCell(position, pos2x, 5, 6, tint);
 								}
 								if (isTileWet(tilePosition.x + 1, tilePosition.y - 1))
 								{
-									renderer.drawSubImage(*mTerraformOverlay, position, NAS2D::Rectangle{{6 * TileDrawSize.x, 6 * TileDrawSize.y}, TileDrawSize}, tint);
+									drawTerraformOverlayCell(position, pos2x, 6, 6, tint);
 								}
 								if (isTileWet(tilePosition.x - 1, tilePosition.y - 1))
 								{
-									renderer.drawSubImage(*mTerraformOverlay, position, NAS2D::Rectangle{{7 * TileDrawSize.x, 6 * TileDrawSize.y}, TileDrawSize}, tint);
+									drawTerraformOverlayCell(position, pos2x, 7, 6, tint);
 								}
 							}
 						}
@@ -967,7 +985,7 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 				const auto offset = tilePosition - viewRect.position;
 				const auto position = mOriginPixelPosition - TileDrawOffset + NAS2D::Vector{(offset.x - offset.y) * TileSize.x / 2, (offset.x + offset.y) * TileSize.y / 2};
 				const bool isTileHighlighted = tilePosition == mMouseTilePosition;
-				renderer.drawSubImage(*mTerraformOverlay, position, NAS2D::Rectangle{{vWallMask * TileDrawSize.x, 6 * TileDrawSize.y}, TileDrawSize}, terrainColor(tile, isTileHighlighted));
+				drawTerraformOverlayCell(position, tilePositionScaled(offset, 2), vWallMask, 6, terrainColor(tile, isTileHighlighted));
 			}
 		}
 	}
@@ -1051,7 +1069,7 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 						if (wetNb(0, -1)) { wetMask |= 8; }
 						if (wetMask != 0)
 						{
-							renderer.drawSubImage(*mTerraformOverlay, position, NAS2D::Rectangle{{wetMask * TileDrawSize.x, 5 * TileDrawSize.y}, TileDrawSize}, terrainColor(tile, isTileHighlighted));
+							drawTerraformOverlayCell(position, tilePositionScaled(offset, 2), wetMask, 5, terrainColor(tile, isTileHighlighted));
 						}
 					}
 					drawStructureEffects(renderer, *structure, position, tilePosition, tSec, mShowIntegrityBars, mAmbientEffects);
@@ -1083,7 +1101,18 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 						const int jx = static_cast<int>((h >> 4u) % 11u) - 5;
 						const int jy = static_cast<int>((h >> 9u) % 5u) - 2;
 						const NAS2D::Point<int> buoyPos{position.x + 32 + jx, position.y + 4 + jy};
-						renderer.drawSubImage(*mTerraformBuoys, buoyPos, NAS2D::Rectangle<int>{{slot * 64, 0}, {64, 64}});
+						const bool isHdBuoySheet = (mTerraformBuoys->size().x >= 256 && mTerraformBuoys->size().y >= 128);
+						if (isHdBuoySheet)
+						{
+							constexpr float sf = 2.0f;
+							renderer.setOrthoProjection({{activeOrtho.position.x * sf, activeOrtho.position.y * sf}, activeOrtho.size * sf});
+							renderer.drawSubImage(*mTerraformBuoys, tilePositionScaled(offset, 2) + NAS2D::Vector{(32 + jx) * 2, (4 + jy) * 2}, NAS2D::Rectangle<int>{{slot * 128, 0}, {128, 128}});
+							renderer.setOrthoProjection(activeOrtho);
+						}
+						else
+						{
+							renderer.drawSubImage(*mTerraformBuoys, buoyPos, NAS2D::Rectangle<int>{{slot * 64, 0}, {64, 64}});
+						}
 						if (mAmbientEffects)
 						{
 							const double blink = std::fmod(tSec * 0.8 + static_cast<double>(h & 63u) * 0.1, 2.0);
@@ -1101,49 +1130,68 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 					// against v81's true vertical retaining walls. Keep only the vertical watchtower bastion on SE+SW corners?
 					// Disabled entirely for v82 for a 100% clean, unified seawall perimeter.
 				}
-				else if (mTerraformProps.has_value() && tIdx >= 1 && tIdx <= 3 && (mTerraformBiomassPct >= 18.0f || nearWater))
+				else if (mTerraformProps.has_value() && tIdx >= 1 && tIdx <= 3 && (mTerraformBiomassPct >= 15.0f || nearWater))
 				{
 					const bool isFullTileCanopySheet = (mTerraformProps->size().x >= 1024 && mTerraformProps->size().y >= 80);
-					const bool isGreen = (mTerraformBiomassPct >= 18.0f) && mHydrology.isGreen(tilePosition.x, tilePosition.y, mTerraformBiomassPct);
+					const bool isGreen = (mTerraformBiomassPct >= 15.0f) && mHydrology.isGreen(tilePosition.x, tilePosition.y, mTerraformBiomassPct);
 					const float fd = isGreen ? mHydrology.floraDensity(tilePosition.x, tilePosition.y, mTerraformBiomassPct) : 0.0f;
 
-					// Coarse 3x3 grove pockets so dense pine forests cluster organically with breathing clearings
+					// Coarse 3x3 grove pockets so dense boreal forests cluster organically with breathing clearings
 					const uint32_t gx = static_cast<uint32_t>(tilePosition.x >= 0 ? tilePosition.x / 3 : (tilePosition.x - 2) / 3);
 					const uint32_t gy = static_cast<uint32_t>(tilePosition.y >= 0 ? tilePosition.y / 3 : (tilePosition.y - 2) / 3);
 					const uint32_t groveHash = ((gx * 73856093u) ^ (gy * 19349663u)) % 100u;
-					const bool inGrove = (groveHash < 58u);
+					const bool inGrove = (groveHash < 62u);
 
 					if (isFullTileCanopySheet)
 					{
 						int slot = -1;
-						if (nearWater && roll < 38u)
+						if (nearWater && roll < 36u)
 						{
-							slot = 6 + static_cast<int>(h & 1u); // Slots 6-7: jagged coastal Mars rock outcrops
+							slot = 6 + static_cast<int>(h & 1u); // Slots 6-7: sculpted coastal basalt/ironstone outcrops
 						}
-						else if (isGreen && tIdx == 3 && roll < 28u)
+						else if (isGreen && tIdx == 3 && roll < 32u)
 						{
 							slot = ((h & 1u) == 0u) ? 0 : 6; // Canyon pioneer scrub or rock outcrop
 						}
 						else if (isGreen && tIdx <= 2)
 						{
-							if (mTerraformBiomassPct >= 70.0f && fd > 0.56f && inGrove && roll < 68u)
+							if (mTerraformBiomassPct >= 60.0f && fd > 0.42f && (inGrove ? roll < 76u : roll < 44u))
 							{
-								slot = 4 + static_cast<int>(h & 1u); // Slots 4-5: dense -> mature boreal forest
+								slot = 4 + static_cast<int>(h & 1u); // Slots 4-5: dense -> mature boreal spruce/larch/birch forest
 							}
-							else if (mTerraformBiomassPct >= 45.0f && fd > 0.34f && (inGrove ? roll < 66u : roll < 32u))
+							else if (mTerraformBiomassPct >= 35.0f && fd > 0.24f && (inGrove ? roll < 70u : roll < 40u))
 							{
-								slot = 2 + static_cast<int>(h & 1u); // Slots 2-3: sparse pines -> mixed woodland
+								slot = 2 + static_cast<int>(h & 1u); // Slots 2-3: Bristlecone Pine, Siberian Larch & Silver Birch
 							}
-							else if (mTerraformBiomassPct >= 20.0f && roll < 52u)
+							else if (mTerraformBiomassPct >= 15.0f && roll < 56u)
 							{
-								slot = static_cast<int>(h & 1u); // Slots 0-1: pioneer scrub -> saplings
+								slot = static_cast<int>(h & 1u); // Slots 0-1: Dwarf Arctic Willow & Dwarf Birch/Krummholz
 							}
 						}
 
 						if (slot >= 0)
 						{
-							const NAS2D::Point<int> canopyPos{position.x, position.y - 16};
-							renderer.drawSubImage(*mTerraformProps, canopyPos, NAS2D::Rectangle<int>{{slot * 128, 0}, {128, 80}});
+							const bool isHd256CanopySheet = (mTerraformProps->size().x >= 2048 && mTerraformProps->size().y >= 256);
+							const bool isHdCanopySheet = (mTerraformProps->size().x >= 2048 && mTerraformProps->size().y >= 160);
+							if (isHd256CanopySheet)
+							{
+								constexpr float sf = 2.0f;
+								renderer.setOrthoProjection({{activeOrtho.position.x * sf, activeOrtho.position.y * sf}, activeOrtho.size * sf});
+								renderer.drawSubImage(*mTerraformProps, tilePositionScaled(offset, 2) + NAS2D::Vector{0, -128}, NAS2D::Rectangle<int>{{slot * 256, 0}, {256, 256}});
+								renderer.setOrthoProjection(activeOrtho);
+							}
+							else if (isHdCanopySheet)
+							{
+								constexpr float sf = 2.0f;
+								renderer.setOrthoProjection({{activeOrtho.position.x * sf, activeOrtho.position.y * sf}, activeOrtho.size * sf});
+								renderer.drawSubImage(*mTerraformProps, tilePositionScaled(offset, 2) + NAS2D::Vector{0, -32}, NAS2D::Rectangle<int>{{slot * 256, 0}, {256, 160}});
+								renderer.setOrthoProjection(activeOrtho);
+							}
+							else
+							{
+								const NAS2D::Point<int> canopyPos{position.x, position.y - 16};
+								renderer.drawSubImage(*mTerraformProps, canopyPos, NAS2D::Rectangle<int>{{slot * 128, 0}, {128, 80}});
+							}
 						}
 					}
 				}

@@ -59,7 +59,7 @@ SEAWALL_REF_PATH = REPO_ROOT / "tools" / "seawall_ref_sheet.jpg"
 
 COLS = 16
 ROWS = 7
-GRID_N = 256
+GRID_N = 512
 
 # Exact measured grid of tools/terraform_ref_sheet.jpg (2000x1500, 6x6 isometric diamonds)
 REF_W = 2000.0
@@ -130,7 +130,7 @@ def grade_rgb(r: float, g: float, b: float, planet: str) -> Tuple[float, float, 
     return (clamp(r, 0.0, 255.0), clamp(g, 0.0, 255.0), clamp(b, 0.0, 255.0))
 
 
-def unwarp_ref_diamond(ref_im: Image.Image, col: int, row: int, size: int = 128) -> List[List[Tuple[float, float, float]]]:
+def unwarp_ref_diamond(ref_im: Image.Image, col: int, row: int, size: int = 256) -> List[List[Tuple[float, float, float]]]:
     """Un-warp an isometric diamond interior from the reference sheet into a flat square patch."""
     cx, cy = ref_center(col, row)
     # Inset safely inside the 161.5x79.5 diamond so zero black border pixels leak in
@@ -184,15 +184,15 @@ def synthesize_toroidal_256(
         ]
         aligned.append(ap)
 
-    # Accumulate a 4x4 jittered toroidal grid of 116x116 overlapping crops across 256x256
+    # Accumulate a 4x4 jittered toroidal grid of 232x232 overlapping crops across 512x512
     n = GRID_N
     acc_r = [[0.0] * n for _ in range(n)]
     acc_g = [[0.0] * n for _ in range(n)]
     acc_b = [[0.0] * n for _ in range(n)]
     acc_w = [[0.0] * n for _ in range(n)]
 
-    crop_w = 116
-    stride = 64  # 4 * 64 = 256; 52px generous overlap on all sides
+    crop_w = min(psize - 8, 232)
+    stride = n // 4  # 128 on 512x512; generous overlap on all sides
     for gy in range(4):
         for gx in range(4):
             cell_id = gy * 4 + gx
@@ -200,10 +200,10 @@ def synthesize_toroidal_256(
             p = aligned[p_idx]
             flip_x = hash2(gx, gy, seed + 31) > 0.5
             flip_y = allow_flip_y and (hash2(gx, gy, seed + 47) > 0.5)
-            ox = int(hash2(gx, gy, seed + 61) * (psize - crop_w))
-            oy = int(hash2(gx, gy, seed + 79) * (psize - crop_w))
-            jx = int((hash2(gx, gy, seed + 97) - 0.5) * 18.0)
-            jy = int((hash2(gx, gy, seed + 113) - 0.5) * 18.0)
+            ox = int(hash2(gx, gy, seed + 61) * max(1, psize - crop_w))
+            oy = int(hash2(gx, gy, seed + 79) * max(1, psize - crop_w))
+            jx = int((hash2(gx, gy, seed + 97) - 0.5) * 32.0)
+            jy = int((hash2(gx, gy, seed + 113) - 0.5) * 32.0)
             base_x = (gx * stride + jx) % n
             base_y = (gy * stride + jy) % n
 
@@ -229,14 +229,19 @@ def synthesize_toroidal_256(
                     acc_b[dy][dx] += b * w
                     acc_w[dy][dx] += w
 
-    # Convert to Pillow Image for crisp post-blend micro-sharpening, then color-grade
+    # Convert to Pillow Image for crisp post-blend micro-sharpening, then color-grade + 2x grit
     im = Image.new("RGB", (n, n))
     px = im.load()
     for y in range(n):
         for x in range(n):
             w = max(acc_w[y][x], 1e-5)
             r, g, b = grade_rgb(acc_r[y][x] / w, acc_g[y][x] / w, acc_b[y][x] / w, planet)
-            px[x, y] = (int(r), int(g), int(b))
+            grit = (hash2(x, y, seed + 991) - 0.5) * 10.0
+            px[x, y] = (
+                int(clamp(r + grit, 0.0, 255.0)),
+                int(clamp(g + grit, 0.0, 255.0)),
+                int(clamp(b + grit, 0.0, 255.0)),
+            )
 
     if sharpen_pct > 0:
         im = im.filter(ImageFilter.UnsharpMask(radius=0.8, percent=sharpen_pct, threshold=2))
@@ -263,16 +268,18 @@ def extract_beach_texture_64(ref_im: Image.Image, planet: str) -> List[List[Tupl
     if not samples:
         samples = [grade_rgb(148.0, 104.0, 72.0, planet)]
 
-    # Sort by luminance so we can sample coherently via periodic fBm -> crisp gravel grain!
+    # Sort by luminance so we can sample coherently via periodic fBm -> crisp 128x128 gravel grain!
     samples.sort(key=lambda c: 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2])
     m = len(samples)
-    grid = [[(0.0, 0.0, 0.0)] * 64 for _ in range(64)]
-    for y in range(64):
-        for x in range(64):
-            u, v = x / 64.0, y / 64.0
+    bn = 128
+    grid = [[(0.0, 0.0, 0.0)] * bn for _ in range(bn)]
+    for y in range(bn):
+        for x in range(bn):
+            u, v = x / float(bn), y / float(bn)
             n1 = periodic_fbm(u, v, base_period=4, octaves=3, seed=911, domain_scale=1.0)
             n2 = periodic_fbm(u, v, base_period=16, octaves=2, seed=977, domain_scale=1.0)
-            idx = int(clamp(n1 * 0.55 + n2 * 0.45, 0.02, 0.98) * (m - 1))
+            n3 = hash2(x, y, 1021)
+            idx = int(clamp(n1 * 0.45 + n2 * 0.40 + n3 * 0.15, 0.02, 0.98) * (m - 1))
             grid[y][x] = samples[idx]
     return grid
 
@@ -341,8 +348,9 @@ def build_shallow_shelf_row(
                     continue
                 u, v = screen_to_uv(px, py)
                 cu, cv = clamp(u), clamp(v)
-                warp = periodic_fbm(cu, cv, base_period=3, octaves=3, seed=seed + mask * 17, domain_scale=1.0)
-                af = edge_blend_alpha(cu, cv, mask, fade=0.48, warp=warp)
+                # Constant seed across all 16 bitmasks so shelf contours match across tile edges
+                warp = periodic_fbm(cu, cv, base_period=3, octaves=3, seed=seed + 419, domain_scale=1.0)
+                af = edge_blend_alpha(cu, cv, mask, fade=0.56, warp=warp)
                 # Taper softly near non-masked edges so adjacent wet tiles never show a hard seam
                 open_taper = 1.0
                 if not (mask & 1):
@@ -373,15 +381,17 @@ def build_shallow_shelf_row(
                     ao = 0.56 + 0.44 * (d_back / 0.16)
                     col = (col[0] * ao, col[1] * ao, col[2] * ao)
 
-                # Sparse gritty surf flecks right along waterline
-                if af > 0.72:
+                # Subtle, calm translucent surf mist right along waterline (no repeating barcode stamps)
+                if af > 0.84:
                     _, ed = periodic_worley(cu, cv, 14, pts_spray, 1.0)
-                    grit = periodic_fbm(cu, cv, base_period=18, octaves=2, seed=seed + 547, domain_scale=1.0)
-                    fleck = smoothstep(0.60, 0.86, grit * 0.7 + (1.0 - ed) * 0.4)
-                    if fleck > 0.14:
-                        st = fleck * smoothstep(0.72, 0.92, af) * 0.58
+                    grit = periodic_fbm(cu, cv, base_period=20, octaves=2, seed=seed + 547, domain_scale=1.0)
+                    fleck = smoothstep(0.68, 0.92, grit * 0.72 + (1.0 - ed) * 0.35)
+                    if fleck > 0.16:
+                        st = fleck * smoothstep(0.84, 0.97, af) * 0.22
                         col = lerp_rgb(col, pal["spray"], st)
-                        alpha = max(alpha, 195.0 + st * 48.0)
+                        alpha = max(alpha, 168.0 + st * 22.0)
+
+                alpha = min(alpha, 190.0)
 
                 px_out[x_off + px, y_off + py] = (
                     int(clamp(col[0], 0.0, 255.0)),
@@ -425,12 +435,13 @@ def build_wet_shore_row(
                     d = min(d, 1.0 - cv)
                 if mask & 8:
                     d = min(d, cv)
-                warp = periodic_fbm(cu, cv, base_period=4, octaves=3, seed=seed + 601 + mask * 19, domain_scale=1.0)
+                # Constant seed across all 16 bitmasks so beach curves continue seamlessly across tile borders
+                warp = periodic_fbm(cu, cv, base_period=4, octaves=3, seed=seed + 601, domain_scale=1.0)
                 pebble = periodic_fbm(cu, cv, base_period=20, octaves=2, seed=seed + 631, domain_scale=1.0)
-                dw = d + (warp - 0.5) * 0.17 * smoothstep(0.0, 0.10, d)
+                dw = d + (warp - 0.5) * 0.28 * smoothstep(0.0, 0.14, d) + (pebble - 0.5) * 0.08 * smoothstep(0.0, 0.10, d)
 
-                bx = int(cu * 63) % 64
-                by = int(cv * 63) % 64
+                bx = int(cu * 127) % 128
+                by = int(cv * 127) % 128
                 beach_col = beach_64[by][bx]
 
                 if dw < 0.12:
@@ -497,9 +508,10 @@ def build_tundra_edge_row(
                     continue
                 u, v = screen_to_uv(px, py)
                 cu, cv = clamp(u), clamp(v)
-                warp = periodic_fbm(cu, cv, base_period=4, octaves=3, seed=seed + 733 + mask * 13, domain_scale=1.0)
+                # Constant seed across all 16 bitmasks so tundra encroachment is continuous across tile borders
+                warp = periodic_fbm(cu, cv, base_period=4, octaves=3, seed=seed + 733, domain_scale=1.0)
                 cracks = periodic_fbm(cu, cv, base_period=14, octaves=2, seed=seed + 769, domain_scale=1.0)
-                af = edge_blend_alpha(cu, cv, mask, fade=0.52, warp=warp * 0.72 + cracks * 0.28)
+                af = edge_blend_alpha(cu, cv, mask, fade=0.60, warp=warp * 0.72 + cracks * 0.28)
                 alpha = int(clamp(af * 236.0, 0.0, 255.0))
                 if alpha <= 0:
                     continue
@@ -604,7 +616,7 @@ def build_seawall_row(
         earth_lip = (60.0, 56.0, 54.0)
 
     deck_w = 0.145  # Identical uniform concrete walkway width on ALL 4 sides (SE, SW, NW, NE)
-    wall_px = 14    # True vertical screen-space wall drop height on water tile (in pixels)
+    wall_px = 28    # True 2x HD vertical screen-space wall drop height on water tile (in pixels)
 
     def eval_deck(td: float, tangent: float, noise: float) -> Tuple[float, float, float, float]:
         # td in [0, 1]: 0 = outer water-side edge, 1 = inner land-side edge
@@ -621,6 +633,26 @@ def build_seawall_row(
             if post or (0.18 <= td <= 0.25):
                 col = lerp_rgb(col, rail_col, 0.80 if post else 0.50)
         return (col[0], col[1], col[2], 255.0)
+
+    # Load hero 3D Blender Cycles seawall renders if present (from tools/blender/build_seawalls_hd.py)
+    sw_dir = REPO_ROOT / ".build" / "blender_frames" / "seawalls" / planet
+    if sw_dir.is_dir() and (sw_dir / "deck_01.png").is_file():
+        for mask in range(1, 16):
+            dp = sw_dir / f"deck_{mask:02d}.png"
+            if dp.is_file():
+                sheet.paste(Image.open(dp).convert("RGBA"), (mask * CELL_W, y_deck))
+                apply_rgb_edge_bleed(sheet, mask, row_idx, radius=2)
+        for wmask in (1, 2, 3):
+            vp = sw_dir / f"vwall_{wmask}.png"
+            if vp.is_file():
+                sheet.paste(Image.open(vp).convert("RGBA"), (wmask * CELL_W, y_wall))
+                apply_rgb_edge_bleed(sheet, wmask, row_idx + 1, radius=2)
+        for c_col in (4, 5, 6, 7):
+            cp = sw_dir / f"corner_{c_col}.png"
+            if cp.is_file():
+                sheet.paste(Image.open(cp).convert("RGBA"), (c_col * CELL_W, y_wall))
+                apply_rgb_edge_bleed(sheet, c_col, row_idx + 1, radius=2)
+        return
 
     # ---- Row 5: Uniform flat concrete coping deck on Dozed tiles ----
     for mask in range(16):
@@ -676,14 +708,14 @@ def build_seawall_row(
         rib = wall_lit_rib if is_lit_face else wall_shd_rib
         shd = wall_lit_shd if is_lit_face else wall_shd_dark
 
-        if dy == 0:
+        if dy <= 1:
             # Crisp dark overhang shadow line right underneath the concrete deck lip
             return (int(shd[0] * 0.72), int(shd[1] * 0.72), int(shd[2] * 0.72), 255)
-        if dy >= wall_px - 2:
+        if dy >= wall_px - 4:
             # Dark wet waterline footing + subtle surf fleck
-            t = (wall_px - 1 - dy) / 2.0
+            t = (wall_px - 1 - dy) / 4.0
             col = lerp_rgb(foot_col, shd, t * 0.55)
-            if dy == wall_px - 1 and noise > 0.54:
+            if dy >= wall_px - 2 and noise > 0.54:
                 col = lerp_rgb(col, foam_col, (noise - 0.54) * 1.45)
             return (int(col[0]), int(col[1]), int(col[2]), 255)
 
@@ -700,9 +732,9 @@ def build_seawall_row(
         else:
             # Recessed concrete bay + horizontal pipe/utility ledge mid-wall
             col = lerp_rgb(base, shd, vh * 0.38 + clamp((grime - 0.42) * 0.35))
-            if dy in (6, 7):
-                col = lerp_rgb(pipe_col, rib, 0.38 if dy == 6 else 0.05)
-            elif dy == 8:
+            if dy in (12, 13, 14):
+                col = lerp_rgb(pipe_col, rib, 0.38 if dy == 12 else 0.05)
+            elif dy in (15, 16):
                 col = lerp_rgb(col, shd, 0.62)
 
         grain = 0.90 + noise * 0.20
@@ -711,22 +743,22 @@ def build_seawall_row(
     for wmask in (1, 2, 3):
         cell = Image.new("RGBA", (CELL_W, CELL_H), (0, 0, 0, 0))
         cpx = cell.load()
-        # NW edge (x in 0..63): water tile's left-top edge facing an upper-left Dozed tile (SE sunlit wall)
+        # NW edge (x in 0..127): water tile's left-top edge facing an upper-left Dozed tile (SE sunlit wall)
         if wmask & 1:
-            for px in range(0, 64):
-                tx = px / 63.0
-                y_top = int(round(36.0 - tx * 27.5))
+            for px in range(0, 128):
+                tx = px / 127.0
+                y_top = int(round(73.0 - tx * 55.0))
                 for dy in range(wall_px):
                     py = y_top + dy
                     if 0 <= py < CELL_H:
                         n = periodic_fbm(tx, dy / float(wall_px), base_period=8, octaves=2, seed=seed + 1011, domain_scale=1.0)
                         g = periodic_fbm(tx, dy / float(wall_px), base_period=4, octaves=2, seed=seed + 1049, domain_scale=1.0)
                         cpx[px, py] = eval_vertical_wall(dy, tx, True, n, g)
-        # NE edge (x in 64..127): water tile's right-top edge facing an upper-right Dozed tile (SW shadowed wall)
+        # NE edge (x in 128..255): water tile's right-top edge facing an upper-right Dozed tile (SW shadowed wall)
         if wmask & 2:
-            for px in range(64, 128):
-                tx = (px - 64) / 63.0
-                y_top = int(round(8.5 + tx * 27.5))
+            for px in range(128, 256):
+                tx = (px - 128) / 127.0
+                y_top = int(round(18.0 + tx * 55.0))
                 for dy in range(wall_px):
                     py = y_top + dy
                     if 0 <= py < CELL_H:
@@ -736,11 +768,11 @@ def build_seawall_row(
         # Crisp vertical corner pillar seam where NW and NE walls meet inside a water nook
         if wmask == 3:
             for dy in range(wall_px):
-                py = 9 + dy
+                py = 18 + dy
                 if 0 <= py < CELL_H:
                     c = lerp_rgb(wall_lit_rib, wall_shd_rib, 0.5)
-                    cpx[63, py] = (int(c[0]), int(c[1]), int(c[2]), 255)
-                    cpx[64, py] = (int(wall_shd_dark[0] * 0.9), int(wall_shd_dark[1] * 0.9), int(wall_shd_dark[2] * 0.9), 255)
+                    cpx[127, py] = (int(c[0]), int(c[1]), int(c[2]), 255)
+                    cpx[128, py] = (int(wall_shd_dark[0] * 0.9), int(wall_shd_dark[1] * 0.9), int(wall_shd_dark[2] * 0.9), 255)
 
         sheet.paste(cell, (wmask * CELL_W, y_wall))
         apply_rgb_edge_bleed(sheet, wmask, row_idx + 1, radius=3)
@@ -881,63 +913,96 @@ def build_seawall_accents_sheet(seawall_im: Image.Image, planet: str, seed: int)
     return sheet
 
 
-def build_canopy_props_sheet(ref_im: Image.Image, planet: str, seed: int) -> Image.Image:
-    """Build 1024x80 (8x1 of 128x80) feathered reforestation canopies (0-5) + coastal rocks (6-7).
+def _cleanup_floating_islands(cell: Image.Image, min_area: int = 120) -> Image.Image:
+    """Remove small disconnected floating rock/foliage islands caused by neighbor bleed."""
+    w, h = cell.size
+    px = cell.load()
+    visited = [[False] * w for _ in range(h)]
+    from collections import deque
 
-    In each 128x80 cell, OPHD's 128x55 diamond sits at y in [25, 79] (center (63.5, 52.0)),
-    giving 25px of headroom at the top for conifer treetops extending over behind-tiles.
+    for sy in range(h):
+        for sx in range(w):
+            if visited[sy][sx] or px[sx, sy][3] < 24:
+                continue
+            q = deque([(sx, sy)])
+            visited[sy][sx] = True
+            comp = []
+            cx_sum = cy_sum = 0
+            while q:
+                x, y = q.popleft()
+                comp.append((x, y))
+                cx_sum += x
+                cy_sum += y
+                for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+                    nx, ny = x + dx, y + dy
+                    if 0 <= nx < w and 0 <= ny < h and not visited[ny][nx] and px[nx, ny][3] >= 24:
+                        visited[ny][nx] = True
+                        q.append((nx, ny))
+            area = len(comp)
+            cy_avg = cy_sum / float(area)
+            cx_avg = cx_sum / float(area)
+            # Remove tiny specks or islands outside the central diamond footprint
+            a_c = abs(cx_avg - 127.5) / 128.0
+            b_c = abs(cy_avg - 104.0) / 55.0
+            if area < min_area or (area < 900 and (a_c + b_c) > 0.96):
+                for x, y in comp:
+                    px[x, y] = (0, 0, 0, 0)
+    return cell
+
+
+def build_canopy_props_sheet(ref_im: Image.Image, planet: str, seed: int) -> Image.Image:
+    """Build true 2x HD 2048x160 (8x1 of 256x160) feathered reforestation canopies (0-5) + coastal rocks (6-7).
+
+    In each 256x160 cell, OPHD's 256x110 diamond sits at y in [50, 159] (center (127.0, 104.0)),
+    giving 50px of headroom at the top for conifer treetops extending over behind-tiles.
     """
-    sheet = Image.new("RGBA", (8 * 128, 80), (0, 0, 0, 0))
+    sheet = Image.new("RGBA", (8 * 256, 160), (0, 0, 0, 0))
     rw, rh = ref_im.size
     rpx = ref_im.load()
 
-    # Render at 2x supersampling (256x160) then LANCZOS downsample to 128x80 for razor-sharp foliage
     ss_w, ss_h = 256, 160
 
     def extract_forest_slot(col: int) -> Image.Image:
         cx_src, cy_src = ref_center(col, 3)
         hi = Image.new("RGBA", (ss_w, ss_h), (0, 0, 0, 0))
         hpx = hi.load()
-        # Slightly softer inward feather on early scrub stages so they melt invisibly onto meadow
         f_lo = 0.09 if col <= 1 else 0.05
         f_hi = 0.34 if col <= 1 else 0.24
 
         for dy in range(ss_h):
-            # Map supersampled pixel to canonical 128x80 coordinate
             cy_d = (dy + 0.5) * 0.5
             b = (cy_d - 52.0) / 27.5
             sy = cy_src + b * REF_RY
             for dx in range(ss_w):
                 cx_d = (dx + 0.5) * 0.5
                 a = (cx_d - 63.5) / 64.0
+                if abs(a) > 0.94:
+                    continue
                 sx = cx_src + a * REF_RX
 
                 r, g, b_ch = bilinear_rgb(rpx, rw, rh, sx, sy)
                 lum = max(r, g, b_ch)
                 d_norm = abs(a) + abs(b)
+                u = 0.5 + 0.5 * (a + b)
+                v = 0.5 + 0.5 * (b - a)
 
                 if d_norm > 1.035:
-                    # Only conifer treetops protruding well above the upper diamond border
-                    if cy_d > 48.0 or lum <= 14.0 or g < r * 0.88:
+                    # Only conifer treetops protruding cleanly above THIS diamond's top V
+                    if cy_d > 46.0 or abs(a) > 0.86 or lum <= 14.0 or g < r * 0.88:
                         continue
                     af = smoothstep(14.0, 32.0, lum)
-                    # Un-premultiply dark JPEG black background so needle tips have zero black fringe
                     inv = 1.0 / max(af, 0.34)
                     r = min(255.0, r * inv)
                     g = min(255.0, g * inv)
                     b_ch = min(255.0, b_ch * inv)
                 else:
-                    u = 0.5 + 0.5 * (a + b)
-                    v = 0.5 + 0.5 * (b - a)
                     edge_dist = min(u, 1.0 - u, v, 1.0 - v)
                     warp = periodic_fbm(clamp(u), clamp(v), base_period=5, octaves=2, seed=seed + col * 41, domain_scale=1.0)
                     ground_a = smoothstep(f_lo, f_hi, edge_dist + (warp - 0.5) * 0.08)
 
-                    # Keep tall conifer crowns near upper diamond rim opaque while softly dissolving flat floor
                     af = ground_a
-                    if col >= 2 and cy_d < 44.0 and (u < 0.24 or v < 0.24) and lum > 16.0:
-                        # Conifer needles are darker & greener than bare ground/grass edge
-                        if g >= r * 1.02 and lum < 84.0:
+                    if col >= 2 and cy_d < 56.0 and (0.02 < u < 0.34 or 0.02 < v < 0.34) and lum > 14.0:
+                        if g >= r * 0.96 and lum < 96.0:
                             af = max(af, smoothstep(14.0, 28.0, lum))
 
                     if af <= 0.01:
@@ -950,9 +1015,9 @@ def build_canopy_props_sheet(ref_im: Image.Image, planet: str, seed: int) -> Ima
                 gr, gg, gb = grade_rgb(r, g, b_ch, planet)
                 hpx[dx, dy] = (int(gr), int(gg), int(gb), int(clamp(af * 255.0, 0.0, 255.0)))
 
-        cell = hi.resize((128, 80), Image.Resampling.LANCZOS)
-        r_c, g_c, b_c, a_c = cell.split()
-        rgb_s = Image.merge("RGB", (r_c, g_c, b_c)).filter(ImageFilter.UnsharpMask(radius=0.7, percent=85, threshold=2))
+        hi = _cleanup_floating_islands(hi, min_area=140)
+        r_c, g_c, b_c, a_c = hi.split()
+        rgb_s = Image.merge("RGB", (r_c, g_c, b_c)).filter(ImageFilter.UnsharpMask(radius=0.8, percent=85, threshold=2))
         r2, g2, b2 = rgb_s.split()
         return Image.merge("RGBA", (r2, g2, b2, a_c))
 
@@ -968,20 +1033,22 @@ def build_canopy_props_sheet(ref_im: Image.Image, planet: str, seed: int) -> Ima
             for dx in range(ss_w):
                 cx_d = (dx + 0.5) * 0.5
                 a = (cx_d - 63.5) / 64.0
+                if abs(a) > 0.94:
+                    continue
                 sx = cx_src + a * REF_RX
 
                 r, g, b_ch = bilinear_rgb(rpx, rw, rh, sx, sy)
                 lum = max(r, g, b_ch)
                 d_norm = abs(a) + abs(b)
+                u = 0.5 + 0.5 * (a + b)
+                v = 0.5 + 0.5 * (b - a)
 
-                # Cut out blue lake water (where blue approaches/exceeds red)
                 rock_keep = smoothstep(6.0, 26.0, r - b_ch)
                 if rock_keep <= 0.01 or lum <= 14.0:
                     continue
 
-                if d_norm > 1.04:
-                    # Only tall jagged rock peaks rising visibly above the upper diamond edge
-                    if cy_d > 48.0 or r < g + 10.0:
+                if d_norm > 1.03:
+                    if cy_d > 46.0 or abs(a) > 0.84 or r < g + 10.0:
                         continue
                     af = smoothstep(16.0, 36.0, lum) * rock_keep
                     inv = 1.0 / max(af, 0.36)
@@ -989,8 +1056,6 @@ def build_canopy_props_sheet(ref_im: Image.Image, planet: str, seed: int) -> Ima
                     g = min(255.0, g * inv)
                     b_ch = min(255.0, b_ch * inv)
                 else:
-                    u = 0.5 + 0.5 * (a + b)
-                    v = 0.5 + 0.5 * (b - a)
                     edge_dist = min(u, 1.0 - u, v, 1.0 - v)
                     warp = periodic_fbm(clamp(u), clamp(v), base_period=5, octaves=2, seed=seed + col * 59, domain_scale=1.0)
                     ground_a = smoothstep(0.08, 0.28, edge_dist + (warp - 0.5) * 0.08)
@@ -1001,18 +1066,18 @@ def build_canopy_props_sheet(ref_im: Image.Image, planet: str, seed: int) -> Ima
                 gr, gg, gb = grade_rgb(r, g, b_ch, planet)
                 hpx[dx, dy] = (int(gr), int(gg), int(gb), int(clamp(af * 255.0, 0.0, 255.0)))
 
-        cell = hi.resize((128, 80), Image.Resampling.LANCZOS)
-        r_c, g_c, b_c, a_c = cell.split()
-        rgb_s = Image.merge("RGB", (r_c, g_c, b_c)).filter(ImageFilter.UnsharpMask(radius=0.7, percent=95, threshold=2))
+        hi = _cleanup_floating_islands(hi, min_area=160)
+        r_c, g_c, b_c, a_c = hi.split()
+        rgb_s = Image.merge("RGB", (r_c, g_c, b_c)).filter(ImageFilter.UnsharpMask(radius=0.8, percent=95, threshold=2))
         r2, g2, b2 = rgb_s.split()
         return Image.merge("RGBA", (r2, g2, b2, a_c))
 
     for col in range(6):
-        sheet.alpha_composite(extract_forest_slot(col), (col * 128, 0))
+        sheet.alpha_composite(extract_forest_slot(col), (col * 256, 0))
     for idx, col in enumerate((4, 5)):
-        sheet.alpha_composite(extract_coastal_rock_slot(col), ((6 + idx) * 128, 0))
+        sheet.alpha_composite(extract_coastal_rock_slot(col), ((6 + idx) * 256, 0))
 
-    return sheet
+    return sheet.quantize(colors=256, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE)
 
 
 def build_planet_assets(
@@ -1042,17 +1107,29 @@ def build_planet_assets(
     build_tundra_edge_row(sheet, 4, tundra_rgba, dmask, seed)
     build_seawall_row(sheet, 5, seawall_im, planet, dmask, seed)
 
-    props_sheet = build_canopy_props_sheet(ref_im, planet, seed)
-    accents_sheet = build_seawall_accents_sheet(seawall_im, planet, seed)
-    return sheet, props_sheet, accents_sheet
+    # Keep hero 3D Blender Cycles tree/rock prop sheet generated by build_terraform_trees.py
+    props_path = ASSETS / "tsets_hd" / f"terraform_props_{planet}.png"
+    props_sheet = Image.open(props_path).convert("RGBA") if props_path.is_file() else build_canopy_props_sheet(ref_im, planet, seed)
+
+    # Repack logical 16x7 (4096x896) -> single 8x14 (2048x1792) WebGL-safe atlas (<= 2048x2048)
+    packed = Image.new("RGBA", (8 * CELL_W, ROWS * 2 * CELL_H), (0, 0, 0, 0))
+    for r in range(ROWS):
+        for c in range(COLS):
+            cell = sheet.crop((c * CELL_W, r * CELL_H, (c + 1) * CELL_W, (r + 1) * CELL_H))
+            dc = c & 7
+            dr = r * 2 + (c >> 3)
+            packed.paste(cell, (dc * CELL_W, dr * CELL_H))
+
+    packed_q = packed.quantize(colors=256, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE)
+    return packed_q, props_sheet, None
 
 
 def render_preview(preview_path: Path) -> None:
-    """Render a 14x14 100%-scale Mars composite with real OPHD structures, seawalls, water, buoys & canopies."""
-    base_sheet = Image.open(ASSETS / "tsets_hd" / "mars.png").convert("RGBA")
+    """Render a 14x14 true 2x HD Mars composite with real HD structures, seawalls, water, buoys & canopies."""
+    from build_terrain_tilesets import load_stitched_sheet
+    base_sheet = load_stitched_sheet(ASSETS / "tsets_hd" / "mars.png")
     tf_sheet = Image.open(ASSETS / "tsets_hd" / "terraform_mars.png").convert("RGBA")
     props_sheet = Image.open(ASSETS / "tsets_hd" / "terraform_props_mars.png").convert("RGBA")
-    accents_sheet = Image.open(ASSETS / "tsets_hd" / "terraform_seawall_accents_mars.png").convert("RGBA")
     buoys_path = ASSETS / "tsets_hd" / "terraform_buoys.png"
     buoys_sheet = Image.open(buoys_path).convert("RGBA") if buoys_path.exists() else None
 
@@ -1132,12 +1209,17 @@ def render_preview(preview_path: Path) -> None:
             crop = Image.merge("RGBA", (r, g, b, a))
         canvas.alpha_composite(crop, (dx, dy))
 
+    def blit_tf_cell(col: int, row: int, dx: int, dy: int, alpha_scale: float = 1.0) -> None:
+        dc = col & 7
+        dr = row * 2 + (col >> 3)
+        blit_cell(tf_sheet, dc, dr, dx, dy, alpha_scale=alpha_scale)
+
     structures = {
-        (3, 3): REPO_ROOT / "data/structures/agridome_0.png",
-        (5, 3): REPO_ROOT / "data/structures/fusion_reactor.png",
-        (4, 4): REPO_ROOT / "data/structures/factory_surface.png",
-        (6, 4): REPO_ROOT / "data/structures/communications_tower.png",
-        (3, 5): REPO_ROOT / "data/structures/agridome_0.png",
+        (3, 3): ASSETS / "structures/agridome_anim.png",
+        (5, 3): ASSETS / "structures/fusion_reactor_anim.png",
+        (4, 4): ASSETS / "structures/factory_surface_anim.png",
+        (6, 4): ASSETS / "structures/communications_tower_anim.png",
+        (3, 5): ASSETS / "structures/agridome_anim.png",
     }
 
     # Pass 1: draw all terrain tiles + flat coping decks (zero vertical walls yet so water can't clip them)
@@ -1145,32 +1227,32 @@ def render_preview(preview_path: Path) -> None:
         for x in range(n):
             t = terrain[y][x]
             px = ox + (x - y) * (TILE_W // 2)
-            py = oy + (x + y) * TILE_H // 2
+            py = oy + (x + y) * (TILE_H // 2)
             cc = ((y & 3) * 4) + (x & 3)
 
             if wet[y][x]:
-                blit_cell(tf_sheet, cc, 0, px, py)
+                blit_tf_cell(cc, 0, px, py)
                 dm = mask_for(x, y, lambda nx, ny: wet[ny][nx] == 0)
                 if dm:
-                    blit_cell(tf_sheet, dm, 1, px, py)
+                    blit_tf_cell(dm, 1, px, py)
             else:
                 blit_cell(base_sheet, cc, t, px, py)
-                if t != 1:
+                if t >= 2:
                     m = mask_for(x, y, lambda nx, ny: terrain[ny][nx] == 1)
                     if m:
                         blit_cell(base_sheet, m, 10, px, py)
-                if t == 1:
-                    m = mask_for(x, y, lambda nx, ny: terrain[ny][nx] >= 2)
+                if t >= 3:
+                    m = mask_for(x, y, lambda nx, ny: terrain[ny][nx] == 2)
                     if m:
                         blit_cell(base_sheet, m, 11, px, py)
 
                 if green[y][x]:
                     a = 0.96 if t == 1 else (0.78 if t == 2 else 0.48)
-                    blit_cell(tf_sheet, cc, 3, px, py, alpha_scale=a)
+                    blit_tf_cell(cc, 3, px, py, alpha_scale=a)
                 elif t >= 1:
                     gm = mask_for(x, y, lambda nx, ny: green[ny][nx] == 1 and wet[ny][nx] == 0)
                     if gm:
-                        blit_cell(tf_sheet, gm, 4, px, py)
+                        blit_tf_cell(gm, 4, px, py)
 
                 if t >= 1:
                     md = mask_for(x, y, lambda nx, ny: terrain[ny][nx] == 0)
@@ -1179,16 +1261,16 @@ def render_preview(preview_path: Path) -> None:
 
                 wm = mask_for(x, y, lambda nx, ny: wet[ny][nx] == 1)
                 if wm:
-                    blit_cell(tf_sheet, wm, 5 if t == 0 else 2, px, py)
+                    blit_tf_cell(wm, 5 if t == 0 else 2, px, py)
                 if t == 0:
                     if x + 1 < n and y + 1 < n and wet[y + 1][x + 1]:
-                        blit_cell(tf_sheet, 4, 6, px, py)
+                        blit_tf_cell(4, 6, px, py)
                     if x - 1 >= 0 and y + 1 < n and wet[y + 1][x - 1]:
-                        blit_cell(tf_sheet, 5, 6, px, py)
+                        blit_tf_cell(5, 6, px, py)
                     if x + 1 < n and y - 1 >= 0 and wet[y - 1][x + 1]:
-                        blit_cell(tf_sheet, 6, 6, px, py)
+                        blit_tf_cell(6, 6, px, py)
                     if x - 1 >= 0 and y - 1 >= 0 and wet[y - 1][x - 1]:
-                        blit_cell(tf_sheet, 7, 6, px, py)
+                        blit_tf_cell(7, 6, px, py)
 
     # Pass 2: draw ALL true 3D vertical retaining walls AFTER water fills so adjacent water never clips them!
     for y in range(n):
@@ -1202,39 +1284,26 @@ def render_preview(preview_path: Path) -> None:
                 vw |= 2
             if vw:
                 px = ox + (x - y) * (TILE_W // 2)
-                py = oy + (x + y) * TILE_H // 2
-                blit_cell(tf_sheet, vw, 6, px, py)
+                py = oy + (x + y) * (TILE_H // 2)
+                blit_tf_cell(vw, 6, px, py)
 
-    # Pass 3: structures, harbor accents, buoys, and forest canopies
+    # Pass 3: HD structures, buoys, and 2x HD forest canopies
     for y in range(n):
         for x in range(n):
             t = terrain[y][x]
             px = ox + (x - y) * (TILE_W // 2)
-            py = oy + (x + y) * TILE_H // 2
+            py = oy + (x + y) * (TILE_H // 2)
             if wet[y][x]:
                 dm = mask_for(x, y, lambda nx, ny: wet[ny][nx] == 0)
                 if not dm and buoys_sheet and (x, y) in ((3, 11), (6, 11), (1, 11)):
                     slot = 0 if (x + y) % 2 == 0 else 1
-                    sprite = buoys_sheet.crop((slot * 64, 0, (slot + 1) * 64, 64))
-                    canvas.alpha_composite(sprite, (px + 32, py + 4))
+                    sprite = buoys_sheet.crop((slot * 128, 0, (slot + 1) * 128, 128))
+                    canvas.alpha_composite(sprite, (px + 64, py + 8))
             else:
                 wm = mask_for(x, y, lambda nx, ny: wet[ny][nx] == 1)
                 if (x, y) in structures and structures[(x, y)].exists():
-                    st = Image.open(structures[(x, y)]).convert("RGBA")
-                    if st.width > 128:
-                        st = st.crop((0, 0, 128, min(128, st.height)))
-                    canvas.alpha_composite(st, (px, py - (st.height - 64)))
-                elif t == 0 and wm:
-                    accent = -1
-                    if wm == 5:
-                        accent = 5
-                    elif wm == 4 and (x, y) == (5, 6):
-                        accent = 4
-                    elif wm == 4 and (x, y) == (2, 5):
-                        accent = 3
-                    if accent >= 0:
-                        sp = accents_sheet.crop((accent * 128, 0, (accent + 1) * 128, 80))
-                        canvas.alpha_composite(sp, (px, py - 16))
+                    st = Image.open(structures[(x, y)]).convert("RGBA").crop((0, 0, 256, 256))
+                    canvas.alpha_composite(st, (px, py - 128))
                 elif t >= 1:
                     h = (x * 374761393 + y * 668265263) & 0xFFFFFFFF
                     roll = ((h ^ (h >> 13)) * 1274126177) % 100
@@ -1249,8 +1318,12 @@ def render_preview(preview_path: Path) -> None:
                         elif roll < 48:
                             slot = 0 + (h & 1)
                     if slot >= 0:
-                        sprite = props_sheet.crop((slot * 128, 0, (slot + 1) * 128, 80))
-                        canvas.alpha_composite(sprite, (px, py - 16))
+                        if props_sheet.height >= 256:
+                            sprite = props_sheet.crop((slot * 256, 0, (slot + 1) * 256, 256))
+                            canvas.alpha_composite(sprite, (px, py - 128))
+                        else:
+                            sprite = props_sheet.crop((slot * 256, 0, (slot + 1) * 256, 160))
+                            canvas.alpha_composite(sprite, (px, py - 32))
 
     preview_path.parent.mkdir(parents=True, exist_ok=True)
     canvas.save(preview_path, "PNG", optimize=True)
@@ -1265,17 +1338,15 @@ def main() -> None:
     ref_im = Image.open(REF_SHEET_PATH).convert("RGB")
     seawall_im = Image.open(SEAWALL_REF_PATH).convert("RGB")
     for planet, seed in (("mars", 17), ("mercury", 31), ("ganymede", 47)):
-        atlas, props, accents = build_planet_assets(ref_im, seawall_im, planet, seed)
+        atlas, props, _ = build_planet_assets(ref_im, seawall_im, planet, seed)
         out_a = ASSETS / "tsets_hd" / f"terraform_{planet}.png"
         out_p = ASSETS / "tsets_hd" / f"terraform_props_{planet}.png"
-        out_s = ASSETS / "tsets_hd" / f"terraform_seawall_accents_{planet}.png"
         atlas.save(out_a, "PNG", optimize=True)
-        props.save(out_p, "PNG", optimize=True)
-        accents.save(out_s, "PNG", optimize=True)
+        if not out_p.is_file() or props.height < 256:
+            props.save(out_p, "PNG", optimize=True)
         print(
             f"Saved {out_a.name} ({atlas.size}, {out_a.stat().st_size // 1024} KiB) + "
-            f"{out_p.name} ({props.size}, {out_p.stat().st_size // 1024} KiB) + "
-            f"{out_s.name} ({accents.size}, {out_s.stat().st_size // 1024} KiB)"
+            f"{out_p.name} ({props.size}, {out_p.stat().st_size // 1024} KiB)"
         )
 
     if args.preview is not None:
