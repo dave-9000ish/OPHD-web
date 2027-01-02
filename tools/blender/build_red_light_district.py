@@ -32,6 +32,8 @@ REPO_ROOT = SCRIPT_DIR.parent.parent
 OUT_DIR = Path(os.environ.get("OPHD_FRAMES_DIR", str(REPO_ROOT / ".build" / "blender_frames" / "red_light_district")))
 RENDER_SIZE = int(os.environ.get("OPHD_RENDER_SIZE", "512"))
 CYCLES_SAMPLES = 44
+NUM_FRAMES = 6
+SINGLE_FRAME = os.environ.get("OPHD_SINGLE_FRAME", "0") == "1"
 
 
 def build_red_light_district() -> None:
@@ -48,9 +50,12 @@ def build_red_light_district() -> None:
     m_gold = iso.make_metal_material("m_gold", (0.72, 0.50, 0.14), metallic=0.64, roughness=0.30)
     m_glass = iso.make_glass_material("m_club_glass", tint_rgb=(0.45, 0.14, 0.38), refl_lo=0.12, refl_hi=0.44, roughness=0.05)
 
-    m_magenta = bh.make_emissive("m_magenta", (0.72, 0.02, 0.32), strength=1.35)
-    m_violet = bh.make_emissive("m_violet", (0.30, 0.015, 0.84), strength=1.35)
-    m_red_glow = bh.make_emissive("m_red_glow", (1.0, 0.014, 0.008), strength=1.70)
+    m_magenta, mag_bsdf = iso.make_emissive_material("m_magenta", (0.72, 0.02, 0.32), strength=1.35)
+    m_violet, vio_bsdf = iso.make_emissive_material("m_violet", (0.30, 0.015, 0.84), strength=1.35)
+    m_red_glow, red_bsdf = iso.make_emissive_material("m_red_glow", (1.0, 0.014, 0.008), strength=1.70)
+    m_red_l, red_l_bsdf = iso.make_emissive_material("m_red_l", (1.0, 0.014, 0.008), strength=1.70)
+    m_red_r, red_r_bsdf = iso.make_emissive_material("m_red_r", (1.0, 0.014, 0.008), strength=1.70)
+    rl_lights = []
 
     for d_name, dx, dy, ang in (("E", 1, 0, 0.0), ("N", 0, 1, math.pi * 0.5), ("W", -1, 0, math.pi), ("S", 0, -1, math.pi * 1.5)):
         bh.add_flush_ug_tube_arm(f"RLUG_{d_name}", d_name, start_r=0.20, end_r=0.495, m_ug_dark=m_ug_dark, m_ug_silver=m_ug_silver)
@@ -64,6 +69,7 @@ def build_red_light_district() -> None:
             pl = bpy.data.objects.new(f"RLLight_{d_name}", pl_d)
             pl.location = (dx * 0.30, dy * 0.30, 0.11)
             iso.link_obj(pl)
+            rl_lights.append(pl_d)
 
     bh.add_cyl("ClubDrum", 0.240, 0.210, (0.0, 0.0, 0.105), m_dark, vertices=36)
     bh.add_cyl("ClubVioletBand", 0.246, 0.032, (0.0, 0.0, 0.168), m_violet, vertices=36)
@@ -82,16 +88,28 @@ def build_red_light_district() -> None:
         bx, by = sgn * 0.265, sgn * 0.265
         iso.add_tube_curve(f"BalconyNeck_{b_name}", [(sgn * 0.16, sgn * 0.16, 0.115), (sgn * 0.23, sgn * 0.23, 0.145), (bx, by, 0.235)], 0.050, m_violet, resolution=6)
         bh.add_bolted_flange(f"BalcDeck_{b_name}", 0.096, 0.022, (bx, by, 0.244), m_gold, m_dark, bolts=8)
-        bh.add_cyl(f"BalcRed_{b_name}", 0.070, 0.026, (bx, by, 0.266), m_red_glow, vertices=20)
+        bh.add_cyl(f"BalcRed_{b_name}", 0.070, 0.026, (bx, by, 0.266), m_red_l if b_name == "L" else m_red_r, vertices=20)
         bh.add_cyl(f"BalcVio_{b_name}", 0.048, 0.042, (bx, by, 0.284), m_violet, vertices=16)
         g_dome = bh.add_sphere(f"BalcGlass_{b_name}", 0.088, (bx, by, 0.258), m_glass, scale=(1.0, 1.0, 1.08), segments=24, rings=12)
         g_dome.visible_shadow = False
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    out = OUT_DIR / "frame_000.png"
-    scene.render.filepath = str(out)
-    bpy.ops.render.render(write_still=True)
-    print(f"Rendered 1 frame -> {OUT_DIR}", flush=True)
+    n_render = 1 if SINGLE_FRAME else NUM_FRAMES
+    for i in range(n_render):
+        t = i / float(NUM_FRAMES)
+        wa = 0.5 + 0.5 * math.sin(2.0 * math.pi * t)
+        wb = 0.5 + 0.5 * math.cos(2.0 * math.pi * t)
+        iso.set_input(mag_bsdf, ("Emission Strength",), 0.88 + 0.94 * wa)
+        iso.set_input(vio_bsdf, ("Emission Strength",), 0.88 + 0.94 * wb)
+        iso.set_input(red_bsdf, ("Emission Strength",), 1.2 + 1.0 * wa)
+        iso.set_input(red_l_bsdf, ("Emission Strength",), 1.1 + 1.15 * wa)
+        iso.set_input(red_r_bsdf, ("Emission Strength",), 1.1 + 1.15 * wb)
+        for li, ld in enumerate(rl_lights):
+            ld.energy = 0.08 + 0.06 * (wa if li == 0 else wb)
+        out = OUT_DIR / f"frame_{i:03d}.png"
+        scene.render.filepath = str(out)
+        bpy.ops.render.render(write_still=True)
+    print(f"Rendered {n_render} frame(s) -> {OUT_DIR}", flush=True)
 
 
 if __name__ == "__main__":

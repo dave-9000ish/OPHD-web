@@ -30,6 +30,8 @@ REPO_ROOT = SCRIPT_DIR.parent.parent
 OUT_DIR = Path(os.environ.get("OPHD_FRAMES_DIR", str(REPO_ROOT / ".build" / "blender_frames" / "residential_1")))
 RENDER_SIZE = int(os.environ.get("OPHD_RENDER_SIZE", "512"))
 CYCLES_SAMPLES = 44
+NUM_FRAMES = 6
+SINGLE_FRAME = os.environ.get("OPHD_SINGLE_FRAME", "0") == "1"
 
 
 def build_residential_1() -> None:
@@ -45,6 +47,8 @@ def build_residential_1() -> None:
     m_blue = iso.make_metal_material("m_blue", (0.09, 0.25, 0.72), metallic=0.30, roughness=0.34, noise_scale=46.0, bump_strength=0.08, color_var=0.10, dust_factor=0.02)
     m_glass = iso.make_glass_material("m_res_glass", tint_rgb=(0.98, 0.94, 0.76), refl_lo=0.04, refl_hi=0.22, roughness=0.05)
     m_win = bh.make_emissive("m_win", (1.0, 0.86, 0.26), strength=2.4)
+    m_win_a, win_a_bsdf = iso.make_emissive_material("m_win_a", (1.0, 0.86, 0.26), strength=2.4)
+    m_win_b, win_b_bsdf = iso.make_emissive_material("m_win_b", (1.0, 0.84, 0.24), strength=2.4)
 
     for d_name in ("E", "N", "W", "S"):
         bh.add_flush_ug_tube_arm(f"ResUG_{d_name}", d_name, start_r=0.14, end_r=0.495, m_ug_dark=m_ug_dark, m_ug_silver=m_ug_silver)
@@ -71,9 +75,11 @@ def build_residential_1() -> None:
                 bh.add_cyl(f"PodBand_{t_idx}_{d_name}_{b_r}", 0.071, 0.012, (dx * b_r, dy * b_r, tz), m_dark, rotation=(0.0, math.pi * 0.5, ang), vertices=24)
             for side in (-1.0, 1.0):
                 for wz in (-0.018, 0.018):
-                    for wr in (0.180, 0.235, 0.290):
+                    for wi_idx, wr in enumerate((0.180, 0.235, 0.290)):
+                        sel = (t_idx * 3 + d_idx + wi_idx + (1 if wz > 0 else 0) + (1 if side > 0 else 0)) % 8
+                        w_mat = m_win_a if sel == 0 else (m_win_b if sel == 4 else m_win)
                         iso.add_cube(f"PodWinFr_{t_idx}_{d_name}_{int(side)}_{wz:.2f}_{wr:.2f}", scale=(0.030, 0.012, 0.022), location=(dx * wr + px * side * 0.065, dy * wr + py * side * 0.065, tz + wz), rotation=(0.0, 0.0, ang), mat=m_dark, bevel=0.001)
-                        iso.add_cube(f"PodWin_{t_idx}_{d_name}_{int(side)}_{wz:.2f}_{wr:.2f}", scale=(0.024, 0.014, 0.016), location=(dx * wr + px * side * 0.066, dy * wr + py * side * 0.066, tz + wz), rotation=(0.0, 0.0, ang), mat=m_win, bevel=0.001)
+                        iso.add_cube(f"PodWin_{t_idx}_{d_name}_{int(side)}_{wz:.2f}_{wr:.2f}", scale=(0.024, 0.014, 0.016), location=(dx * wr + px * side * 0.066, dy * wr + py * side * 0.066, tz + wz), rotation=(0.0, 0.0, ang), mat=w_mat, bevel=0.001)
 
     # Central penthouse cupola with Fresnel glass wraparound windows + cobalt X-rib cap + HVAC vents
     bh.add_bolted_flange("CupolaBase", 0.120, 0.030, (0.0, 0.0, 0.352), m_dark, m_grey, bolts=10)
@@ -89,10 +95,17 @@ def build_residential_1() -> None:
     bh.add_cyl("RoofHvac", 0.022, 0.014, (0.0, 0.0, 0.444), m_grey, vertices=12)
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    out = OUT_DIR / "frame_000.png"
-    scene.render.filepath = str(out)
-    bpy.ops.render.render(write_still=True)
-    print(f"Rendered 1 frame -> {OUT_DIR}", flush=True)
+    n_render = 1 if SINGLE_FRAME else NUM_FRAMES
+    for i in range(n_render):
+        t = i / float(NUM_FRAMES)
+        wa = 0.5 + 0.5 * math.sin(2.0 * math.pi * t)
+        wb = 0.5 + 0.5 * math.cos(2.0 * math.pi * t)
+        iso.set_input(win_a_bsdf, ("Emission Strength",), 1.35 + 1.85 * wa)
+        iso.set_input(win_b_bsdf, ("Emission Strength",), 1.35 + 1.85 * wb)
+        out = OUT_DIR / f"frame_{i:03d}.png"
+        scene.render.filepath = str(out)
+        bpy.ops.render.render(write_still=True)
+    print(f"Rendered {n_render} frame(s) -> {OUT_DIR}", flush=True)
 
 
 if __name__ == "__main__":

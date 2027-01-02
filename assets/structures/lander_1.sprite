@@ -12,6 +12,6 @@
 	</action>
 
 	<action name="destroyed">
-		<frame sheetid="destroyed" x="128" y="0" width="128" height="128" anchorx="0" anchory="64" />
+		<frame sheetid="destroyed" x="256" y="0" width="256" height="256" anchorx="0" anchory="128" />
 	</action>
 </sprite>

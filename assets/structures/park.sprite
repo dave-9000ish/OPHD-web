@@ -1,17 +1,27 @@
 <sprite version="0.99">
-	<imagesheet id="construction" src="construction_02.png" />
-	<imagesheet id="main" src="park.png" />
+	<imagesheet id="construction" src="construction_02_anim.png" />
+	<imagesheet id="main" src="park_anim.png" />
 	<imagesheet id="destroyed" src="destroyed.png" />
 
 	<action name="construction">
-		<frame sheetid="construction" x="0" y="0" width="128" height="128" anchorx="0" anchory="64" />
+		<frame sheetid="construction" delay="180" x="0" y="0" width="256" height="256" anchorx="0" anchory="128" />
+		<frame sheetid="construction" delay="180" x="256" y="0" width="256" height="256" anchorx="0" anchory="128" />
+		<frame sheetid="construction" delay="180" x="512" y="0" width="256" height="256" anchorx="0" anchory="128" />
+		<frame sheetid="construction" delay="180" x="768" y="0" width="256" height="256" anchorx="0" anchory="128" />
+		<frame sheetid="construction" delay="180" x="0" y="256" width="256" height="256" anchorx="0" anchory="128" />
+		<frame sheetid="construction" delay="180" x="256" y="256" width="256" height="256" anchorx="0" anchory="128" />
 	</action>
 
 	<action name="operational">
-		<frame sheetid="main" x="0" y="0" width="256" height="256" anchorx="0" anchory="128" />
+		<frame sheetid="main" delay="185" x="0" y="0" width="256" height="256" anchorx="0" anchory="128" />
+		<frame sheetid="main" delay="185" x="256" y="0" width="256" height="256" anchorx="0" anchory="128" />
+		<frame sheetid="main" delay="185" x="512" y="0" width="256" height="256" anchorx="0" anchory="128" />
+		<frame sheetid="main" delay="185" x="768" y="0" width="256" height="256" anchorx="0" anchory="128" />
+		<frame sheetid="main" delay="185" x="0" y="256" width="256" height="256" anchorx="0" anchory="128" />
+		<frame sheetid="main" delay="185" x="256" y="256" width="256" height="256" anchorx="0" anchory="128" />
 	</action>
 
 	<action name="destroyed">
-		<frame sheetid="destroyed" x="128" y="0" width="128" height="128" anchorx="0" anchory="64" />
+		<frame sheetid="destroyed" x="256" y="0" width="256" height="256" anchorx="0" anchory="128" />
 	</action>
 </sprite>

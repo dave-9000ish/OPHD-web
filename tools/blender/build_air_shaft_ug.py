@@ -31,6 +31,8 @@ REPO_ROOT = SCRIPT_DIR.parent.parent
 OUT_DIR = Path(os.environ.get("OPHD_FRAMES_DIR", str(REPO_ROOT / ".build" / "blender_frames" / "air_shaft_ug")))
 RENDER_SIZE = int(os.environ.get("OPHD_RENDER_SIZE", "512"))
 CYCLES_SAMPLES = 44
+NUM_FRAMES = 6
+SINGLE_FRAME = os.environ.get("OPHD_SINGLE_FRAME", "0") == "1"
 
 
 def build_air_shaft_ug() -> None:
@@ -49,8 +51,12 @@ def build_air_shaft_ug() -> None:
     m_green = iso.make_metal_material("m_green", (0.08, 0.48, 0.10), metallic=0.26, roughness=0.38)
     m_blue = iso.make_metal_material("m_blue", (0.06, 0.30, 0.82), metallic=0.28, roughness=0.36)
     m_pad = iso.make_metal_material("m_pad", (0.34, 0.40, 0.32), metallic=0.08, roughness=0.78, noise_scale=54.0, bump_strength=0.16)
-    m_yellow = bh.make_emissive("m_yellow", (1.0, 0.84, 0.10), strength=1.8)
-    m_blue_dot = bh.make_emissive("m_blue_dot", (0.20, 0.66, 1.0), strength=2.2)
+    m_yellow, yellow_bsdf = iso.make_emissive_material("m_yellow", (1.0, 0.84, 0.10), strength=1.8)
+    m_blue_dots = [
+        iso.make_emissive_material(f"m_blue_dot_{gi}", (0.20, 0.66, 1.0), strength=2.2)
+        for gi in range(3)
+    ]
+    m_lift_lamp = bh.make_emissive("m_lift_lamp", (1.0, 0.86, 0.30), strength=2.4)
 
     for d_name in ("E", "N", "W", "S"):
         bh.add_flush_ug_tube_arm(f"ASUG_{d_name}", d_name, start_r=0.18, end_r=0.495, m_ug_dark=m_ug_dark, m_ug_silver=m_ug_silver)
@@ -100,7 +106,7 @@ def build_air_shaft_ug() -> None:
     bh.add_torus("LeftTopBlue", 0.062, 0.010, (lx, ly, lh + 0.002), m_blue, major_seg=24, minor_seg=6)
     for k in range(8):
         ang = math.radians(k * 45.0)
-        iso.add_cube(f"LBlueDot_{k}", scale=(0.014, 0.014, 0.016), location=(lx + math.cos(ang) * 0.068, ly + math.sin(ang) * 0.068, 0.048), rotation=(0.0, 0.0, ang), mat=m_blue_dot, bevel=0.001)
+        iso.add_cube(f"LBlueDot_{k}", scale=(0.014, 0.014, 0.016), location=(lx + math.cos(ang) * 0.068, ly + math.sin(ang) * 0.068, 0.048), rotation=(0.0, 0.0, ang), mat=m_blue_dots[k % 3][0], bevel=0.001)
     bh.add_cyl("LGreenPipeA", 0.009, 0.35, (lx + 0.025, ly - 0.068, 0.22), m_green, vertices=8)
     bh.add_cyl("LGreenPipeB", 0.009, 0.24, (lx + 0.068, ly - 0.018, 0.25), m_green, vertices=8)
     bh.add_cyl("LOrangePipe", 0.009, 0.16, (lx + 0.068, ly - 0.036, 0.09), m_orange, vertices=8)
@@ -112,15 +118,32 @@ def build_air_shaft_ug() -> None:
     iso.add_cube("RightRamp", scale=(0.088, 0.052, 0.012), location=(rx + 0.072, ry - 0.072, 0.008), rotation=(0.0, 0.0, -0.78), mat=m_pad, bevel=0.002)
     m_orange_brace = iso.make_metal_material("m_orange_brace", (0.58, 0.22, 0.02), metallic=0.32, roughness=0.44, color_var=0.10)
     bh.add_lattice_tower("AirLattice", (rx, ry), z0=0.018, height=0.47, r_bot=0.078, r_top=0.056, tiers=7, mat_a=m_orange, mat_b=m_orange_brace, leg_r=0.0062, brace_r=0.0022)
-    # Internal hoist cable guides
+    # Internal hoist cable guides + animated LiftCar cage
     for ox in (-0.016, 0.016):
         bh.add_cyl(f"HoistCable_{ox:+.2f}", 0.0024, 0.46, (rx + ox, ry, 0.25), m_ug_silver, vertices=6)
+    lift_root = bpy.data.objects.new("LiftCarRoot", None)
+    lift_root.location = (rx, ry, 0.18)
+    iso.link_obj(lift_root)
+    lc_body = iso.add_cube("LiftCarBody", scale=(0.056, 0.056, 0.050), location=(0.0, 0.0, 0.0), mat=m_dark, bevel=0.003)
+    lc_top = iso.add_cube("LiftCarTop", scale=(0.062, 0.062, 0.010), location=(0.0, 0.0, 0.026), mat=m_orange, bevel=0.002)
+    lc_lamp = iso.add_cube("LiftCarLamp", scale=(0.036, 0.060, 0.014), location=(0.0, 0.0, 0.004), mat=m_lift_lamp, bevel=0.001)
+    for part in (lc_body, lc_top, lc_lamp):
+        part.parent = lift_root
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    out = OUT_DIR / "frame_000.png"
-    scene.render.filepath = str(out)
-    bpy.ops.render.render(write_still=True)
-    print(f"Rendered 1 frame -> {OUT_DIR}", flush=True)
+    n_render = 1 if SINGLE_FRAME else NUM_FRAMES
+    for i in range(n_render):
+        t = i / float(NUM_FRAMES)
+        wave = 0.5 + 0.5 * math.sin(2.0 * math.pi * t)
+        lift_root.location = (rx, ry, 0.23 + 0.145 * math.sin(2.0 * math.pi * t))
+        iso.set_input(yellow_bsdf, ("Emission Strength",), 1.3 + 1.0 * wave)
+        for gi, (_, g_bsdf) in enumerate(m_blue_dots):
+            gw = 0.5 + 0.5 * math.sin(2.0 * math.pi * (t - gi / 3.0))
+            iso.set_input(g_bsdf, ("Emission Strength",), 0.7 + 2.2 * gw)
+        out = OUT_DIR / f"frame_{i:03d}.png"
+        scene.render.filepath = str(out)
+        bpy.ops.render.render(write_still=True)
+    print(f"Rendered {n_render} frame(s) -> {OUT_DIR}", flush=True)
 
 
 if __name__ == "__main__":

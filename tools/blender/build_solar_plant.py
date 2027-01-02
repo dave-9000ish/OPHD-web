@@ -33,6 +33,8 @@ BLEND_OUT = Path(os.environ.get("OPHD_BLEND_OUT", str(SCRIPT_DIR / "solar_plant.
 
 RENDER_SIZE = int(os.environ.get("OPHD_RENDER_SIZE", "512"))
 CYCLES_SAMPLES = 44
+NUM_FRAMES = 6
+SINGLE_FRAME = os.environ.get("OPHD_SINGLE_FRAME", "0") == "1"
 
 
 def make_deck_pad_material() -> bpy.types.Material:
@@ -105,7 +107,7 @@ def build_parabolic_dish(
         iso.add_tube_curve(f"DishRib_{i}", pts, bevel_depth=0.009 if is_major else 0.0036, mat=m_rib if is_major else m_seam, resolution=4)
 
 
-def build_solar_plant() -> None:
+def build_solar_plant() -> dict:
     m_pad = make_deck_pad_material()
     m_concrete = iso.make_metal_material("mat_plant_conc", (0.19, 0.20, 0.16), metallic=0.04, roughness=0.86, noise_scale=52.0, bump_strength=0.18, color_var=0.16, dust_factor=0.26)
     m_dark = iso.make_metal_material("mat_plant_dark", (0.055, 0.065, 0.082), metallic=0.52, roughness=0.52, noise_scale=46.0, bump_strength=0.14, color_var=0.14, ao_factor=0.88, dust_factor=0.18)
@@ -115,10 +117,10 @@ def build_solar_plant() -> None:
     m_red = iso.make_metal_material("mat_conduit_red", (0.64, 0.032, 0.024), metallic=0.28, roughness=0.40, noise_scale=42.0, bump_strength=0.08, color_var=0.10)
     m_spire = iso.make_metal_material("mat_spire_white", (0.78, 0.84, 0.90), metallic=0.42, roughness=0.28, noise_scale=56.0, bump_strength=0.04)
     m_blue_band = iso.make_metal_material("mat_spire_blue", (0.05, 0.24, 0.62), metallic=0.36, roughness=0.34, noise_scale=48.0, bump_strength=0.04)
-    m_ring_glow = bh.make_emissive("mat_focal_ring", (0.36, 0.86, 1.0), strength=3.0)
-    m_thermal = bh.make_emissive("mat_thermal_red", (1.0, 0.018, 0.004), strength=2.2)
-    m_amber = bh.make_emissive("mat_collector_amber", (1.0, 0.42, 0.04), strength=2.6)
-    m_led = bh.make_emissive("mat_box_blue", (0.10, 0.62, 1.0), strength=2.2)
+    m_ring_glow, ring_glow_bsdf = iso.make_emissive_material("mat_focal_ring", (0.36, 0.86, 1.0), strength=3.0)
+    m_thermal, thermal_bsdf = iso.make_emissive_material("mat_thermal_red", (1.0, 0.018, 0.004), strength=2.2)
+    m_amber, amber_bsdf = iso.make_emissive_material("mat_collector_amber", (1.0, 0.42, 0.04), strength=2.6)
+    m_led, led_bsdf = iso.make_emissive_material("mat_box_blue", (0.10, 0.62, 1.0), strength=2.2)
 
     # 1. Armored checkered square pad on concrete apron + bolted crimson perimeter busbar
     iso.add_cube("PadFoot", scale=(0.915, 0.915, 0.010), location=(0.0, 0.0, 0.005), mat=m_concrete, bevel=0.002)
@@ -173,6 +175,7 @@ def build_solar_plant() -> None:
     iso.add_torus("DishRim", major_radius=0.348, minor_radius=0.011, location=(0.0, 0.0, 0.204), major_segments=48, minor_segments=10, mat=m_dark)
     iso.add_torus("FocalRing", major_radius=0.098, minor_radius=0.013, location=(0.0, 0.0, 0.112), major_segments=36, minor_segments=10, mat=m_ring_glow)
     iso.add_torus("FocalRingInner", major_radius=0.054, minor_radius=0.009, location=(0.0, 0.0, 0.106), major_segments=28, minor_segments=8, mat=m_dark)
+    shimmer_ring = bh.add_torus("FocalShimmer", 0.115, 0.006, (0.0, 0.0, 0.130), m_ring_glow, major_seg=32, minor_seg=6)
     fc_d = bpy.data.lights.new("FocalCyanLight", type="POINT")
     fc_d.color = (0.28, 0.80, 1.0)
     fc_d.energy = 0.42
@@ -200,19 +203,41 @@ def build_solar_plant() -> None:
             0.0042, m_spire, vertices=6,
         )
 
+    return {
+        "ring_glow_bsdf": ring_glow_bsdf,
+        "thermal_bsdf": thermal_bsdf,
+        "amber_bsdf": amber_bsdf,
+        "led_bsdf": led_bsdf,
+        "thermal_light": th_d,
+        "focal_light": fc_d,
+        "shimmer_ring": shimmer_ring,
+    }
+
 
 def main() -> int:
     iso.clear_scene()
-    iso.setup_iso_studio(bpy.context.scene, render_size=RENDER_SIZE, samples=CYCLES_SAMPLES)
-    build_solar_plant()
+    scene = bpy.context.scene
+    iso.setup_iso_studio(scene, render_size=RENDER_SIZE, samples=CYCLES_SAMPLES)
+    anim = build_solar_plant()
     FRAMES_DIR.mkdir(parents=True, exist_ok=True)
-    out_path = FRAMES_DIR / "frame_00.png"
-    bpy.context.scene.render.filepath = str(out_path)
-    bpy.ops.render.render(write_still=True)
-    if os.environ.get("OPHD_SINGLE_FRAME", "0") != "1":
-        BLEND_OUT.parent.mkdir(parents=True, exist_ok=True)
-        bpy.ops.wm.save_as_mainfile(filepath=str(BLEND_OUT))
-    print(f"Rendered {out_path}", flush=True)
+    n_render = 1 if SINGLE_FRAME else NUM_FRAMES
+    for i in range(n_render):
+        t = i / float(NUM_FRAMES)
+        wave = 0.5 + 0.5 * math.sin(2.0 * math.pi * t)
+        wave2 = 0.5 + 0.5 * math.sin(4.0 * math.pi * t + 0.8)
+        iso.set_input(anim["ring_glow_bsdf"], ("Emission Strength",), 1.8 + 1.6 * wave)
+        iso.set_input(anim["thermal_bsdf"], ("Emission Strength",), 1.55 + 1.0 * (1.0 - wave))
+        iso.set_input(anim["amber_bsdf"], ("Emission Strength",), 1.85 + 1.15 * wave)
+        iso.set_input(anim["led_bsdf"], ("Emission Strength",), 1.4 + 1.3 * wave2)
+        anim["focal_light"].energy = 0.30 + 0.24 * wave
+        anim["thermal_light"].energy = 0.09 + 0.06 * (1.0 - wave)
+        sr_scale = 0.90 + 1.45 * t
+        anim["shimmer_ring"].scale = (sr_scale, sr_scale, 1.0)
+        anim["shimmer_ring"].location = (0.0, 0.0, 0.122 + 0.045 * t)
+        out_path = FRAMES_DIR / f"frame_{i:03d}.png"
+        scene.render.filepath = str(out_path)
+        bpy.ops.render.render(write_still=True)
+    print(f"Rendered {n_render} frame(s) -> {FRAMES_DIR}", flush=True)
     return 0
 
 

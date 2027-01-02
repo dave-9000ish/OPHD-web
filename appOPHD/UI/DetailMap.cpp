@@ -123,6 +123,26 @@ namespace {
 	}
 
 
+	std::string resolveSeamlessBlendDiffPath(const std::string& tilesetPath)
+	{
+		constexpr std::string_view prefix = "tsets/";
+		if (tilesetPath.rfind(prefix, 0) == 0)
+		{
+			std::string stem = tilesetPath.substr(prefix.size());
+			if (stem.size() > 4 && stem.substr(stem.size() - 4) == ".png")
+			{
+				stem = stem.substr(0, stem.size() - 4);
+			}
+			const std::string path = "tsets_hd/" + stem + "_blend_diff.png";
+			if (NAS2D::Utility<NAS2D::Filesystem>::get().exists(NAS2D::VirtualPath{path}))
+			{
+				return path;
+			}
+		}
+		return {};
+	}
+
+
 	std::string resolveTerraformOverlayPath(const std::string& tilesetPath)
 	{
 		constexpr std::string_view prefix = "tsets/";
@@ -380,6 +400,10 @@ DetailMap::DetailMap(MapView& mapView, TileMap& tileMap, const std::string& tile
 	if (const auto hiPath = resolveSeamlessTilesetHiPath(tilesetPath); !hiPath.empty())
 	{
 		mSeamlessTilesetHi.emplace(hiPath);
+	}
+	if (const auto bdPath = resolveSeamlessBlendDiffPath(tilesetPath); !bdPath.empty())
+	{
+		mSeamlessBlendDiff.emplace(bdPath);
 	}
 	if (const auto tfPath = resolveTerraformOverlayPath(tilesetPath); !tfPath.empty())
 	{
@@ -732,6 +756,30 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 			drawActiveTileCell(position, pos2x, ty * 4 + tx, rowBase + terrainIdx, tint);
 
 			// One-sided priority edge blending: eliminates inverted swaps across tile boundaries
+			if (terrainIdx == 4 && mSeamlessBlendDiff.has_value())
+			{
+				const auto cellSize = TileDrawSize * terrainScale;
+				if (mSeamlessBlendDiff->size().y >= cellSize.y * 4)
+				{
+					const int maskDiff = computeMask([](int idx) { return idx == 3; });
+					if (maskDiff != 0)
+					{
+						const int dCol = maskDiff & 7;
+						const int dRow = (currentDepth > 0 ? 2 : 0) + (maskDiff >> 3);
+						if (terrainScale > 1)
+						{
+							const float sf = static_cast<float>(terrainScale);
+							renderer.setOrthoProjection({{activeOrtho.position.x * sf, activeOrtho.position.y * sf}, activeOrtho.size * sf});
+							renderer.drawSubImage(*mSeamlessBlendDiff, pos2x, NAS2D::Rectangle{{dCol * cellSize.x, dRow * cellSize.y}, cellSize}, tint);
+							renderer.setOrthoProjection(activeOrtho);
+						}
+						else
+						{
+							renderer.drawSubImage(*mSeamlessBlendDiff, position, NAS2D::Rectangle{{dCol * TileDrawSize.x, dRow * TileDrawSize.y}, TileDrawSize}, tint);
+						}
+					}
+				}
+			}
 			if (terrainIdx >= 2)
 			{
 				const int maskClear = computeMask([](int idx) { return idx == 1; });
@@ -1262,8 +1310,10 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 				const float laneX = -uy * 4.5f;
 				const float laneY = ux * (diagonal ? 2.0f : 4.5f);
 
-				const int px = static_cast<int>(a.x + (b.x - a.x) * progress + laneX);
-				const int py = static_cast<int>(a.y + (b.y - a.y) * progress + laneY);
+				const float fxPos = a.x + (b.x - a.x) * progress + laneX;
+				const float fyPos = a.y + (b.y - a.y) * progress + laneY;
+				const int px = static_cast<int>(fxPos);
+				const int py = static_cast<int>(fyPos);
 
 				// Subtle trailing tire/foot dust puffs
 				for (int p = 0; p < 2; ++p)
@@ -1299,8 +1349,25 @@ void DetailMap::draw(NAS2D::Renderer& renderer) const
 
 				constexpr int TruckW = 40;
 				constexpr int TruckH = 32;
-				const NAS2D::Rectangle<int> slice{{animFrame * TruckW, row * TruckH}, {TruckW, TruckH}};
-				renderer.drawSubImage(haulerSprite, NAS2D::Point<int>{px - TruckW / 2, py - 20}, slice);
+				const int haulerScale = (haulerSprite.size().x >= 320) ? 2 : 1;
+				const int cellW = TruckW * haulerScale;
+				const int cellH = TruckH * haulerScale;
+				const NAS2D::Rectangle<int> slice{{animFrame * cellW, row * cellH}, {cellW, cellH}};
+				if (haulerScale > 1)
+				{
+					const float sf = static_cast<float>(haulerScale);
+					renderer.setOrthoProjection({{activeOrtho.position.x * sf, activeOrtho.position.y * sf}, activeOrtho.size * sf});
+					const NAS2D::Point<int> drawPt{
+						static_cast<int>(std::lround((fxPos - static_cast<float>(TruckW) * 0.5f) * sf)),
+						static_cast<int>(std::lround((fyPos - 20.0f) * sf))
+					};
+					renderer.drawSubImage(haulerSprite, drawPt, slice);
+					renderer.setOrthoProjection(activeOrtho);
+				}
+				else
+				{
+					renderer.drawSubImage(haulerSprite, NAS2D::Point<int>{px - TruckW / 2, py - 20}, slice);
+				}
 			}
 		}
 	}

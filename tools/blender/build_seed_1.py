@@ -31,6 +31,8 @@ REPO_ROOT = SCRIPT_DIR.parent.parent
 OUT_DIR = Path(os.environ.get("OPHD_FRAMES_DIR", str(REPO_ROOT / ".build" / "blender_frames" / "seed_1")))
 RENDER_SIZE = int(os.environ.get("OPHD_RENDER_SIZE", "512"))
 CYCLES_SAMPLES = 44
+NUM_FRAMES = 6
+SINGLE_FRAME = os.environ.get("OPHD_SINGLE_FRAME", "0") == "1"
 
 
 def build_seed_1() -> None:
@@ -49,9 +51,9 @@ def build_seed_1() -> None:
     m_solar = iso.make_metal_material("m_solar", (0.018, 0.072, 0.36), metallic=0.54, roughness=0.30, noise_scale=110.0, bump_strength=0.06, color_var=0.12, ao_factor=0.60, dust_factor=0.04)
     m_tube_steel = iso.make_metal_material("m_tube_steel", (0.18, 0.22, 0.26), metallic=0.52, roughness=0.48, noise_scale=46.0, bump_strength=0.14, dust_factor=0.28)
     m_tube_dark = iso.make_metal_material("m_tube_dark", (0.045, 0.052, 0.064), metallic=0.48, roughness=0.58, noise_scale=48.0, bump_strength=0.16, dust_factor=0.30)
-    m_win = bh.make_emissive("m_win", (1.0, 0.80, 0.16), strength=1.55)
-    m_core_vent = bh.make_emissive("m_core_vent", (1.0, 0.68, 0.12), strength=0.65)
-    m_beacon = bh.make_emissive("m_beacon", (0.12, 0.66, 1.0), strength=2.2)
+    m_win, win_bsdf = iso.make_emissive_material("m_win", (1.0, 0.80, 0.16), strength=1.55)
+    m_core_vent, core_vent_bsdf = iso.make_emissive_material("m_core_vent", (1.0, 0.68, 0.12), strength=0.65)
+    m_beacon, beacon_bsdf = iso.make_emissive_material("m_beacon", (0.12, 0.66, 1.0), strength=2.2)
 
     # 1. Hero SEED legs with flush ground-clipped colony tubes
     bh.add_hero_seed_legs(m_tube_steel, m_tube_dark, m_rib, m_win, m_trim=m_olive, m_apron=m_apron)
@@ -99,10 +101,17 @@ def build_seed_1() -> None:
     )
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    out = OUT_DIR / "frame_000.png"
-    scene.render.filepath = str(out)
-    bpy.ops.render.render(write_still=True)
-    print(f"Rendered {out}", flush=True)
+    n_render = 1 if SINGLE_FRAME else NUM_FRAMES
+    for i in range(n_render):
+        t = i / float(NUM_FRAMES)
+        wave = 0.5 + 0.5 * math.sin(2.0 * math.pi * t)
+        iso.set_input(core_vent_bsdf, ("Emission Strength",), 0.45 + 0.50 * wave)
+        iso.set_input(beacon_bsdf, ("Emission Strength",), 0.8 + 1.8 * (1.0 - wave))
+        iso.set_input(win_bsdf, ("Emission Strength",), 1.32 + 0.46 * wave)
+        out = OUT_DIR / f"frame_{i:03d}.png"
+        scene.render.filepath = str(out)
+        bpy.ops.render.render(write_still=True)
+    print(f"Rendered {n_render} frame(s) -> {OUT_DIR}", flush=True)
 
 
 if __name__ == "__main__":

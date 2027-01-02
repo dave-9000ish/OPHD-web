@@ -33,9 +33,31 @@ BLEND_OUT = Path(os.environ.get("OPHD_BLEND_OUT", str(SCRIPT_DIR / "chap.blend")
 
 RENDER_SIZE = int(os.environ.get("OPHD_RENDER_SIZE", "512"))
 CYCLES_SAMPLES = 44
+NUM_FRAMES = 6
+SINGLE_FRAME = os.environ.get("OPHD_SINGLE_FRAME", "0") == "1"
 
 
-def build_chap() -> None:
+def make_vapor_material(name: str, rgb: tuple[float, float, float], alpha: float = 0.22, emit: float = 0.45) -> tuple[bpy.types.Material, bpy.types.Node, bpy.types.Node]:
+    mat = bpy.data.materials.new(name=name)
+    mat.use_nodes = True
+    nt = mat.node_tree
+    nt.nodes.clear()
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    mix = nt.nodes.new("ShaderNodeMixShader")
+    transp = nt.nodes.new("ShaderNodeBsdfTransparent")
+    bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
+    iso.set_input(bsdf, ("Base Color",), (*rgb, 1.0))
+    iso.set_input(bsdf, ("Roughness",), 0.9)
+    iso.set_input(bsdf, ("Emission Color",), (*rgb, 1.0))
+    iso.set_input(bsdf, ("Emission Strength",), emit)
+    mix.inputs["Fac"].default_value = alpha
+    nt.links.new(transp.outputs["BSDF"], mix.inputs[1])
+    nt.links.new(bsdf.outputs["BSDF"], mix.inputs[2])
+    nt.links.new(mix.outputs["Shader"], out.inputs["Surface"])
+    return mat, mix, bsdf
+
+
+def build_chap() -> dict:
     m_hull = iso.make_metal_material(
         "mat_chap_hull", (0.34, 0.42, 0.52), metallic=0.50, roughness=0.42,
         noise_scale=46.0, bump_strength=0.11, color_var=0.14, ao_factor=0.86, dust_factor=0.12,
@@ -70,18 +92,30 @@ def build_chap() -> None:
     m_tube_dark = iso.make_metal_material(
         "mat_tube_dark", (0.045, 0.052, 0.064), metallic=0.48, roughness=0.58, noise_scale=48.0, bump_strength=0.16, dust_factor=0.30
     )
-    m_blue = bh.make_emissive("mat_chap_blue", (0.18, 0.68, 1.0), strength=2.6)
-    m_visor = bh.make_emissive("mat_chap_visor", (0.62, 0.90, 1.0), strength=3.0)
+    m_blue, blue_bsdf = iso.make_emissive_material("mat_chap_blue", (0.18, 0.68, 1.0), strength=2.6)
+    m_visor, visor_bsdf = iso.make_emissive_material("mat_chap_visor", (0.62, 0.90, 1.0), strength=3.0)
     m_win = bh.make_emissive("mat_window_yellow", (1.0, 0.72, 0.14), strength=1.35)
-    m_dot_cyan = bh.make_emissive("mat_dot_cyan", (0.10, 0.62, 1.0), strength=1.5)
+    m_dot_cyan_a, dot_a_bsdf = iso.make_emissive_material("mat_dot_cyan_a", (0.10, 0.62, 1.0), strength=1.5)
+    m_dot_cyan_b, dot_b_bsdf = iso.make_emissive_material("mat_dot_cyan_b", (0.18, 0.80, 1.0), strength=1.5)
 
     # 1. Ground-clipped flush colony tube arms matched to build_tubes_hd.py
     for d_name in ("E", "N", "W", "S"):
         bh.add_flush_colony_tube_arm(
             f"ChapArm_{d_name}", d_name, start_r=0.225, end_r=0.495,
             m_steel=m_tube_steel, m_dark=m_tube_dark, m_win=m_win,
-            m_apron=m_concrete, m_dot=(m_dot_cyan if d_name == "S" else None),
+            m_apron=m_concrete, m_dot=(m_dot_cyan_a if d_name == "S" else None),
             add_sleeve=False, add_window=True, add_end_cap=True, win_r_offset=0.105,
+        )
+    # Diagnostic LED dots along side apron corners (alternating phase groups)
+    for di in range(4):
+        da = math.radians(-22.5 - di * 15.0)
+        iso.add_cube(
+            f"ChapDiagLed_{di}",
+            scale=(0.012, 0.020, 0.010),
+            location=(math.cos(da) * 0.304, math.sin(da) * 0.304, 0.072),
+            rotation=(0.0, 0.0, da),
+            mat=m_dot_cyan_a if di % 2 == 0 else m_dot_cyan_b,
+            bevel=0.001,
         )
 
     south_ang = math.radians(-45.0)
@@ -182,19 +216,51 @@ def build_chap() -> None:
         bh.add_bolted_flange(f"{pname}_MidFlange", 0.030, 0.018, (sx * 0.323, sy * 0.272, 0.114), m_silver, m_dark, bolts=6)
         bh.add_bolted_flange(f"{pname}_BaseFlange", 0.031, 0.014, (sx * 0.24, sy * 0.20, 0.014), m_dark, m_silver, bolts=6)
 
+    # 7. Subtle rising air-scrubber vapor puffs above upper atrium vents
+    puffs = []
+    for pi in range(3):
+        pm, pmix, _ = make_vapor_material(f"mat_chap_vapor_{pi}", (0.72, 0.94, 1.0), alpha=0.20, emit=0.55)
+        pf = bh.add_sphere(f"ChapVapor_{pi}", 0.022, (cs * -0.10, ss * -0.10, 0.295), pm, segments=12, rings=8)
+        pf.visible_shadow = False
+        puffs.append((pf, pmix, (-0.10 + (pi - 1) * 0.025, -0.02 + (pi % 2) * 0.035), pi / 3.0))
+
+    return {
+        "visor_bsdf": visor_bsdf,
+        "blue_bsdf": blue_bsdf,
+        "dot_a_bsdf": dot_a_bsdf,
+        "dot_b_bsdf": dot_b_bsdf,
+        "chap_light": bl_d,
+        "puffs": puffs,
+    }
+
 
 def main() -> int:
     iso.clear_scene()
-    iso.setup_iso_studio(bpy.context.scene, render_size=RENDER_SIZE, samples=CYCLES_SAMPLES)
-    build_chap()
+    scene = bpy.context.scene
+    iso.setup_iso_studio(scene, render_size=RENDER_SIZE, samples=CYCLES_SAMPLES)
+    anim = build_chap()
     FRAMES_DIR.mkdir(parents=True, exist_ok=True)
-    out_path = FRAMES_DIR / "frame_00.png"
-    bpy.context.scene.render.filepath = str(out_path)
-    bpy.ops.render.render(write_still=True)
-    if os.environ.get("OPHD_SINGLE_FRAME", "0") != "1":
-        BLEND_OUT.parent.mkdir(parents=True, exist_ok=True)
-        bpy.ops.wm.save_as_mainfile(filepath=str(BLEND_OUT))
-    print(f"Rendered {out_path}", flush=True)
+    n_render = 1 if SINGLE_FRAME else NUM_FRAMES
+    for i in range(n_render):
+        t = i / float(NUM_FRAMES)
+        w = 0.5 + 0.5 * math.sin(2.0 * math.pi * t)
+        w_alt = 0.5 + 0.5 * math.cos(2.0 * math.pi * t)
+        iso.set_input(anim["visor_bsdf"], ("Emission Strength",), 1.9 + 1.15 * w)
+        iso.set_input(anim["blue_bsdf"], ("Emission Strength",), 1.8 + 1.1 * w)
+        iso.set_input(anim["dot_a_bsdf"], ("Emission Strength",), 0.9 + 1.4 * w)
+        iso.set_input(anim["dot_b_bsdf"], ("Emission Strength",), 0.9 + 1.4 * w_alt)
+        anim["chap_light"].energy = 0.13 + 0.10 * w
+        for pf, pmix, (ox, oy), phase in anim["puffs"]:
+            ph = (t + phase) % 1.0
+            sc = 0.65 + 0.95 * ph
+            fade = math.sin(math.pi * ph)
+            pf.location = (ox + 0.015 * ph, oy + 0.015 * ph, 0.285 + 0.105 * ph)
+            pf.scale = (sc, sc, sc * 0.72)
+            pmix.inputs["Fac"].default_value = 0.24 * fade
+        out_path = FRAMES_DIR / f"frame_{i:03d}.png"
+        scene.render.filepath = str(out_path)
+        bpy.ops.render.render(write_still=True)
+    print(f"Rendered {n_render} frame(s) -> {FRAMES_DIR}", flush=True)
     return 0
 
 

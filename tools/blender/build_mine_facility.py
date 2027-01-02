@@ -51,9 +51,12 @@ def build_mine_facility() -> None:
     m_glass = iso.make_glass_material("m_mf_glass", tint_rgb=(0.94, 0.98, 1.0), refl_lo=0.05, refl_hi=0.26, roughness=0.05)
 
     m_win, win_bsdf = iso.make_emissive_material("m_win", (1.0, 0.86, 0.18), strength=2.6)
-    m_blue_core, blue_core_bsdf = iso.make_emissive_material("m_blue_core", (0.14, 0.58, 1.0), strength=2.3)
-    m_pit_amber, pit_amber_bsdf = iso.make_emissive_material("m_pit_amber", (1.0, 0.34, 0.02), strength=1.1)
-    m_ring_glow, ring_glow_bsdf = iso.make_emissive_material("m_ring_glow", (0.45, 0.90, 1.0), strength=3.2)
+    m_blue_core, blue_core_bsdf = iso.make_emissive_material("m_blue_core", (0.05, 0.24, 0.72), strength=0.95)
+    m_pit_amber, pit_amber_bsdf = iso.make_emissive_material("m_pit_amber", (1.0, 0.34, 0.02), strength=1.2)
+    m_ring_glow, ring_glow_bsdf = iso.make_emissive_material("m_ring_glow", (0.62, 0.96, 1.0), strength=4.8)
+    m_pulse_core, pulse_core_bsdf = iso.make_emissive_material("m_pulse_core", (0.75, 0.98, 1.0), strength=5.2)
+    m_wake_glow, wake_glow_bsdf = iso.make_emissive_material("m_wake_glow", (0.24, 0.74, 1.0), strength=2.0)
+    m_red_beacon, red_beacon_bsdf = iso.make_emissive_material("m_red_beacon", (1.0, 0.14, 0.06), strength=0.25)
     m_grn_led, grn_led_bsdf = iso.make_emissive_material("m_grn_led", (0.14, 0.96, 0.18), strength=2.4)
 
     # 1. Stepped circular open-pit mine shaft with rough rock liner & subterranean glow
@@ -74,22 +77,21 @@ def build_mine_facility() -> None:
         ang = math.radians(pi * 15.0)
         bh.add_cyl(f"FPost_{pi}", 0.0045, 0.046, (math.cos(ang) * 0.352, math.sin(ang) * 0.352, 0.040), m_orange, vertices=6)
 
-    # 2. Central glowing elevator/laser shaft + cage + animated rising rings
+    # 2. Central glowing elevator/laser shaft + cage + traveling bottom-to-top extraction pulse
     bh.add_cyl("ShaftCore", 0.046, 0.145, (0.0, 0.0, 0.072), m_blue_core, vertices=18)
     for k in range(4):
         ang = math.radians(k * 90.0 + 45.0)
         bh.add_cyl(f"ShaftCage_{k}", 0.007, 0.155, (math.cos(ang) * 0.068, math.sin(ang) * 0.068, 0.078), m_dark, vertices=6)
-    energy_rings = []
-    for ri in range(3):
-        er = bh.add_torus(f"EnergyRing_{ri}", 0.062, 0.009, (0.0, 0.0, 0.03 + ri * 0.045), m_ring_glow, major_seg=24, minor_seg=6)
-        energy_rings.append(er)
+    energy_ring_0 = bh.add_torus("EnergyRing_0", 0.064, 0.0115, (0.0, 0.0, 0.014), m_ring_glow, major_seg=24, minor_seg=6)
+    pulse_core = bh.add_cyl("PulseCore", 0.050, 0.022, (0.0, 0.0, 0.014), m_pulse_core, vertices=18)
+    energy_ring_1 = bh.add_torus("EnergyRing_1", 0.060, 0.0075, (0.0, 0.0, 0.014), m_wake_glow, major_seg=24, minor_seg=6)
 
     pit_lt_d = bpy.data.lights.new("PitShaftLight", type="POINT")
-    pit_lt_d.color = (0.20, 0.72, 1.0)
-    pit_lt_d.energy = 0.35
-    pit_lt_d.shadow_soft_size = 0.06
+    pit_lt_d.color = (0.28, 0.80, 1.0)
+    pit_lt_d.energy = 0.55
+    pit_lt_d.shadow_soft_size = 0.05
     pit_lt = bpy.data.objects.new("PitShaftLight", pit_lt_d)
-    pit_lt.location = (0.0, 0.0, 0.085)
+    pit_lt.location = (0.0, 0.0, 0.022)
     iso.link_obj(pit_lt)
 
     # 3. 4 anchored two-chord gantry trusses + suspended multi-deck headframe pod with Fresnel glass cabin
@@ -152,6 +154,8 @@ def build_mine_facility() -> None:
         )
     for ax, ay, ah in ((0.0, 0.0, 0.16), (-0.036, 0.022, 0.24), (0.032, 0.028, 0.20)):
         bh.add_cyl(f"Ant_{ax:.2f}", 0.0045, ah, (ax, ay, 0.278 + ah * 0.5), m_dark, vertices=6)
+    # Red masthead aviation beacon on tallest mast (blinks on frames 0..1)
+    bh.add_sphere("AntBeacon", 0.0085, (-0.036, 0.022, 0.522), m_red_beacon, segments=10, rings=8)
 
     # Left green-lit ore conveyor control shack + chute duct
     sx, sy = -0.305, -0.305
@@ -162,18 +166,30 @@ def build_mine_facility() -> None:
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     n_render = 1 if SINGLE_FRAME else NUM_FRAMES
+    pit_amber_curve = (2.6, 1.85, 1.15, 0.65, 0.65, 0.65)
     for i in range(n_render):
         t = i / float(NUM_FRAMES)
+        ph = t
+        ph_wake = (ph - 0.18) % 1.0
         wave = 0.5 + 0.5 * math.sin(t * math.pi * 2.0)
-        for ri, er in enumerate(energy_rings):
-            ph = (t + ri / 3.0) % 1.0
-            er.location = (0.0, 0.0, 0.018 + ph * 0.120)
-        iso.set_input(blue_core_bsdf, ("Emission Strength",), 1.3 + 2.0 * wave)
-        iso.set_input(pit_amber_bsdf, ("Emission Strength",), 0.65 + 1.25 * (1.0 - wave))
-        iso.set_input(ring_glow_bsdf, ("Emission Strength",), 2.2 + 2.2 * wave)
-        iso.set_input(grn_led_bsdf, ("Emission Strength",), 1.0 + 2.4 * (1.0 - wave))
-        iso.set_input(win_bsdf, ("Emission Strength",), 2.0 + 0.8 * wave)
-        pit_lt_d.energy = 0.20 + 0.35 * wave
+
+        z_main = 0.014 + ph * 0.122
+        z_wake = 0.014 + ph_wake * 0.122
+        energy_ring_0.location = (0.0, 0.0, z_main)
+        pulse_core.location = (0.0, 0.0, z_main)
+        energy_ring_1.location = (0.0, 0.0, z_wake)
+
+        pit_lt.location = (0.0, 0.0, 0.022 + ph * 0.118)
+        pit_lt_d.energy = 0.55
+
+        iso.set_input(blue_core_bsdf, ("Emission Strength",), 0.85 + 0.35 * wave)
+        iso.set_input(pit_amber_bsdf, ("Emission Strength",), pit_amber_curve[i % len(pit_amber_curve)])
+        iso.set_input(ring_glow_bsdf, ("Emission Strength",), 4.8)
+        iso.set_input(pulse_core_bsdf, ("Emission Strength",), 5.2)
+        iso.set_input(wake_glow_bsdf, ("Emission Strength",), 2.0)
+        iso.set_input(red_beacon_bsdf, ("Emission Strength",), 4.2 if i in (0, 1) else 0.25)
+        iso.set_input(grn_led_bsdf, ("Emission Strength",), 1.3 + 1.9 * (1.0 - wave))
+        iso.set_input(win_bsdf, ("Emission Strength",), 2.1 + 0.6 * wave)
         out = OUT_DIR / f"frame_{i:03d}.png"
         scene.render.filepath = str(out)
         bpy.ops.render.render(write_still=True)

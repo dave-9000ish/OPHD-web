@@ -30,6 +30,8 @@ REPO_ROOT = SCRIPT_DIR.parent.parent
 OUT_DIR = Path(os.environ.get("OPHD_FRAMES_DIR", str(REPO_ROOT / ".build" / "blender_frames" / "labo_surface")))
 RENDER_SIZE = int(os.environ.get("OPHD_RENDER_SIZE", "512"))
 CYCLES_SAMPLES = 44
+NUM_FRAMES = 6
+SINGLE_FRAME = os.environ.get("OPHD_SINGLE_FRAME", "0") == "1"
 
 
 def build_labo_surface() -> None:
@@ -50,8 +52,10 @@ def build_labo_surface() -> None:
     m_olive = iso.make_metal_material("m_olive", (0.16, 0.17, 0.14), metallic=0.32, roughness=0.50, color_var=0.14, dust_factor=0.08)
 
     m_win = bh.make_emissive("m_win", (1.0, 0.80, 0.24), strength=1.35)
-    m_ice_win = bh.make_emissive("m_ice_win", (0.26, 0.78, 1.0), strength=2.1)
-    m_red_port = bh.make_emissive("m_red_port", (1.0, 0.015, 0.004), strength=2.05)
+    m_ice_lo, ice_lo_bsdf = iso.make_emissive_material("m_ice_lo", (0.26, 0.78, 1.0), strength=2.1)
+    m_ice_hi, ice_hi_bsdf = iso.make_emissive_material("m_ice_hi", (0.26, 0.78, 1.0), strength=2.1)
+    m_red_a, red_a_bsdf = iso.make_emissive_material("m_red_a", (1.0, 0.015, 0.004), strength=2.05)
+    m_red_b, red_b_bsdf = iso.make_emissive_material("m_red_b", (1.0, 0.015, 0.004), strength=2.05)
 
     for d_name in ("E", "N", "W", "S"):
         bh.add_flush_colony_tube_arm(
@@ -68,7 +72,7 @@ def build_labo_surface() -> None:
     bh.add_torus("MainDarkBand", cr * 0.99, 0.014, (0.0, 0.0, cz - 0.042), m_dark, major_seg=40, minor_seg=8)
     for rz in (-0.008, 0.028):
         rr = math.sqrt(max(1e-5, cr * cr - rz * rz))
-        bh.add_cyl(f"MainWin_{rz:.3f}", rr + 0.002, 0.026, (0.0, 0.0, cz + rz), m_ice_win, vertices=36)
+        bh.add_cyl(f"MainWin_{rz:.3f}", rr + 0.002, 0.026, (0.0, 0.0, cz + rz), m_ice_lo if rz < 0 else m_ice_hi, vertices=36)
     for k in range(28):
         ang = math.radians(k * (360.0 / 28.0))
         iso.add_cube(f"MainMull_{k}", scale=(0.010, 0.009, 0.072), location=(math.cos(ang) * (cr + 0.002), math.sin(ang) * (cr + 0.002), cz + 0.010), rotation=(0.0, 0.0, ang), mat=m_dark, bevel=0.001)
@@ -96,7 +100,7 @@ def build_labo_surface() -> None:
             rr = math.sqrt(max(1e-5, pr * pr - rz * rz)) + 0.002
             for wi in range(12):
                 wa = math.radians(wi * 30.0)
-                iso.add_cube(f"PodPort_{k}_{rz:.2f}_{wi}", scale=(0.012, 0.024, 0.018), location=(px + math.cos(wa) * rr, py + math.sin(wa) * rr, pz + rz), rotation=(0.0, 0.0, wa), mat=m_red_port, bevel=0.002)
+                iso.add_cube(f"PodPort_{k}_{rz:.2f}_{wi}", scale=(0.012, 0.024, 0.018), location=(px + math.cos(wa) * rr, py + math.sin(wa) * rr, pz + rz), rotation=(0.0, 0.0, wa), mat=m_red_a if k % 2 == 0 else m_red_b, bevel=0.002)
         r_psh = math.sqrt(max(1e-5, pr * pr - 0.048 * 0.048))
         bh.add_torus(f"PodOrange_{k}", r_psh + 0.002, 0.014, (px, py, pz + 0.048), m_orange, major_seg=24, minor_seg=6)
         bh.add_sphere(f"PodCrown_{k}", pr * 0.84, (px, py, pz + 0.040), m_silver, scale=(1.0, 1.0, 0.72), segments=22, rings=10)
@@ -109,10 +113,19 @@ def build_labo_surface() -> None:
         bh.add_bolted_flange(f"PodBlueCap_{k}", 0.060, 0.012, (px, py, pz + 0.114), m_blue_cap, m_dark, bolts=6)
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    out = OUT_DIR / "frame_000.png"
-    scene.render.filepath = str(out)
-    bpy.ops.render.render(write_still=True)
-    print(f"Rendered 1 frame -> {OUT_DIR}", flush=True)
+    n_render = 1 if SINGLE_FRAME else NUM_FRAMES
+    for i in range(n_render):
+        t = i / float(NUM_FRAMES)
+        wa = 0.5 + 0.5 * math.sin(2.0 * math.pi * t)
+        wb = 0.5 + 0.5 * math.cos(2.0 * math.pi * t)
+        iso.set_input(ice_lo_bsdf, ("Emission Strength",), 1.55 + 1.1 * wa)
+        iso.set_input(ice_hi_bsdf, ("Emission Strength",), 1.55 + 1.1 * wb)
+        iso.set_input(red_a_bsdf, ("Emission Strength",), 1.2 + 1.4 * wa)
+        iso.set_input(red_b_bsdf, ("Emission Strength",), 1.2 + 1.4 * wb)
+        out = OUT_DIR / f"frame_{i:03d}.png"
+        scene.render.filepath = str(out)
+        bpy.ops.render.render(write_still=True)
+    print(f"Rendered {n_render} frame(s) -> {OUT_DIR}", flush=True)
 
 
 if __name__ == "__main__":

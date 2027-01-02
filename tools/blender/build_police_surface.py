@@ -30,6 +30,8 @@ REPO_ROOT = SCRIPT_DIR.parent.parent
 OUT_DIR = Path(os.environ.get("OPHD_FRAMES_DIR", str(REPO_ROOT / ".build" / "blender_frames" / "police_surface")))
 RENDER_SIZE = int(os.environ.get("OPHD_RENDER_SIZE", "512"))
 CYCLES_SAMPLES = 44
+NUM_FRAMES = 6
+SINGLE_FRAME = os.environ.get("OPHD_SINGLE_FRAME", "0") == "1"
 
 
 def build_police_surface() -> None:
@@ -48,8 +50,12 @@ def build_police_surface() -> None:
     m_glass = iso.make_glass_material("m_pol_glass", tint_rgb=(0.76, 0.88, 1.0), refl_lo=0.06, refl_hi=0.28, roughness=0.05)
 
     m_win = bh.make_emissive("m_win", (1.0, 0.80, 0.24), strength=1.35)
-    m_blue_glow = bh.make_emissive("m_blue_glow", (0.18, 0.58, 1.0), strength=2.4)
-    m_beacon = bh.make_emissive("m_beacon", (1.0, 0.014, 0.004), strength=2.2)
+    m_blue_glow, blue_glow_bsdf = iso.make_emissive_material("m_blue_glow", (0.18, 0.58, 1.0), strength=2.4)
+    m_beacon, beacon_bsdf = iso.make_emissive_material("m_beacon", (1.0, 0.014, 0.004), strength=2.2)
+    m_rot_arcs = [
+        iso.make_emissive_material(f"m_pol_rot_{gi}", (1.0, 0.018, 0.006), strength=0.4)
+        for gi in range(3)
+    ]
 
     for d_name in ("E", "N", "W", "S"):
         bh.add_flush_colony_tube_arm(
@@ -91,15 +97,35 @@ def build_police_surface() -> None:
     bh.add_cyl("SaucerBlueRing", 0.124, 0.018, (0.0, 0.0, sz - 0.014), m_blue_glow, vertices=32)
     bh.add_torus("SaucerRim", 0.150, 0.012, (0.0, 0.0, sz), m_dark, major_seg=32, minor_seg=8)
     bh.add_cone("SaucerRedBand", 0.148, 0.108, 0.032, (0.0, 0.0, sz + 0.018), m_crimson, vertices=32)
+    for k in range(6):
+        ang = math.radians(k * 60.0)
+        iso.add_cube(
+            f"SaucerBeaconArc_{k}",
+            scale=(0.016, 0.072, 0.022),
+            location=(math.cos(ang) * 0.130, math.sin(ang) * 0.130, sz + 0.020),
+            rotation=(0.0, -0.35, ang),
+            mat=m_rot_arcs[k % 3][0],
+            bevel=0.002,
+        )
     bh.add_sphere("SaucerCrown", 0.108, (0.0, 0.0, sz + 0.024), m_grey, scale=(1.0, 1.0, 0.42), segments=28, rings=10)
     bh.add_cyl("SaucerBeacon", 0.040, 0.016, (0.0, 0.0, sz + 0.068), m_beacon, vertices=20)
     bh.add_cyl("CommsMast", 0.005, 0.088, (0.0, 0.0, sz + 0.114), m_dark, vertices=8)
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    out = OUT_DIR / "frame_000.png"
-    scene.render.filepath = str(out)
-    bpy.ops.render.render(write_still=True)
-    print(f"Rendered 1 frame -> {OUT_DIR}", flush=True)
+    n_render = 1 if SINGLE_FRAME else NUM_FRAMES
+    for i in range(n_render):
+        t = i / float(NUM_FRAMES)
+        wave = 0.5 + 0.5 * math.sin(2.0 * math.pi * t)
+        iso.set_input(blue_glow_bsdf, ("Emission Strength",), 1.9 + 1.0 * wave)
+        iso.set_input(beacon_bsdf, ("Emission Strength",), 1.4 + 1.5 * wave)
+        for gi, (_, g_bsdf) in enumerate(m_rot_arcs):
+            # 2 opposing rotating beacon arcs stepping cleanly 60 deg/frame
+            dist = min((i - gi) % 3, (gi - i) % 3)
+            iso.set_input(g_bsdf, ("Emission Strength",), 3.6 if dist == 0 else 0.25)
+        out = OUT_DIR / f"frame_{i:03d}.png"
+        scene.render.filepath = str(out)
+        bpy.ops.render.render(write_still=True)
+    print(f"Rendered {n_render} frame(s) -> {OUT_DIR}", flush=True)
 
 
 if __name__ == "__main__":

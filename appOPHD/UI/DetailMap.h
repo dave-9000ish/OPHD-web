@@ -93,6 +93,7 @@ private:
 	const NAS2D::Image mClassicTileset;
 	std::optional<NAS2D::Image> mSeamlessTileset;
 	std::optional<NAS2D::Image> mSeamlessTilesetHi;
+	std::optional<NAS2D::Image> mSeamlessBlendDiff;
 	std::optional<NAS2D::Image> mTerraformOverlay;
 	std::optional<NAS2D::Image> mTerraformProps;
 	std::optional<NAS2D::Image> mTerraformBuoys;

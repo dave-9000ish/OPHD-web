@@ -31,6 +31,8 @@ REPO_ROOT = SCRIPT_DIR.parent.parent
 OUT_DIR = Path(os.environ.get("OPHD_FRAMES_DIR", str(REPO_ROOT / ".build" / "blender_frames" / "robot_control")))
 RENDER_SIZE = int(os.environ.get("OPHD_RENDER_SIZE", "512"))
 CYCLES_SAMPLES = 44
+NUM_FRAMES = 6
+SINGLE_FRAME = os.environ.get("OPHD_SINGLE_FRAME", "0") == "1"
 
 
 def build_robot_control() -> None:
@@ -50,10 +52,14 @@ def build_robot_control() -> None:
     m_amber = iso.make_metal_material("m_amber", (0.80, 0.54, 0.04), metallic=0.26, roughness=0.38, dust_factor=0.04)
     m_rust = iso.make_metal_material("m_rust", (0.30, 0.13, 0.04), metallic=0.36, roughness=0.48, dust_factor=0.06)
 
-    m_win = bh.make_emissive("m_win", (1.0, 0.82, 0.24), strength=1.40)
-    m_cyan = bh.make_emissive("m_cyan", (0.24, 0.72, 1.0), strength=2.4)
-    m_red_s = bh.make_emissive("m_red_s", (1.0, 0.03, 0.01), strength=1.9)
-    m_grn_s = bh.make_emissive("m_grn_s", (0.10, 0.90, 0.16), strength=1.9)
+    m_win, win_bsdf = iso.make_emissive_material("m_win", (1.0, 0.82, 0.24), strength=1.40)
+    m_cyan, cyan_bsdf = iso.make_emissive_material("m_cyan", (0.24, 0.72, 1.0), strength=2.4)
+    m_red_s, red_s_bsdf = iso.make_emissive_material("m_red_s", (1.0, 0.03, 0.01), strength=1.9)
+    m_grn_s, grn_s_bsdf = iso.make_emissive_material("m_grn_s", (0.10, 0.90, 0.16), strength=1.9)
+    m_pad_waves = [
+        iso.make_emissive_material(f"m_pad_wave_{gi}", (0.26, 0.88, 0.12), strength=0.65)
+        for gi in range(3)
+    ]
 
     iso.add_cube("Slab", scale=(0.64, 0.64, 0.010), location=(0.0, 0.0, 0.005), mat=m_apron, bevel=0.002)
 
@@ -103,7 +109,7 @@ def build_robot_control() -> None:
     bh.add_cyl("PadDeck", 0.142, 0.032, (px, py, 0.212), m_dark, vertices=36)
     for k in range(8):
         ang = math.radians(k * 45.0)
-        iso.add_cube(f"PadWedge_{k}", scale=(0.072, 0.026, 0.008), location=(px + math.cos(ang) * 0.088, py + math.sin(ang) * 0.088, 0.228), rotation=(0.0, 0.0, ang), mat=m_lime, bevel=0.001)
+        iso.add_cube(f"PadWedge_{k}", scale=(0.072, 0.026, 0.008), location=(px + math.cos(ang) * 0.088, py + math.sin(ang) * 0.088, 0.228), rotation=(0.0, 0.0, ang), mat=m_pad_waves[k % 3][0], bevel=0.001)
         if k % 2 == 0:
             bh.add_sphere(f"PadLED_{k}", 0.008, (px + math.cos(ang) * 0.156, py + math.sin(ang) * 0.156, 0.226), m_win, segments=8, rings=6)
     bh.add_cyl("PadCenter", 0.040, 0.010, (px, py, 0.228), m_dark, vertices=18)
@@ -115,10 +121,22 @@ def build_robot_control() -> None:
     bh.add_sphere("RCLens", 0.020, (mx - 0.036, my - 0.012, 0.290), m_win, segments=10, rings=8)
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    out = OUT_DIR / "frame_000.png"
-    scene.render.filepath = str(out)
-    bpy.ops.render.render(write_still=True)
-    print(f"Rendered 1 frame -> {OUT_DIR}", flush=True)
+    n_render = 1 if SINGLE_FRAME else NUM_FRAMES
+    for i in range(n_render):
+        t = i / float(NUM_FRAMES)
+        wave = 0.5 + 0.5 * math.sin(2.0 * math.pi * t)
+        iso.set_input(cyan_bsdf, ("Emission Strength",), 1.7 + 1.3 * wave)
+        bl_d.energy = 0.18 + 0.14 * wave
+        iso.set_input(grn_s_bsdf, ("Emission Strength",), 1.0 + 1.8 * wave)
+        iso.set_input(red_s_bsdf, ("Emission Strength",), 1.0 + 1.8 * (1.0 - wave))
+        iso.set_input(win_bsdf, ("Emission Strength",), 1.0 + 1.2 * wave)
+        for gi, (_, g_bsdf) in enumerate(m_pad_waves):
+            gw = 0.5 + 0.5 * math.sin(2.0 * math.pi * (t - gi / 3.0))
+            iso.set_input(g_bsdf, ("Emission Strength",), 0.35 + 1.15 * gw)
+        out = OUT_DIR / f"frame_{i:03d}.png"
+        scene.render.filepath = str(out)
+        bpy.ops.render.render(write_still=True)
+    print(f"Rendered {n_render} frame(s) -> {OUT_DIR}", flush=True)
 
 
 if __name__ == "__main__":

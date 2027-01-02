@@ -34,9 +34,11 @@ BLEND_OUT = Path(os.environ.get("OPHD_BLEND_OUT", str(SCRIPT_DIR / "factory_unde
 
 RENDER_SIZE = int(os.environ.get("OPHD_RENDER_SIZE", "512"))
 CYCLES_SAMPLES = 44
+NUM_FRAMES = 6
+SINGLE_FRAME = os.environ.get("OPHD_SINGLE_FRAME", "0") == "1"
 
 
-def build_underground_factory() -> None:
+def build_underground_factory() -> dict:
     m_steel = iso.make_metal_material("mat_ugf_steel", (0.30, 0.36, 0.44), metallic=0.54, roughness=0.44, noise_scale=46.0, bump_strength=0.11, color_var=0.15, ao_factor=0.86, dust_factor=0.16)
     m_silver = iso.make_metal_material("mat_ugf_silver", (0.50, 0.56, 0.62), metallic=0.62, roughness=0.34, noise_scale=52.0, bump_strength=0.08, color_var=0.10, ao_factor=0.84, dust_factor=0.08)
     m_ug_silver = iso.make_metal_material("mat_ug_silver", (0.44, 0.48, 0.54), metallic=0.58, roughness=0.40, noise_scale=52.0, bump_strength=0.10, color_var=0.12, dust_factor=0.14)
@@ -47,6 +49,10 @@ def build_underground_factory() -> None:
     m_yellow = iso.make_metal_material("mat_ugf_yellow", (0.80, 0.62, 0.05), metallic=0.26, roughness=0.40, noise_scale=48.0, bump_strength=0.05)
     m_glass = iso.make_glass_material("mat_ugf_glass", tint_rgb=(0.98, 0.94, 0.78), refl_lo=0.05, refl_hi=0.24, roughness=0.05)
     m_obs_glow = bh.make_emissive("mat_ugf_obs", (1.0, 0.90, 0.48), strength=3.2)
+    m_ring_leds = [
+        iso.make_emissive_material(f"mat_ugf_wave_{gi}", (1.0, 0.86, 0.34), strength=2.2)
+        for gi in range(3)
+    ]
 
     # 1. Corrugated underground bellows tube arms matching build_tubes_hd.py
     for d_name in ("E", "N", "W", "S"):
@@ -58,6 +64,29 @@ def build_underground_factory() -> None:
     # 2. Recessed dark central core & concrete-ribbed inner floor
     bh.add_cyl("InnerCore", 0.165, 0.056, (0.0, 0.0, 0.028), m_dark, vertices=28)
     bh.add_bolted_flange("InnerHub", 0.072, 0.024, (0.0, 0.0, 0.062), m_steel, m_dark, bolts=8)
+
+    # Compact rotating twin-arm overhead transfer gantry inside the central open ring court
+    gantry_root = bpy.data.objects.new("GantryArmRoot", None)
+    gantry_root.location = (0.0, 0.0, 0.118)
+    iso.link_obj(gantry_root)
+    g_beam = iso.add_cube("GantryBeam", scale=(0.285, 0.022, 0.016), location=(0.0, 0.0, 0.0), mat=m_orange, bevel=0.002)
+    g_hub = bh.add_cyl("GantryHub", 0.032, 0.032, (0.0, 0.0, 0.004), m_silver, vertices=16)
+    g_lamp_a = iso.add_cube("GantryLampA", scale=(0.024, 0.028, 0.012), location=(0.132, 0.0, 0.008), mat=m_ring_leds[0][0], bevel=0.001)
+    g_lamp_b = iso.add_cube("GantryLampB", scale=(0.024, 0.028, 0.012), location=(-0.132, 0.0, 0.008), mat=m_ring_leds[0][0], bevel=0.001)
+    for part in (g_beam, g_hub, g_lamp_a, g_lamp_b):
+        part.parent = gantry_root
+
+    # Interior assembly-line wave bays along inner ring wall (3 phase groups)
+    for wi in range(12):
+        wa = math.radians(wi * 30.0)
+        iso.add_cube(
+            f"InnerBayWin_{wi}",
+            scale=(0.014, 0.036, 0.024),
+            location=(math.cos(wa) * 0.184, math.sin(wa) * 0.184, 0.168),
+            rotation=(0.0, 0.0, wa),
+            mat=m_ring_leds[wi % 3][0],
+            bevel=0.001,
+        )
 
     # 3. Stacked twin industrial torus rings with riveted seam plates & yellow hazard trim
     ring_r, tube_r = 0.238, 0.056
@@ -113,19 +142,42 @@ def build_underground_factory() -> None:
         bh.add_sphere(f"TowerDome_{side_name}", 0.068, (tx, ty, 0.284), m_orange, scale=(1.0, 1.0, 0.62), segments=24, rings=14)
         bh.add_cyl(f"TowerFinial_{side_name}", 0.012, 0.018, (tx, ty, 0.326), m_dark, vertices=10)
 
+    # Outer assembly status windows around lower ring for clear external readability
+    for wi in range(12):
+        wa = math.radians(wi * 30.0 + 15.0)
+        iso.add_cube(
+            f"OuterBayWin_{wi}",
+            scale=(0.014, 0.028, 0.018),
+            location=(math.cos(wa) * (ring_r + tube_r - 0.002), math.sin(wa) * (ring_r + tube_r - 0.002), 0.168),
+            rotation=(0.0, 0.0, wa),
+            mat=m_ring_leds[wi % 3][0],
+            bevel=0.001,
+        )
+
+    return {
+        "gantry_root": gantry_root,
+        "ring_leds": m_ring_leds,
+    }
+
 
 def main() -> int:
     iso.clear_scene()
-    iso.setup_iso_studio(bpy.context.scene, render_size=RENDER_SIZE, samples=CYCLES_SAMPLES)
-    build_underground_factory()
+    scene = bpy.context.scene
+    iso.setup_iso_studio(scene, render_size=RENDER_SIZE, samples=CYCLES_SAMPLES)
+    anim = build_underground_factory()
     FRAMES_DIR.mkdir(parents=True, exist_ok=True)
-    out_path = FRAMES_DIR / "frame_00.png"
-    bpy.context.scene.render.filepath = str(out_path)
-    bpy.ops.render.render(write_still=True)
-    if os.environ.get("OPHD_SINGLE_FRAME", "0") != "1":
-        BLEND_OUT.parent.mkdir(parents=True, exist_ok=True)
-        bpy.ops.wm.save_as_mainfile(filepath=str(BLEND_OUT))
-    print(f"Rendered {out_path}", flush=True)
+    n_render = 1 if SINGLE_FRAME else NUM_FRAMES
+    for i in range(n_render):
+        t = i / float(NUM_FRAMES)
+        # Symmetric twin-arm beam: 30 deg/frame -> 180 deg across 6 frames = seamless loop!
+        anim["gantry_root"].rotation_euler = (0.0, 0.0, math.radians(30.0 * i))
+        for gi, (_, g_bsdf) in enumerate(anim["ring_leds"]):
+            gw = 0.5 + 0.5 * math.sin(2.0 * math.pi * (t - gi / 3.0))
+            iso.set_input(g_bsdf, ("Emission Strength",), 0.9 + 2.4 * gw)
+        out_path = FRAMES_DIR / f"frame_{i:03d}.png"
+        scene.render.filepath = str(out_path)
+        bpy.ops.render.render(write_still=True)
+    print(f"Rendered {n_render} frame(s) -> {FRAMES_DIR}", flush=True)
     return 0
 
 

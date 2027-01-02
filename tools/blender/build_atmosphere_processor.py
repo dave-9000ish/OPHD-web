@@ -31,6 +31,28 @@ REPO_ROOT = SCRIPT_DIR.parent.parent
 OUT_DIR = Path(os.environ.get("OPHD_FRAMES_DIR", str(REPO_ROOT / ".build" / "blender_frames" / "atmosphere_processor")))
 RENDER_SIZE = int(os.environ.get("OPHD_RENDER_SIZE", "512"))
 CYCLES_SAMPLES = 44
+NUM_FRAMES = 6
+SINGLE_FRAME = os.environ.get("OPHD_SINGLE_FRAME", "0") == "1"
+
+
+def make_vapor_material(name: str, rgb: tuple[float, float, float]) -> tuple[bpy.types.Material, bpy.types.Node]:
+    mat = bpy.data.materials.new(name=name)
+    mat.use_nodes = True
+    nt = mat.node_tree
+    nt.nodes.clear()
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    mix = nt.nodes.new("ShaderNodeMixShader")
+    transp = nt.nodes.new("ShaderNodeBsdfTransparent")
+    bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
+    iso.set_input(bsdf, ("Base Color",), (*rgb, 1.0))
+    iso.set_input(bsdf, ("Roughness",), 0.9)
+    iso.set_input(bsdf, ("Emission Color",), (*rgb, 1.0))
+    iso.set_input(bsdf, ("Emission Strength",), 0.65)
+    mix.inputs["Fac"].default_value = 0.20
+    nt.links.new(transp.outputs["BSDF"], mix.inputs[1])
+    nt.links.new(bsdf.outputs["BSDF"], mix.inputs[2])
+    nt.links.new(mix.outputs["Shader"], out.inputs["Surface"])
+    return mat, mix
 
 
 def build_atmosphere_processor() -> None:
@@ -50,8 +72,9 @@ def build_atmosphere_processor() -> None:
     m_glass = iso.make_glass_material("m_ap_glass", tint_rgb=(0.76, 0.94, 1.0), refl_lo=0.05, refl_hi=0.28, roughness=0.04)
 
     m_win = bh.make_emissive("m_win", (1.0, 0.80, 0.20), strength=1.35)
-    m_cyan = bh.make_emissive("m_cyan", (0.10, 0.88, 1.0), strength=2.85)
-    m_orb = bh.make_emissive("m_orb", (1.0, 0.92, 0.65), strength=2.8)
+    m_cyan, cyan_bsdf = iso.make_emissive_material("m_cyan", (0.10, 0.88, 1.0), strength=2.85)
+    m_ion_ring, ion_ring_bsdf = iso.make_emissive_material("m_ion_ring", (0.48, 0.96, 1.0), strength=3.4)
+    m_orb, orb_bsdf = iso.make_emissive_material("m_orb", (1.0, 0.92, 0.65), strength=2.8)
 
     # 1. Ground-clipped flush colony tube arms
     for d_name in ("E", "N", "W", "S"):
@@ -84,6 +107,10 @@ def build_atmosphere_processor() -> None:
     for rz in (0.185, 0.250, 0.315, 0.380):
         bh.add_torus(f"CyanCoil_{rz:.3f}", 0.098, 0.014, (0.0, 0.0, rz), m_cyan, major_seg=28, minor_seg=8)
         bh.add_torus(f"Collar_{rz:.3f}", 0.128, 0.009, (0.0, 0.0, rz - 0.022), m_dark, major_seg=28, minor_seg=6)
+    ion_rings = []
+    for ri in range(3):
+        ir = bh.add_torus(f"IonPulseRing_{ri}", 0.106, 0.0085, (0.0, 0.0, 0.17 + ri * 0.08), m_ion_ring, major_seg=28, minor_seg=6)
+        ion_rings.append(ir)
     glass_core = bh.add_cyl("ScrubberGlass", 0.120, 0.340, (0.0, 0.0, 0.290), m_glass, vertices=32)
     glass_core.visible_shadow = False
     ion_lt_d = bpy.data.lights.new("IonCoreLight", type="POINT")
@@ -122,11 +149,38 @@ def build_atmosphere_processor() -> None:
             bh.add_sphere("LeftOrb", 0.018, (tx - 0.032, ty + 0.018, 0.460), m_orb, segments=10, rings=8)
     bh.add_ladder("APLadder", (0.218, 0.165, 0.115), (0.218, 0.165, 0.318), (0.0, 1.0, 0.0), width=0.022, rungs=7, mat=m_dark, rail_r=0.0026, rung_r=0.0018)
 
+    # Subtle translucent pale-cyan vapor wisps rising cleanly from TopIris (kept well inside T=0)
+    wisps = []
+    for wi in range(3):
+        wm, wmix = make_vapor_material(f"mat_ap_vapor_{wi}", (0.68, 0.94, 1.0))
+        wf = bh.add_sphere(f"TopWisp_{wi}", 0.024, (0.0, 0.0, 0.530), wm, segments=12, rings=8)
+        wf.visible_shadow = False
+        wisps.append((wf, wmix, wi / 3.0))
+
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    out = OUT_DIR / "frame_000.png"
-    scene.render.filepath = str(out)
-    bpy.ops.render.render(write_still=True)
-    print(f"Rendered 1 frame -> {OUT_DIR}", flush=True)
+    n_render = 1 if SINGLE_FRAME else NUM_FRAMES
+    for i in range(n_render):
+        t = i / float(NUM_FRAMES)
+        wave = 0.5 + 0.5 * math.sin(2.0 * math.pi * t)
+        for ri, ir in enumerate(ion_rings):
+            ph = (t + ri / 3.0) % 1.0
+            ir.location = (0.0, 0.0, 0.155 + ph * 0.265)
+        iso.set_input(cyan_bsdf, ("Emission Strength",), 2.15 + 1.1 * wave)
+        iso.set_input(ion_ring_bsdf, ("Emission Strength",), 2.6 + 1.6 * wave)
+        iso.set_input(orb_bsdf, ("Emission Strength",), 1.6 + 1.2 * wave)
+        ion_lt_d.energy = 0.30 + 0.22 * wave
+        for wi, (wf, wmix, phase) in enumerate(wisps):
+            ph = (t + phase) % 1.0
+            sc = 0.65 + 0.85 * ph
+            fade = math.sin(math.pi * ph)
+            ang = math.radians(wi * 120.0 + ph * 60.0)
+            wf.location = (math.cos(ang) * 0.026 * ph, math.sin(ang) * 0.026 * ph, 0.520 + 0.072 * ph)
+            wf.scale = (sc, sc, sc * 0.68)
+            wmix.inputs["Fac"].default_value = 0.24 * fade
+        out = OUT_DIR / f"frame_{i:03d}.png"
+        scene.render.filepath = str(out)
+        bpy.ops.render.render(write_still=True)
+    print(f"Rendered {n_render} frame(s) -> {OUT_DIR}", flush=True)
 
 
 if __name__ == "__main__":

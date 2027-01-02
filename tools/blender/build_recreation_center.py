@@ -31,6 +31,8 @@ REPO_ROOT = SCRIPT_DIR.parent.parent
 OUT_DIR = Path(os.environ.get("OPHD_FRAMES_DIR", str(REPO_ROOT / ".build" / "blender_frames" / "recreation_center")))
 RENDER_SIZE = int(os.environ.get("OPHD_RENDER_SIZE", "512"))
 CYCLES_SAMPLES = 44
+NUM_FRAMES = 6
+SINGLE_FRAME = os.environ.get("OPHD_SINGLE_FRAME", "0") == "1"
 
 
 def build_recreation_center() -> None:
@@ -45,8 +47,10 @@ def build_recreation_center() -> None:
     m_silver = iso.make_metal_material("m_silver", (0.48, 0.50, 0.54), metallic=0.42, roughness=0.36, noise_scale=50.0, bump_strength=0.09, color_var=0.10, dust_factor=0.03)
     m_tan = iso.make_metal_material("m_tan", (0.60, 0.30, 0.16), metallic=0.20, roughness=0.46, noise_scale=46.0, bump_strength=0.10, dust_factor=0.04)
     m_glass = iso.make_glass_material("m_rc_glass", tint_rgb=(0.98, 0.94, 0.78), refl_lo=0.05, refl_hi=0.26, roughness=0.05)
-    m_cyan = bh.make_emissive("m_cyan", (0.06, 0.78, 0.88), strength=1.9)
+    m_cyan, cyan_bsdf = iso.make_emissive_material("m_cyan", (0.06, 0.78, 0.88), strength=1.9)
     m_win = bh.make_emissive("m_win", (1.0, 0.86, 0.30), strength=2.6)
+    m_win_a, win_a_bsdf = iso.make_emissive_material("m_rc_win_a", (1.0, 0.86, 0.30), strength=2.6)
+    m_win_b, win_b_bsdf = iso.make_emissive_material("m_rc_win_b", (1.0, 0.86, 0.30), strength=2.6)
 
     for d_name in ("E", "N", "W", "S"):
         bh.add_flush_ug_tube_arm(f"RecCUG_{d_name}", d_name, start_r=0.25, end_r=0.495, m_ug_dark=m_ug_dark, m_ug_silver=m_ug_silver)
@@ -66,7 +70,7 @@ def build_recreation_center() -> None:
         ang = math.radians(k * 90.0)
         ca, sa = math.cos(ang), math.sin(ang)
         iso.add_cube(f"DormerBody_{k}", scale=(0.115, 0.142, 0.056), location=(ca * 0.185, sa * 0.185, 0.172), rotation=(0.0, 0.0, ang), mat=m_silver, bevel=0.004)
-        iso.add_cube(f"DormerWin_{k}", scale=(0.016, 0.122, 0.032), location=(ca * 0.242, sa * 0.242, 0.168), rotation=(0.0, 0.0, ang), mat=m_win, bevel=0.001)
+        iso.add_cube(f"DormerWin_{k}", scale=(0.016, 0.122, 0.032), location=(ca * 0.242, sa * 0.242, 0.168), rotation=(0.0, 0.0, ang), mat=m_win_a if k % 2 == 0 else m_win_b, bevel=0.001)
         iso.add_cube(f"DormerRoof_{k}", scale=(0.110, 0.132, 0.014), location=(ca * 0.185, sa * 0.185, 0.205), rotation=(0.0, 0.0, ang), mat=m_tan, bevel=0.003)
 
     for k in range(4):
@@ -85,10 +89,18 @@ def build_recreation_center() -> None:
     bh.add_cyl("ApexSilverCap", 0.088, 0.030, (0.0, 0.0, 0.242), m_silver, vertices=28)
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    out = OUT_DIR / "frame_000.png"
-    scene.render.filepath = str(out)
-    bpy.ops.render.render(write_still=True)
-    print(f"Rendered 1 frame -> {OUT_DIR}", flush=True)
+    n_render = 1 if SINGLE_FRAME else NUM_FRAMES
+    for i in range(n_render):
+        t = i / float(NUM_FRAMES)
+        wa = 0.5 + 0.5 * math.sin(2.0 * math.pi * t)
+        wb = 0.5 + 0.5 * math.cos(2.0 * math.pi * t)
+        iso.set_input(cyan_bsdf, ("Emission Strength",), 1.3 + 1.05 * wa)
+        iso.set_input(win_a_bsdf, ("Emission Strength",), 1.9 + 1.2 * wa)
+        iso.set_input(win_b_bsdf, ("Emission Strength",), 1.9 + 1.2 * wb)
+        out = OUT_DIR / f"frame_{i:03d}.png"
+        scene.render.filepath = str(out)
+        bpy.ops.render.render(write_still=True)
+    print(f"Rendered {n_render} frame(s) -> {OUT_DIR}", flush=True)
 
 
 if __name__ == "__main__":

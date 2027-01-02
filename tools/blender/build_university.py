@@ -32,6 +32,8 @@ REPO_ROOT = SCRIPT_DIR.parent.parent
 OUT_DIR = Path(os.environ.get("OPHD_FRAMES_DIR", str(REPO_ROOT / ".build" / "blender_frames" / "university")))
 RENDER_SIZE = int(os.environ.get("OPHD_RENDER_SIZE", "512"))
 CYCLES_SAMPLES = 44
+NUM_FRAMES = 6
+SINGLE_FRAME = os.environ.get("OPHD_SINGLE_FRAME", "0") == "1"
 
 
 def build_university() -> None:
@@ -47,7 +49,8 @@ def build_university() -> None:
     m_deck = iso.make_metal_material("m_deck", (0.14, 0.148, 0.156), metallic=0.34, roughness=0.56, noise_scale=54.0, bump_strength=0.14, color_var=0.12, dust_factor=0.05)
     m_copper = iso.make_metal_material("m_copper", (0.80, 0.34, 0.06), metallic=0.46, roughness=0.28, noise_scale=48.0, bump_strength=0.06, color_var=0.10, dust_factor=0.02)
     m_pipe = iso.make_metal_material("m_pipe", (0.26, 0.28, 0.30), metallic=0.52, roughness=0.40, noise_scale=50.0, bump_strength=0.08, dust_factor=0.05)
-    m_study = bh.make_emissive("m_study", (1.0, 0.84, 0.38), strength=1.45)
+    m_study_a, study_a_bsdf = iso.make_emissive_material("m_study_a", (1.0, 0.84, 0.38), strength=1.45)
+    m_study_b, study_b_bsdf = iso.make_emissive_material("m_study_b", (1.0, 0.84, 0.38), strength=1.45)
 
     for d_name in ("E", "N", "W", "S"):
         bh.add_flush_ug_tube_arm(f"UniUG_{d_name}", d_name, start_r=0.24, end_r=0.495, m_ug_dark=m_ug_dark, m_ug_silver=m_ug_silver)
@@ -75,7 +78,7 @@ def build_university() -> None:
         sx = lobe_off if k in (0, 3) else -lobe_off
         sy = lobe_off if k in (0, 1) else -lobe_off
         bh.add_cyl(f"RoofDeckLobe_{k}", lobe_r - 0.018, 0.028, (sx, sy, h + 0.014), m_deck, vertices=28)
-        iso.add_cube(f"QuadSkylight_{k}", scale=(0.048, 0.048, 0.008), location=(sx * 0.92, sy * 0.92, h + 0.030), mat=m_study, bevel=0.001)
+        iso.add_cube(f"QuadSkylight_{k}", scale=(0.048, 0.048, 0.008), location=(sx * 0.92, sy * 0.92, h + 0.030), mat=m_study_a if k % 2 == 0 else m_study_b, bevel=0.001)
         iso.add_cube(f"QuadFrame_{k}", scale=(0.056, 0.056, 0.006), location=(sx * 0.92, sy * 0.92, h + 0.028), mat=m_dark, bevel=0.001)
 
     for side in (-1.0, 1.0):
@@ -102,10 +105,17 @@ def build_university() -> None:
             )
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    out = OUT_DIR / "frame_000.png"
-    scene.render.filepath = str(out)
-    bpy.ops.render.render(write_still=True)
-    print(f"Rendered 1 frame -> {OUT_DIR}", flush=True)
+    n_render = 1 if SINGLE_FRAME else NUM_FRAMES
+    for i in range(n_render):
+        t = i / float(NUM_FRAMES)
+        wa = 0.5 + 0.5 * math.sin(2.0 * math.pi * t)
+        wb = 0.5 + 0.5 * math.cos(2.0 * math.pi * t)
+        iso.set_input(study_a_bsdf, ("Emission Strength",), 1.0 + 0.95 * wa)
+        iso.set_input(study_b_bsdf, ("Emission Strength",), 1.0 + 0.95 * wb)
+        out = OUT_DIR / f"frame_{i:03d}.png"
+        scene.render.filepath = str(out)
+        bpy.ops.render.render(write_still=True)
+    print(f"Rendered {n_render} frame(s) -> {OUT_DIR}", flush=True)
 
 
 if __name__ == "__main__":

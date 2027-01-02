@@ -35,6 +35,28 @@ BLEND_OUT = Path(os.environ.get("OPHD_BLEND_OUT", str(SCRIPT_DIR / "factory_surf
 
 RENDER_SIZE = int(os.environ.get("OPHD_RENDER_SIZE", "512"))
 CYCLES_SAMPLES = 44
+NUM_FRAMES = 6
+SINGLE_FRAME = os.environ.get("OPHD_SINGLE_FRAME", "0") == "1"
+
+
+def make_steam_material(name: str) -> tuple[bpy.types.Material, bpy.types.Node]:
+    mat = bpy.data.materials.new(name=name)
+    mat.use_nodes = True
+    nt = mat.node_tree
+    nt.nodes.clear()
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    mix = nt.nodes.new("ShaderNodeMixShader")
+    transp = nt.nodes.new("ShaderNodeBsdfTransparent")
+    bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
+    iso.set_input(bsdf, ("Base Color",), (0.86, 0.88, 0.90, 1.0))
+    iso.set_input(bsdf, ("Roughness",), 0.92)
+    iso.set_input(bsdf, ("Emission Color",), (0.84, 0.88, 0.92, 1.0))
+    iso.set_input(bsdf, ("Emission Strength",), 0.35)
+    mix.inputs["Fac"].default_value = 0.20
+    nt.links.new(transp.outputs["BSDF"], mix.inputs[1])
+    nt.links.new(bsdf.outputs["BSDF"], mix.inputs[2])
+    nt.links.new(mix.outputs["Shader"], out.inputs["Surface"])
+    return mat, mix
 
 
 def add_battered_hall(
@@ -70,7 +92,7 @@ def add_battered_hall(
     return obj
 
 
-def build_surface_factory() -> None:
+def build_surface_factory() -> dict:
     m_hull = iso.make_metal_material("mat_sf_hull", (0.30, 0.36, 0.45), metallic=0.48, roughness=0.46, noise_scale=46.0, bump_strength=0.12, color_var=0.15, ao_factor=0.86, dust_factor=0.16)
     m_silver = iso.make_metal_material("mat_sf_silver", (0.52, 0.58, 0.65), metallic=0.58, roughness=0.34, noise_scale=52.0, bump_strength=0.08, color_var=0.10, ao_factor=0.84, dust_factor=0.06)
     m_dark = iso.make_metal_material("mat_sf_dark", (0.055, 0.065, 0.082), metallic=0.50, roughness=0.54, noise_scale=48.0, bump_strength=0.14, color_var=0.14, ao_factor=0.88, dust_factor=0.18)
@@ -83,9 +105,11 @@ def build_surface_factory() -> None:
     m_tube_steel = iso.make_metal_material("mat_tube_steel", (0.18, 0.22, 0.26), metallic=0.52, roughness=0.48, noise_scale=46.0, bump_strength=0.14, dust_factor=0.28)
     m_tube_dark = iso.make_metal_material("mat_tube_dark", (0.045, 0.052, 0.064), metallic=0.48, roughness=0.58, noise_scale=48.0, bump_strength=0.16, dust_factor=0.30)
     m_win_warm = bh.make_emissive("mat_sf_win_warm", (1.0, 0.90, 0.52), strength=2.6)
+    m_bay_glow, bay_glow_bsdf = iso.make_emissive_material("mat_sf_bay_glow", (1.0, 0.86, 0.42), strength=2.6)
     m_sky_yellow = bh.make_emissive("mat_sf_skylight", (1.0, 0.72, 0.08), strength=2.0)
+    m_sky_pulse, sky_pulse_bsdf = iso.make_emissive_material("mat_sf_skylight_p", (1.0, 0.78, 0.14), strength=2.0)
     m_win_tube = bh.make_emissive("mat_window_yellow", (1.0, 0.72, 0.14), strength=1.35)
-    m_dot_cyan = bh.make_emissive("mat_dot_cyan", (0.10, 0.62, 1.0), strength=1.5)
+    m_dot_cyan, dot_cyan_bsdf = iso.make_emissive_material("mat_dot_cyan", (0.10, 0.62, 1.0), strength=1.5)
 
     # 1. Ground-clipped flush colony tube arms matched to build_tubes_hd.py
     for d_name in ("E", "N", "W", "S"):
@@ -129,7 +153,7 @@ def build_surface_factory() -> None:
     for idx, sy in enumerate((-0.072, 0.072)):
         sx = cx + 0.088
         iso.add_cube(f"SkylightFrame_{idx}", scale=(0.140, 0.092, 0.034), location=(sx, cy + sy, hall_h + 0.032), mat=m_dark, bevel=0.003)
-        iso.add_cube(f"SkylightGlass_{idx}", scale=(0.114, 0.068, 0.010), location=(sx, cy + sy, hall_h + 0.048), mat=m_sky_yellow, bevel=0.001)
+        iso.add_cube(f"SkylightGlass_{idx}", scale=(0.114, 0.068, 0.010), location=(sx, cy + sy, hall_h + 0.048), mat=m_sky_yellow if idx == 0 else m_sky_pulse, bevel=0.001)
         iso.add_cube(f"SkylightMull_{idx}", scale=(0.008, 0.072, 0.014), location=(sx, cy + sy, hall_h + 0.050), mat=m_dark, bevel=0.001)
         hx_u = cx - 0.105
         iso.add_cube(f"HvacBase_{idx}", scale=(0.134, 0.086, 0.036), location=(hx_u, cy + sy, hall_h + 0.034), mat=m_dark, bevel=0.003)
@@ -184,7 +208,7 @@ def build_surface_factory() -> None:
     door_x = cx + hx + 0.120
     iso.add_cube("CargoDoorFrame", scale=(0.016, 0.114, 0.078), location=(door_x, by, 0.040), mat=m_dark, bevel=0.002)
     for dy in (-0.026, 0.026):
-        iso.add_cube(f"CargoDoorLeaf_{dy:.2f}", scale=(0.016, 0.044, 0.064), location=(door_x + 0.006, by + dy, 0.036), mat=m_win_warm, bevel=0.001)
+        iso.add_cube(f"CargoDoorLeaf_{dy:.2f}", scale=(0.016, 0.044, 0.064), location=(door_x + 0.006, by + dy, 0.036), mat=m_bay_glow, bevel=0.001)
     lt_d = bpy.data.lights.new("CargoBayGlow", type="POINT")
     lt_d.energy = 0.28
     lt_d.color = (1.0, 0.82, 0.28)
@@ -193,19 +217,50 @@ def build_surface_factory() -> None:
     lt_o.location = (door_x + 0.045, by, 0.058)
     iso.link_obj(lt_o)
 
+    # 8. Subtle pale steam wisps venting smoothly from both silo exhaust vents (kept well inside T=0)
+    puffs = []
+    for s_idx, (sx, sy, sh) in enumerate(((-0.085, 0.255, 0.355), (0.085, 0.255, 0.330))):
+        for pi in range(2):
+            pm, pmix = make_steam_material(f"mat_sf_steam_{s_idx}_{pi}")
+            pf = bh.add_sphere(f"SiloSteam_{s_idx}_{pi}", 0.020, (sx, sy, sh + 0.055), pm, segments=10, rings=8)
+            pf.visible_shadow = False
+            puffs.append((pf, pmix, (sx, sy, sh + 0.045), (s_idx * 0.25 + pi * 0.5) % 1.0))
+
+    return {
+        "bay_glow_bsdf": bay_glow_bsdf,
+        "bay_light": lt_d,
+        "sky_pulse_bsdf": sky_pulse_bsdf,
+        "dot_cyan_bsdf": dot_cyan_bsdf,
+        "puffs": puffs,
+    }
+
 
 def main() -> int:
     iso.clear_scene()
-    iso.setup_iso_studio(bpy.context.scene, render_size=RENDER_SIZE, samples=CYCLES_SAMPLES)
-    build_surface_factory()
+    scene = bpy.context.scene
+    iso.setup_iso_studio(scene, render_size=RENDER_SIZE, samples=CYCLES_SAMPLES)
+    anim = build_surface_factory()
     FRAMES_DIR.mkdir(parents=True, exist_ok=True)
-    out_path = FRAMES_DIR / "frame_00.png"
-    bpy.context.scene.render.filepath = str(out_path)
-    bpy.ops.render.render(write_still=True)
-    if os.environ.get("OPHD_SINGLE_FRAME", "0") != "1":
-        BLEND_OUT.parent.mkdir(parents=True, exist_ok=True)
-        bpy.ops.wm.save_as_mainfile(filepath=str(BLEND_OUT))
-    print(f"Rendered {out_path}", flush=True)
+    n_render = 1 if SINGLE_FRAME else NUM_FRAMES
+    for i in range(n_render):
+        t = i / float(NUM_FRAMES)
+        w = 0.5 + 0.5 * math.sin(2.0 * math.pi * t)
+        w_weld = 0.5 + 0.5 * math.sin(4.0 * math.pi * t + 0.5)
+        iso.set_input(anim["bay_glow_bsdf"], ("Emission Strength",), 1.85 + 1.3 * w)
+        anim["bay_light"].energy = 0.18 + 0.20 * w
+        iso.set_input(anim["sky_pulse_bsdf"], ("Emission Strength",), 1.65 + 1.2 * w_weld)
+        iso.set_input(anim["dot_cyan_bsdf"], ("Emission Strength",), 0.9 + 1.4 * (1.0 - w))
+        for pf, pmix, (ox, oy, oz), phase in anim["puffs"]:
+            ph = (t + phase) % 1.0
+            sc = 0.60 + 0.90 * ph
+            fade = math.sin(math.pi * ph)
+            pf.location = (ox + 0.018 * ph, oy + 0.010 * ph, oz + 0.088 * ph)
+            pf.scale = (sc, sc, sc * 0.72)
+            pmix.inputs["Fac"].default_value = 0.26 * fade
+        out_path = FRAMES_DIR / f"frame_{i:03d}.png"
+        scene.render.filepath = str(out_path)
+        bpy.ops.render.render(write_still=True)
+    print(f"Rendered {n_render} frame(s) -> {FRAMES_DIR}", flush=True)
     return 0
 
 

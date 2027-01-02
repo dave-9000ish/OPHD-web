@@ -30,6 +30,8 @@ REPO_ROOT = SCRIPT_DIR.parent.parent
 OUT_DIR = Path(os.environ.get("OPHD_FRAMES_DIR", str(REPO_ROOT / ".build" / "blender_frames" / "commercial")))
 RENDER_SIZE = int(os.environ.get("OPHD_RENDER_SIZE", "512"))
 CYCLES_SAMPLES = 44
+NUM_FRAMES = 6
+SINGLE_FRAME = os.environ.get("OPHD_SINGLE_FRAME", "0") == "1"
 
 
 def build_commercial() -> None:
@@ -46,8 +48,10 @@ def build_commercial() -> None:
     m_copper = iso.make_metal_material("m_copper", (0.76, 0.34, 0.05), metallic=0.44, roughness=0.34, color_var=0.10, dust_factor=0.02)
     m_gold_glass = iso.make_glass_material("m_gold_glass", tint_rgb=(1.0, 0.74, 0.28), refl_lo=0.08, refl_hi=0.36, roughness=0.06)
     m_win_glass = iso.make_glass_material("m_win_glass", tint_rgb=(1.0, 0.94, 0.76), refl_lo=0.04, refl_hi=0.22, roughness=0.05)
-    m_gold_core = bh.make_emissive("m_gold_core", (1.0, 0.44, 0.03), strength=1.35)
+    m_gold_core, gold_core_bsdf = iso.make_emissive_material("m_gold_core", (1.0, 0.44, 0.03), strength=1.35)
     m_win = bh.make_emissive("m_win", (1.0, 0.84, 0.30), strength=2.2)
+    m_win_a, win_a_bsdf = iso.make_emissive_material("m_com_win_a", (1.0, 0.86, 0.34), strength=2.2)
+    m_win_b, win_b_bsdf = iso.make_emissive_material("m_com_win_b", (1.0, 0.82, 0.28), strength=2.2)
 
     for d_idx, d_name in enumerate(("E", "N", "W", "S")):
         ang = math.radians(d_idx * 90.0)
@@ -59,7 +63,7 @@ def build_commercial() -> None:
         rim = bh.add_cyl(f"ComRim_{d_name}", 0.109, 0.028, (dx * 0.335, dy * 0.335, iso.TUBE_CENTER_Z + 0.022), m_copper, rotation=(0.0, math.pi * 0.5, ang), vertices=28)
         iso._clip_mesh_above_ground(rim, 0.0)
         for side in (-1.0, 1.0):
-            iso.add_cube(f"ComSW_{d_name}_{int(side)}", scale=(0.088, 0.014, 0.032), location=(dx * 0.265 + px * side * 0.098, dy * 0.265 + py * side * 0.098, 0.068), rotation=(0.0, 0.0, ang), mat=m_win, bevel=0.002)
+            iso.add_cube(f"ComSW_{d_name}_{int(side)}", scale=(0.088, 0.014, 0.032), location=(dx * 0.265 + px * side * 0.098, dy * 0.265 + py * side * 0.098, 0.068), rotation=(0.0, 0.0, ang), mat=m_win_a if (d_idx + (1 if side > 0 else 0)) % 2 == 0 else m_win_b, bevel=0.002)
 
     # 2-story Art-Deco rotunda with Fresnel glass arcade window tiers
     bh.add_cyl("RotundaBase", 0.252, 0.095, (0.0, 0.0, 0.048), m_silver, vertices=40)
@@ -104,10 +108,19 @@ def build_commercial() -> None:
     iso.link_obj(dome_lt)
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    out = OUT_DIR / "frame_000.png"
-    scene.render.filepath = str(out)
-    bpy.ops.render.render(write_still=True)
-    print(f"Rendered 1 frame -> {OUT_DIR}", flush=True)
+    n_render = 1 if SINGLE_FRAME else NUM_FRAMES
+    for i in range(n_render):
+        t = i / float(NUM_FRAMES)
+        wa = 0.5 + 0.5 * math.sin(2.0 * math.pi * t)
+        wb = 0.5 + 0.5 * math.cos(2.0 * math.pi * t)
+        iso.set_input(gold_core_bsdf, ("Emission Strength",), 1.05 + 0.55 * wa)
+        dome_lt_d.energy = 0.17 + 0.10 * wa
+        iso.set_input(win_a_bsdf, ("Emission Strength",), 1.65 + 1.15 * wa)
+        iso.set_input(win_b_bsdf, ("Emission Strength",), 1.65 + 1.15 * wb)
+        out = OUT_DIR / f"frame_{i:03d}.png"
+        scene.render.filepath = str(out)
+        bpy.ops.render.render(write_still=True)
+    print(f"Rendered {n_render} frame(s) -> {OUT_DIR}", flush=True)
 
 
 if __name__ == "__main__":

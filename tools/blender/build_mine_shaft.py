@@ -31,6 +31,8 @@ REPO_ROOT = SCRIPT_DIR.parent.parent
 OUT_DIR = Path(os.environ.get("OPHD_FRAMES_DIR", str(REPO_ROOT / ".build" / "blender_frames" / "mine_shaft")))
 RENDER_SIZE = int(os.environ.get("OPHD_RENDER_SIZE", "512"))
 CYCLES_SAMPLES = 44
+NUM_FRAMES = 6
+SINGLE_FRAME = os.environ.get("OPHD_SINGLE_FRAME", "0") == "1"
 
 
 def build_mine_shaft() -> None:
@@ -46,7 +48,11 @@ def build_mine_shaft() -> None:
     m_orange = iso.make_metal_material("m_orange", (0.74, 0.29, 0.02), metallic=0.28, roughness=0.40)
     m_emerald = iso.make_metal_material("m_emerald", (0.06, 0.44, 0.10), metallic=0.28, roughness=0.38)
     m_trough = iso.make_metal_material("m_trough", (0.36, 0.58, 0.74), metallic=0.32, roughness=0.30)
-    m_lime_led = bh.make_emissive("m_lime_led", (0.24, 0.96, 0.14), strength=2.2)
+    m_lime_groups = [
+        iso.make_emissive_material(f"m_lime_led_{gi}", (0.24, 0.96, 0.14), strength=2.2)
+        for gi in range(3)
+    ]
+    m_skip_lamp = bh.make_emissive("m_skip_lamp", (1.0, 0.86, 0.28), strength=2.4)
 
     bh.add_cyl("MSBase", 0.285, 0.068, (0.0, 0.0, 0.034), m_olive, vertices=8, rotation=(0.0, 0.0, math.pi / 8.0))
     bh.add_cone("MSTier2", 0.215, 0.192, 0.058, (0.0, 0.0, 0.092), m_grey, vertices=8, rotation=(0.0, 0.0, math.pi / 8.0))
@@ -57,7 +63,7 @@ def build_mine_shaft() -> None:
         ang = math.radians(k * 60.0)
         ca, sa = math.cos(ang), math.sin(ang)
         iso.add_cube(f"Trough_{k}", scale=(0.068, 0.082, 0.020), location=(ca * 0.275, sa * 0.275, 0.022), rotation=(0.0, 0.0, ang), mat=m_trough, bevel=0.002)
-        iso.add_cube(f"MLed_{k}", scale=(0.014, 0.052, 0.014), location=(ca * 0.220, sa * 0.220, 0.096), rotation=(0.0, 0.0, ang), mat=m_lime_led, bevel=0.001)
+        iso.add_cube(f"MLed_{k}", scale=(0.014, 0.052, 0.014), location=(ca * 0.220, sa * 0.220, 0.096), rotation=(0.0, 0.0, ang), mat=m_lime_groups[k % 3][0], bevel=0.001)
     for k in range(3):
         ang = math.radians(k * 120.0 - 30.0)
         px, py = math.cos(ang) * 0.125, math.sin(ang) * 0.125
@@ -70,6 +76,16 @@ def build_mine_shaft() -> None:
     bh.add_lattice_tower("HoistLattice", (0.0, 0.0), z0=0.116, height=tw_h, r_bot=0.052, r_top=0.044, tiers=7, mat_a=m_grey, mat_b=m_dark, leg_r=0.0052, brace_r=0.0024)
     for ox in (-0.014, 0.014):
         bh.add_cyl(f"Cable_{ox:+.2f}", 0.0022, tw_h, (ox, 0.0, 0.116 + tw_h * 0.5), m_dark, vertices=6)
+
+    # Compact steel ore-hoist skip riding smoothly inside HoistLattice along twin cables
+    skip_root = bpy.data.objects.new("OreSkipRoot", None)
+    skip_root.location = (0.0, 0.0, 0.28)
+    iso.link_obj(skip_root)
+    sk_body = iso.add_cube("OreSkipBody", scale=(0.044, 0.044, 0.044), location=(0.0, 0.0, 0.0), mat=m_dark, bevel=0.003)
+    sk_rim = iso.add_cube("OreSkipRim", scale=(0.048, 0.048, 0.010), location=(0.0, 0.0, 0.022), mat=m_orange, bevel=0.002)
+    sk_lamp = iso.add_cube("OreSkipLamp", scale=(0.028, 0.048, 0.012), location=(0.0, 0.0, 0.002), mat=m_skip_lamp, bevel=0.001)
+    for part in (sk_body, sk_rim, sk_lamp):
+        part.parent = skip_root
 
     # 6-arm rust-brown twin-strut mechanical grapple crown kept cleanly inside top edge (max z <= 0.53)
     cz = 0.116 + tw_h
@@ -98,10 +114,17 @@ def build_mine_shaft() -> None:
     bh.add_rigid_pipe_segment("HoistBrace", (cx, cy, 0.305), (0.0, 0.0, 0.305), 0.010, m_dark, vertices=8)
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    out = OUT_DIR / "frame_000.png"
-    scene.render.filepath = str(out)
-    bpy.ops.render.render(write_still=True)
-    print(f"Rendered 1 frame -> {OUT_DIR}", flush=True)
+    n_render = 1 if SINGLE_FRAME else NUM_FRAMES
+    for i in range(n_render):
+        t = i / float(NUM_FRAMES)
+        skip_root.location = (0.0, 0.0, 0.29 + 0.125 * math.sin(2.0 * math.pi * t))
+        for gi, (_, g_bsdf) in enumerate(m_lime_groups):
+            gw = 0.5 + 0.5 * math.sin(2.0 * math.pi * (t - gi / 3.0))
+            iso.set_input(g_bsdf, ("Emission Strength",), 0.75 + 2.25 * gw)
+        out = OUT_DIR / f"frame_{i:03d}.png"
+        scene.render.filepath = str(out)
+        bpy.ops.render.render(write_still=True)
+    print(f"Rendered {n_render} frame(s) -> {OUT_DIR}", flush=True)
 
 
 if __name__ == "__main__":

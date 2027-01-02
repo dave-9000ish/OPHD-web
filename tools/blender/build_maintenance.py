@@ -31,6 +31,8 @@ REPO_ROOT = SCRIPT_DIR.parent.parent
 OUT_DIR = Path(os.environ.get("OPHD_FRAMES_DIR", str(REPO_ROOT / ".build" / "blender_frames" / "maintenance")))
 RENDER_SIZE = int(os.environ.get("OPHD_RENDER_SIZE", "512"))
 CYCLES_SAMPLES = 44
+NUM_FRAMES = 6
+SINGLE_FRAME = os.environ.get("OPHD_SINGLE_FRAME", "0") == "1"
 
 
 def build_maintenance() -> None:
@@ -49,8 +51,11 @@ def build_maintenance() -> None:
     m_louver = iso.make_metal_material("m_louver", (0.12, 0.18, 0.24), metallic=0.30, roughness=0.50, dust_factor=0.06)
 
     m_win = bh.make_emissive("m_win", (1.0, 0.80, 0.24), strength=1.40)
+    m_rack_lamp, rack_lamp_bsdf = iso.make_emissive_material("m_rack_lamp", (1.0, 0.80, 0.24), strength=1.40)
     m_ice_win = bh.make_emissive("m_ice_win", (0.26, 0.76, 1.0), strength=2.4)
+    m_ice_weld, ice_weld_bsdf = iso.make_emissive_material("m_ice_weld", (0.45, 0.88, 1.0), strength=2.4)
     m_wall_win = bh.make_emissive("m_wall_win", (0.76, 0.92, 1.0), strength=1.65)
+    m_wall_pulse, wall_pulse_bsdf = iso.make_emissive_material("m_wall_pulse", (0.76, 0.92, 1.0), strength=1.65)
 
     for d_name in ("E", "N", "W", "S"):
         bh.add_flush_colony_tube_arm(
@@ -66,7 +71,7 @@ def build_maintenance() -> None:
     iso.add_cube("HallParapet", scale=(hw + 0.018, hd + 0.018, 0.020), location=(0.0, 0.0, hh + 0.004), mat=m_hall, bevel=0.004)
     for wx in (-0.17, -0.09, 0.09, 0.17):
         iso.add_cube(f"SWFr_{wx:.2f}", scale=(0.050, 0.010, 0.054), location=(wx, -hd * 0.5 - 0.001, 0.062), mat=m_dark, bevel=0.001)
-        iso.add_cube(f"SWWin_{wx:.2f}", scale=(0.042, 0.012, 0.046), location=(wx, -hd * 0.5 - 0.002, 0.062), mat=m_wall_win, bevel=0.001)
+        iso.add_cube(f"SWWin_{wx:.2f}", scale=(0.042, 0.012, 0.046), location=(wx, -hd * 0.5 - 0.002, 0.062), mat=m_wall_pulse if wx == -0.09 else m_wall_win, bevel=0.001)
         iso.add_cube(f"SWMull_{wx:.2f}", scale=(0.005, 0.014, 0.048), location=(wx, -hd * 0.5 - 0.003, 0.062), mat=m_dark, bevel=0.0)
     for wy in (-0.10, 0.10):
         iso.add_cube(f"SEFr_{wy:.2f}", scale=(0.010, 0.054, 0.054), location=(hw * 0.5 + 0.001, wy, 0.062), mat=m_dark, bevel=0.001)
@@ -75,7 +80,7 @@ def build_maintenance() -> None:
     for mi, mx in enumerate((-0.14, 0.0, 0.14)):
         iso.add_cube(f"MonBody_{mi}", scale=(0.072, 0.255, 0.048), location=(mx, 0.0, hh + 0.032), mat=m_hall, bevel=0.005)
         for side in (-1.0, 1.0):
-            iso.add_cube(f"MonWin_{mi}_{int(side)}", scale=(0.010, 0.205, 0.022), location=(mx + side * 0.035, 0.0, hh + 0.032), mat=m_ice_win, bevel=0.001)
+            iso.add_cube(f"MonWin_{mi}_{int(side)}", scale=(0.010, 0.205, 0.022), location=(mx + side * 0.035, 0.0, hh + 0.032), mat=m_ice_weld if mi == 1 else m_ice_win, bevel=0.001)
             for m_y in (-0.068, 0.0, 0.068):
                 iso.add_cube(f"MonMull_{mi}_{int(side)}_{m_y:+.2f}", scale=(0.012, 0.006, 0.026), location=(mx + side * 0.036, m_y, hh + 0.032), mat=m_dark, bevel=0.0)
         iso.add_cube(f"MonRoof_{mi}", scale=(0.058, 0.236, 0.012), location=(mx, 0.0, hh + 0.060), mat=m_louver, bevel=0.002)
@@ -101,13 +106,21 @@ def build_maintenance() -> None:
         cy_c = ry - 0.060 + ci * 0.060
         bh.add_cyl(f"CanV_{ci}", 0.025, 0.092, (rx, cy_c, 0.058), m_silver, vertices=16)
         bh.add_cyl(f"CanVB_{ci}", 0.0265, 0.010, (rx, cy_c, 0.078), m_dark, vertices=16)
-    bh.add_sphere("RackLight", 0.010, (rx - 0.038, ry - 0.092, 0.058), m_win, segments=8, rings=6)
+    bh.add_sphere("RackLight", 0.010, (rx - 0.038, ry - 0.092, 0.058), m_rack_lamp, segments=8, rings=6)
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    out = OUT_DIR / "frame_000.png"
-    scene.render.filepath = str(out)
-    bpy.ops.render.render(write_still=True)
-    print(f"Rendered 1 frame -> {OUT_DIR}", flush=True)
+    n_render = 1 if SINGLE_FRAME else NUM_FRAMES
+    for i in range(n_render):
+        t = i / float(NUM_FRAMES)
+        wave = 0.5 + 0.5 * math.sin(2.0 * math.pi * t)
+        weld = 0.5 + 0.5 * math.sin(4.0 * math.pi * t + 0.6)
+        iso.set_input(ice_weld_bsdf, ("Emission Strength",), 1.8 + 1.8 * weld)
+        iso.set_input(wall_pulse_bsdf, ("Emission Strength",), 1.2 + 1.2 * wave)
+        iso.set_input(rack_lamp_bsdf, ("Emission Strength",), 0.8 + 1.8 * (1.0 - wave))
+        out = OUT_DIR / f"frame_{i:03d}.png"
+        scene.render.filepath = str(out)
+        bpy.ops.render.render(write_still=True)
+    print(f"Rendered {n_render} frame(s) -> {OUT_DIR}", flush=True)
 
 
 if __name__ == "__main__":

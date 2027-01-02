@@ -30,6 +30,8 @@ REPO_ROOT = SCRIPT_DIR.parent.parent
 OUT_DIR = Path(os.environ.get("OPHD_FRAMES_DIR", str(REPO_ROOT / ".build" / "blender_frames" / "police_underground")))
 RENDER_SIZE = int(os.environ.get("OPHD_RENDER_SIZE", "512"))
 CYCLES_SAMPLES = 44
+NUM_FRAMES = 6
+SINGLE_FRAME = os.environ.get("OPHD_SINGLE_FRAME", "0") == "1"
 
 
 def build_police_underground() -> None:
@@ -46,8 +48,12 @@ def build_police_underground() -> None:
     m_crimson = iso.make_metal_material("m_crimson", (0.70, 0.020, 0.010), metallic=0.26, roughness=0.36)
     m_glass = iso.make_glass_material("m_polu_glass", tint_rgb=(0.76, 0.88, 1.0), refl_lo=0.06, refl_hi=0.28, roughness=0.05)
 
-    m_blue_glow = bh.make_emissive("m_blue_glow", (0.18, 0.58, 1.0), strength=2.4)
-    m_beacon = bh.make_emissive("m_beacon", (1.0, 0.014, 0.004), strength=2.2)
+    m_blue_glow, blue_glow_bsdf = iso.make_emissive_material("m_blue_glow", (0.18, 0.58, 1.0), strength=2.4)
+    m_beacon, beacon_bsdf = iso.make_emissive_material("m_beacon", (1.0, 0.014, 0.004), strength=2.2)
+    m_rot_arcs = [
+        iso.make_emissive_material(f"m_polu_rot_{gi}", (1.0, 0.018, 0.006), strength=0.4)
+        for gi in range(3)
+    ]
 
     for d_name in ("E", "N", "W", "S"):
         bh.add_flush_ug_tube_arm(f"PolUG_{d_name}", d_name, start_r=0.18, end_r=0.495, m_ug_dark=m_ug_dark, m_ug_silver=m_ug_silver)
@@ -72,14 +78,33 @@ def build_police_underground() -> None:
     bh.add_bolted_flange("CapSkirt", 0.206, 0.028, (0.0, 0.0, 0.198), m_grey, m_dark, bolts=12)
     bh.add_cone("CapDark", 0.192, 0.172, 0.028, (0.0, 0.0, 0.224), m_dark, vertices=32)
     bh.add_cone("CapRed", 0.172, 0.125, 0.038, (0.0, 0.0, 0.256), m_crimson, vertices=32)
+    for k in range(6):
+        ang = math.radians(k * 60.0)
+        iso.add_cube(
+            f"CapBeaconArc_{k}",
+            scale=(0.018, 0.082, 0.026),
+            location=(math.cos(ang) * 0.150, math.sin(ang) * 0.150, 0.258),
+            rotation=(0.0, -0.35, ang),
+            mat=m_rot_arcs[k % 3][0],
+            bevel=0.002,
+        )
     bh.add_sphere("CapCrown", 0.126, (0.0, 0.0, 0.266), m_grey, scale=(1.0, 1.0, 0.44), segments=28, rings=10)
     bh.add_cyl("CapBeacon", 0.044, 0.018, (0.0, 0.0, 0.320), m_beacon, vertices=22)
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    out = OUT_DIR / "frame_000.png"
-    scene.render.filepath = str(out)
-    bpy.ops.render.render(write_still=True)
-    print(f"Rendered 1 frame -> {OUT_DIR}", flush=True)
+    n_render = 1 if SINGLE_FRAME else NUM_FRAMES
+    for i in range(n_render):
+        t = i / float(NUM_FRAMES)
+        wave = 0.5 + 0.5 * math.sin(2.0 * math.pi * t)
+        iso.set_input(blue_glow_bsdf, ("Emission Strength",), 1.9 + 1.0 * wave)
+        iso.set_input(beacon_bsdf, ("Emission Strength",), 1.4 + 1.5 * wave)
+        for gi, (_, g_bsdf) in enumerate(m_rot_arcs):
+            dist = min((i - gi) % 3, (gi - i) % 3)
+            iso.set_input(g_bsdf, ("Emission Strength",), 3.6 if dist == 0 else 0.25)
+        out = OUT_DIR / f"frame_{i:03d}.png"
+        scene.render.filepath = str(out)
+        bpy.ops.render.render(write_still=True)
+    print(f"Rendered {n_render} frame(s) -> {OUT_DIR}", flush=True)
 
 
 if __name__ == "__main__":

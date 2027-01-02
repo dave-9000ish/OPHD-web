@@ -30,6 +30,8 @@ REPO_ROOT = SCRIPT_DIR.parent.parent
 OUT_DIR = Path(os.environ.get("OPHD_FRAMES_DIR", str(REPO_ROOT / ".build" / "blender_frames" / "laboratory_underground")))
 RENDER_SIZE = int(os.environ.get("OPHD_RENDER_SIZE", "512"))
 CYCLES_SAMPLES = 44
+NUM_FRAMES = 6
+SINGLE_FRAME = os.environ.get("OPHD_SINGLE_FRAME", "0") == "1"
 
 
 def build_laboratory_underground() -> None:
@@ -48,9 +50,10 @@ def build_laboratory_underground() -> None:
     m_navy = iso.make_metal_material("m_navy", (0.03, 0.06, 0.28), metallic=0.36, roughness=0.28)
     m_green = iso.make_metal_material("m_green", (0.08, 0.48, 0.11), metallic=0.24, roughness=0.40)
     m_amber_glass = iso.make_glass_material("m_lab_amber", tint_rgb=(1.0, 0.84, 0.36), refl_lo=0.08, refl_hi=0.34, roughness=0.06)
-    m_gold_core = bh.make_emissive("m_gold_core", (1.0, 0.72, 0.08), strength=1.7)
-    m_cyan = bh.make_emissive("m_cyan", (0.18, 0.76, 1.0), strength=2.3)
-    m_red = bh.make_emissive("m_red", (1.0, 0.02, 0.006), strength=2.0)
+    m_gold_a, gold_a_bsdf = iso.make_emissive_material("m_gold_a", (1.0, 0.72, 0.08), strength=1.7)
+    m_gold_b, gold_b_bsdf = iso.make_emissive_material("m_gold_b", (1.0, 0.72, 0.08), strength=1.7)
+    m_cyan, cyan_bsdf = iso.make_emissive_material("m_cyan", (0.18, 0.76, 1.0), strength=2.3)
+    m_red, red_bsdf = iso.make_emissive_material("m_red", (1.0, 0.02, 0.006), strength=2.0)
 
     for d_name in ("E", "N", "W", "S"):
         bh.add_flush_ug_tube_arm(f"LabUG_{d_name}", d_name, start_r=0.19, end_r=0.495, m_ug_dark=m_ug_dark, m_ug_silver=m_ug_silver)
@@ -78,7 +81,7 @@ def build_laboratory_underground() -> None:
         bh.add_cyl(f"AuxBase_{k}", 0.106, 0.068, (rx, ry, 0.046), m_dark, vertices=26)
         bh.add_cyl(f"AuxBlue_{k}", 0.103, 0.042, (rx, ry, 0.096), m_blue, vertices=26)
         # Translucent amber-yellow Fresnel glass specimen dome over warmly lit golden core
-        bh.add_sphere(f"AuxCore_{k}", 0.060, (rx, ry, 0.118), m_gold_core, scale=(1.0, 1.0, 0.48), segments=18, rings=8)
+        bh.add_sphere(f"AuxCore_{k}", 0.060, (rx, ry, 0.118), m_gold_a if k % 2 == 0 else m_gold_b, scale=(1.0, 1.0, 0.48), segments=18, rings=8)
         gd = bh.add_sphere(f"AuxCap_{k}", 0.096, (rx, ry, 0.116), m_amber_glass, scale=(1.0, 1.0, 0.54), segments=24, rings=12)
         gd.visible_shadow = False
         iso.add_cube(f"AuxBridge_{k}", scale=(0.135, 0.042, 0.032), location=(ca * 0.255, sa * 0.255, 0.184), rotation=(0.0, 0.0, ang), mat=m_olive, bevel=0.003)
@@ -87,10 +90,19 @@ def build_laboratory_underground() -> None:
         iso.add_tube_curve(f"AuxPipeG_{k}", [(rx - px * 0.065, ry - py * 0.065, 0.165), (rx - px * 0.102, ry - py * 0.102, 0.125), (rx - px * 0.098, ry - py * 0.098, 0.018)], 0.0088, m_green, resolution=5)
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    out = OUT_DIR / "frame_000.png"
-    scene.render.filepath = str(out)
-    bpy.ops.render.render(write_still=True)
-    print(f"Rendered 1 frame -> {OUT_DIR}", flush=True)
+    n_render = 1 if SINGLE_FRAME else NUM_FRAMES
+    for i in range(n_render):
+        t = i / float(NUM_FRAMES)
+        wa = 0.5 + 0.5 * math.sin(2.0 * math.pi * t)
+        wb = 0.5 + 0.5 * math.cos(2.0 * math.pi * t)
+        iso.set_input(cyan_bsdf, ("Emission Strength",), 1.45 + 1.0 * wa)
+        iso.set_input(gold_a_bsdf, ("Emission Strength",), 1.2 + 1.05 * wa)
+        iso.set_input(gold_b_bsdf, ("Emission Strength",), 1.2 + 1.05 * wb)
+        iso.set_input(red_bsdf, ("Emission Strength",), 1.0 + 1.6 * wb)
+        out = OUT_DIR / f"frame_{i:03d}.png"
+        scene.render.filepath = str(out)
+        bpy.ops.render.render(write_still=True)
+    print(f"Rendered {n_render} frame(s) -> {OUT_DIR}", flush=True)
 
 
 if __name__ == "__main__":

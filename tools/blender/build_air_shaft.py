@@ -31,6 +31,8 @@ REPO_ROOT = SCRIPT_DIR.parent.parent
 OUT_DIR = Path(os.environ.get("OPHD_FRAMES_DIR", str(REPO_ROOT / ".build" / "blender_frames" / "air_shaft")))
 RENDER_SIZE = int(os.environ.get("OPHD_RENDER_SIZE", "512"))
 CYCLES_SAMPLES = 44
+NUM_FRAMES = 6
+SINGLE_FRAME = os.environ.get("OPHD_SINGLE_FRAME", "0") == "1"
 
 
 def build_air_shaft() -> None:
@@ -49,9 +51,9 @@ def build_air_shaft() -> None:
     m_blue = iso.make_metal_material("m_blue", (0.08, 0.30, 0.80), metallic=0.28, roughness=0.36)
 
     m_win = bh.make_emissive("m_win", (1.0, 0.84, 0.26), strength=1.55)
-    m_blue_glow = bh.make_emissive("m_blue_glow", (0.14, 0.56, 1.0), strength=2.2)
-    m_grn_beacon = bh.make_emissive("m_grn_beacon", (0.14, 0.92, 0.22), strength=2.4)
-    m_red_dot = bh.make_emissive("m_red_dot", (1.0, 0.025, 0.008), strength=2.2)
+    m_blue_glow, blue_glow_bsdf = iso.make_emissive_material("m_blue_glow", (0.14, 0.56, 1.0), strength=2.2)
+    m_grn_beacon, grn_beacon_bsdf = iso.make_emissive_material("m_grn_beacon", (0.14, 0.92, 0.22), strength=2.4)
+    m_red_dot, red_dot_bsdf = iso.make_emissive_material("m_red_dot", (1.0, 0.025, 0.008), strength=2.2)
 
     for d_name in ("E", "N", "W", "S"):
         bh.add_flush_colony_tube_arm(
@@ -86,8 +88,11 @@ def build_air_shaft() -> None:
     bh.add_torus("FanLip", 0.112, 0.009, (fx, fy, 0.094), m_dark, major_seg=28, minor_seg=6)
     bh.add_cyl("FanPit", 0.092, 0.016, (fx, fy, 0.088), m_dark, vertices=24)
     bh.add_cyl("FanGlow", 0.076, 0.012, (fx, fy, 0.091), m_blue_glow, vertices=20)
+    fan_blades = []
     for bi in range(6):
-        iso.add_cube(f"FanBlade_{bi}", scale=(0.175, 0.014, 0.012), location=(fx, fy, 0.096), rotation=(0.18, 0.0, math.radians(bi * 30.0)), mat=m_dark, bevel=0.001)
+        base_z = math.radians(bi * 30.0)
+        fb = iso.add_cube(f"FanBlade_{bi}", scale=(0.175, 0.014, 0.012), location=(fx, fy, 0.096), rotation=(0.18, 0.0, base_z), mat=m_dark, bevel=0.001)
+        fan_blades.append((fb, base_z))
     bh.add_cyl("FanHub", 0.022, 0.018, (fx, fy, 0.099), m_grey, vertices=12)
     fan_lt_d = bpy.data.lights.new("FanCyanGlow", type="POINT")
     fan_lt_d.color = (0.14, 0.62, 1.0)
@@ -111,10 +116,20 @@ def build_air_shaft() -> None:
     iso.add_cube("OxRed", scale=(0.022, 0.022, 0.018), location=(ox + 0.106, oy - 0.106, 0.062), rotation=(0.0, 0.0, -0.78), mat=m_red_dot, bevel=0.002)
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    out = OUT_DIR / "frame_000.png"
-    scene.render.filepath = str(out)
-    bpy.ops.render.render(write_still=True)
-    print(f"Rendered 1 frame -> {OUT_DIR}", flush=True)
+    n_render = 1 if SINGLE_FRAME else NUM_FRAMES
+    for i in range(n_render):
+        t = i / float(NUM_FRAMES)
+        wave = 0.5 + 0.5 * math.sin(2.0 * math.pi * t)
+        for fb, base_z in fan_blades:
+            fb.rotation_euler = (0.18, 0.0, base_z + math.radians(10.0 * i))
+        iso.set_input(blue_glow_bsdf, ("Emission Strength",), 1.6 + 1.1 * wave)
+        fan_lt_d.energy = 0.11 + 0.11 * wave
+        iso.set_input(grn_beacon_bsdf, ("Emission Strength",), 1.4 + 1.4 * wave)
+        iso.set_input(red_dot_bsdf, ("Emission Strength",), 0.9 + 1.6 * (1.0 - wave))
+        out = OUT_DIR / f"frame_{i:03d}.png"
+        scene.render.filepath = str(out)
+        bpy.ops.render.render(write_still=True)
+    print(f"Rendered {n_render} frame(s) -> {OUT_DIR}", flush=True)
 
 
 if __name__ == "__main__":

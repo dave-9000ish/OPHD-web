@@ -569,9 +569,9 @@ def edge_blend_alpha(u: float, v: float, mask: int, fade: float, warp: float, gr
         d = min(d, 1.0 - v)
     if mask & 8:
         d = min(d, v)
-    # Continuous smooth-inward warp (no flat d <= 0.03 opaque cliff collar)
-    edge_w = smoothstep(0.0, 0.16, d)
-    shifted = d + (warp - 0.5) * 0.34 * edge_w + (grit - 0.5) * 0.14 * edge_w
+    # Continuous smooth-inward irregular tongue warp (zero flat cliff collar at d=0)
+    edge_w = smoothstep(0.0, 0.22, d)
+    shifted = d + (warp - 0.5) * 0.42 * edge_w + (grit - 0.5) * 0.18 * edge_w
     return 1.0 - smoothstep(0.0, fade, shifted)
 
 
@@ -601,10 +601,12 @@ def build_apron_texture(
     apron_n: int = 256,
 ) -> List[List[Tuple[int, int, int, int]]]:
     """Build a strictly 1-tile-periodic apron texture matched in BOTH mean RGB and
-    micro-grain contrast/frequency to ref_rgba so edge blends dissolve seamlessly."""
+    micro-grain/fracture contrast to ref_rgba so edge blends dissolve seamlessly."""
     target_r, target_g, target_b = mean_rgb_of_grid(ref_rgba, step=8)
     hgrid = [[0.0] * apron_n for _ in range(apron_n)]
     cgrid = [[(0.0, 0.0, 0.0)] * apron_n for _ in range(apron_n)]
+    pts_w1 = periodic_worley_table(4, seed + 401) if tier_kind in ("rough", "difficult") else None
+    pts_w2 = periodic_worley_table(7, seed + 457) if tier_kind in ("rough", "difficult") else None
 
     for iy in range(apron_n):
         v = iy / float(apron_n)
@@ -620,9 +622,21 @@ def build_apron_texture(
                 h = f_lo * 0.28 + f_mid * 0.34 + f_hi * 0.24 + f_grit * 0.14
                 var = (f_lo - 0.5) * 0.22 + (f_mid - 0.5) * 0.18 + (f_hi - 0.5) * 0.16 + (f_grit - 0.5) * 0.10
             elif tier_kind == "rough":
-                pebble = periodic_fbm(u, v, base_period=16, octaves=2, seed=seed + 191, domain_scale=1.0)
-                h = f_lo * 0.22 + f_mid * 0.34 + f_hi * 0.28 + f_grit * 0.16 + (pebble - 0.5) * 0.18
-                var = (f_lo - 0.5) * 0.26 + (f_mid - 0.5) * 0.22 + (pebble - 0.5) * 0.22 + (f_grit - 0.5) * 0.14
+                wu = (u + (f_lo - 0.5) * 0.12) % 1.0
+                wv = (v + (f_mid - 0.5) * 0.12) % 1.0
+                _, e1 = periodic_worley(wu, wv, 4, pts_w1, 1.0)
+                _, e2 = periodic_worley(wu, wv, 7, pts_w2, 1.0)
+                blk = smoothstep(0.03, 0.36, e1) * 0.58 + smoothstep(0.03, 0.32, e2) * 0.42
+                h = blk * 0.56 + f_mid * 0.20 + f_hi * 0.14 + f_grit * 0.10
+                var = (blk - 0.5) * 0.34 + (f_mid - 0.5) * 0.18 + (f_grit - 0.5) * 0.14
+            elif tier_kind == "difficult":
+                wu = (u + (f_lo - 0.5) * 0.14) % 1.0
+                wv = (v + (f_mid - 0.5) * 0.14) % 1.0
+                _, e1 = periodic_worley(wu, wv, 4, pts_w1, 1.0)
+                _, e2 = periodic_worley(wu, wv, 7, pts_w2, 1.0)
+                blk = smoothstep(0.04, 0.24, e1) * 0.68 + smoothstep(0.03, 0.22, e2) * 0.32
+                h = blk * 0.68 + f_mid * 0.14 + f_hi * 0.10 + f_grit * 0.08
+                var = (blk - 0.5) * 0.48 + (f_mid - 0.5) * 0.16 + (f_grit - 0.5) * 0.12
             else:  # dozed graded berm
                 h = f_lo * 0.16 + f_mid * 0.28 + f_hi * 0.30 + f_grit * 0.26
                 var = (f_mid - 0.5) * 0.16 + (f_hi - 0.5) * 0.18 + (f_grit - 0.5) * 0.16
@@ -634,7 +648,7 @@ def build_apron_texture(
                 clamp(target_b * tone, 0.0, 255.0),
             )
 
-    strength = 7.2 if tier_kind == "clear" else (9.4 if tier_kind == "rough" else 6.4)
+    strength = 7.2 if tier_kind == "clear" else (9.6 if tier_kind == "rough" else (14.2 if tier_kind == "difficult" else 6.4))
     if is_ug:
         strength *= 0.80
     shaded = [[(0, 0, 0, 255)] * apron_n for _ in range(apron_n)]
@@ -942,8 +956,8 @@ def _compute_row_chunk(args):
                 hc_row[ix] = hc + micro_bump * 1.05
                 cc_row[ix] = cc
 
-                _, edge_r1 = periodic_worley(wu, wv, 10, pts_rough_lg, domain)
-                _, edge_r2 = periodic_worley(wu, wv, 18, pts_rough_sm, domain)
+                _, edge_r1 = periodic_worley(wu, wv, len(pts_rough_lg), pts_rough_lg, domain)
+                _, edge_r2 = periodic_worley(wu, wv, len(pts_rough_sm), pts_rough_sm, domain)
                 block1 = smoothstep(0.02, 0.36, edge_r1)
                 block2 = smoothstep(0.02, 0.32, edge_r2)
                 field_density = smoothstep(0.22, 0.72, macro * 0.70 + mid * 0.30)
@@ -960,8 +974,8 @@ def _compute_row_chunk(args):
                 hr_row[ix] = mesa_r + micro_bump * 0.80
                 cr_row[ix] = rc
 
-                _, edge_d1 = periodic_worley(wu, wv, 8, pts_diff_lg, domain)
-                _, edge_d2 = periodic_worley(wu, wv, 15, pts_diff_sm, domain)
+                _, edge_d1 = periodic_worley(wu, wv, len(pts_diff_lg), pts_diff_lg, domain)
+                _, edge_d2 = periodic_worley(wu, wv, len(pts_diff_sm), pts_diff_sm, domain)
                 plateau1 = smoothstep(0.04, 0.24, edge_d1)
                 plateau2 = smoothstep(0.03, 0.20, edge_d2)
                 mesa_d = clamp(plateau1 * 0.72 + plateau2 * 0.28)
@@ -979,7 +993,7 @@ def _compute_row_chunk(args):
                 hf_row[ix] = mesa_d + micro_bump * 0.60
                 cf_row[ix] = dc2
 
-                _, edge_m = periodic_worley(wu, wv, 6, pts_imp, domain)
+                _, edge_m = periodic_worley(wu, wv, len(pts_imp), pts_imp, domain)
                 massif = smoothstep(0.04, 0.34, edge_m)
                 peak = clamp(massif * 0.62 + ridged * 0.48 + mid * 0.14 + grit * 0.06)
                 if is_ug:
@@ -1067,11 +1081,11 @@ def build_layer_textures(
     n = 512 * SCALE
     domain = 4.0
 
-    pts_rough_lg = periodic_worley_table(10, seed + 301)
-    pts_rough_sm = periodic_worley_table(18, seed + 353)
-    pts_diff_lg = periodic_worley_table(8, seed + 409)
-    pts_diff_sm = periodic_worley_table(15, seed + 467)
-    pts_imp = periodic_worley_table(6, seed + 523)
+    pts_rough_lg = periodic_worley_table(8, seed + 301)
+    pts_rough_sm = periodic_worley_table(16, seed + 353)
+    pts_diff_lg = pts_rough_lg
+    pts_diff_sm = pts_rough_sm
+    pts_imp = pts_rough_lg
 
     craters = make_crater_list(seed + 77, pal["craters"], domain, 0.14, 0.34, 0.18, 0.42) if pal["craters"] > 0 else []
     craters_dense_sm = make_crater_list(seed + 601, 28, domain, 0.09, 0.24, 0.16, 0.36) if (not is_ug and geology in ("ganymede_sulci", "mercury_craters")) else []
@@ -1111,9 +1125,9 @@ def build_layer_textures(
     shade_jobs = [
         (h_doz, c_doz, n, pal, 4.6 if is_ug else 6.4, 4, 0.048, 0.54, 0.04, 0.94),
         (h_clr, c_clr, n, pal, 4.2 if is_ug else 7.2, 6, 0.044 if not is_ug else 0.055, 0.38 if is_ug else 0.36, 0.0, 1.0),
-        (h_rgh, c_rgh, n, pal, 7.0 if is_ug else 9.8, 8, 0.042 if not is_ug else 0.048, 0.34 if is_ug else 0.42, 0.0, 1.0),
-        (h_dif, c_dif, n, pal, 10.5 if is_ug else 18.5, 12, 0.030 if not is_ug else 0.042, 0.24 if is_ug else 0.20, 0.0, 1.0),
-        (h_imp, c_imp, n, pal, 12.5 if is_ug else 21.0, 14, 0.028 if not is_ug else 0.040, 0.22 if is_ug else 0.18, 0.0, 1.0),
+        (h_rgh, c_rgh, n, pal, 7.0 if is_ug else 9.4, 8, 0.042 if not is_ug else 0.048, 0.38 if is_ug else 0.46, 0.0, 1.0),
+        (h_dif, c_dif, n, pal, 10.5 if is_ug else 16.5, 12, 0.030 if not is_ug else 0.042, 0.24 if is_ug else 0.24, 0.0, 1.0),
+        (h_imp, c_imp, n, pal, 12.5 if is_ug else 20.5, 14, 0.028 if not is_ug else 0.040, 0.20 if is_ug else 0.16, 0.0, 1.0),
     ]
     shaded = pool.map(_shade_tier_worker, shade_jobs) if pool is not None else [_shade_tier_worker(j) for j in shade_jobs]
     rgba_doz, rgba_clr, rgba_rgh, rgba_dif, rgba_imp = shaded
@@ -1125,6 +1139,8 @@ def generate_planet(planet_name: str, pool: mp.pool.Pool | None = None, quantize
     cfg = PLANETS[planet_name]
     dmask = extract_diamond_mask()
     sheet = Image.new("RGBA", (COLS * CELL_W, ROWS * CELL_H), (0, 0, 0, 0))
+    # Compact 2048x512 (8x4 of 256x128) Difficult->Impassable blend sheet (surface rows 0..1, UG rows 2..3)
+    blend_diff_sheet = Image.new("RGBA", (8 * CELL_W, 4 * CELL_H), (0, 0, 0, 0))
 
     for depth_idx, layer_name in enumerate(("surface", "underground")):
         pal = cfg[layer_name]
@@ -1143,28 +1159,52 @@ def generate_planet(planet_name: str, pool: mp.pool.Pool | None = None, quantize
         slice_toroidal_row(sheet, row_base + 1, rgba_clr, grid_n, dmask)
         slice_toroidal_row(sheet, row_base + 2, rgba_rgh, grid_n, dmask)
         slice_toroidal_row(sheet, row_base + 3, rgba_dif, grid_n, dmask)
-        slice_toroidal_row(
-            sheet,
-            row_base + 4,
-            rgba_imp,
-            grid_n,
-            dmask,
-            hgrid=h_imp,
-            max_lift=(6.0 if is_ug else 20.0) * SCALE,
-        )
+        # Impassable: max_lift=0.0 eliminates per-tile diamond edge drops; steep relief shading reads cleanly
+        slice_toroidal_row(sheet, row_base + 4, rgba_imp, grid_n, dmask, hgrid=None, max_lift=0.0)
 
         # Rows 10..12 (or 13..15): smooth 1-tile-periodic, color-matched organic edge-blend aprons
         apron_n = 256
         apron_clr = build_apron_texture("clear", rgba_clr, pal, base_seed + 701, is_ug, apron_n=apron_n)
         apron_rgh = build_apron_texture("rough", rgba_rgh, pal, base_seed + 809, is_ug, apron_n=apron_n)
         apron_doz = build_apron_texture("dozed", rgba_doz, pal, base_seed + 907, is_ug, apron_n=apron_n)
-        build_blend_row(sheet, blend_base + 0, apron_clr, apron_n, dmask, base_seed + 701, fade=0.54, max_alpha=245)
-        build_blend_row(sheet, blend_base + 1, apron_rgh, apron_n, dmask, base_seed + 809, fade=0.52, max_alpha=235)
-        build_blend_row(sheet, blend_base + 2, apron_doz, apron_n, dmask, base_seed + 907, fade=0.46, max_alpha=235)
+        apron_dif = build_apron_texture("difficult", rgba_dif, pal, base_seed + 1117, is_ug, apron_n=apron_n)
+        build_blend_row(sheet, blend_base + 0, apron_clr, apron_n, dmask, base_seed + 701, fade=0.62, max_alpha=245)
+        build_blend_row(sheet, blend_base + 1, apron_rgh, apron_n, dmask, base_seed + 809, fade=0.60, max_alpha=240)
+        build_blend_row(sheet, blend_base + 2, apron_doz, apron_n, dmask, base_seed + 907, fade=0.58, max_alpha=235)
+
+        # Pack Difficult->Impassable 16-bitmask into 8x2 cells (col = mask & 7, row = depth*2 + (mask >> 3))
+        bd_px = blend_diff_sheet.load()
+        bd_row_base = depth_idx * 2
+        for mask in range(16):
+            if mask == 0:
+                continue
+            bc = mask & 7
+            br = bd_row_base + (mask >> 3)
+            xo = bc * CELL_W
+            yo = br * CELL_H
+            for py in range(CELL_H):
+                for px in range(CELL_W):
+                    if not dmask[py][px]:
+                        continue
+                    u, v = screen_to_uv(px, py)
+                    cu = clamp(u)
+                    cv = clamp(v)
+                    warp = periodic_fbm(cu, cv, base_period=3, octaves=3, seed=base_seed + 1117, domain_scale=1.0)
+                    grit = periodic_fbm(cu, cv, base_period=18, octaves=2, seed=base_seed + 1427, domain_scale=1.0)
+                    af = edge_blend_alpha(cu, cv, mask, fade=0.64, warp=warp, grit=grit)
+                    alpha = int(clamp(af * 240, 0.0, 255.0))
+                    if alpha <= 0:
+                        continue
+                    sx = int(cu * apron_n) % apron_n
+                    sy = int(cv * apron_n) % apron_n
+                    r, g, b, _ = apron_dif[sy][sx]
+                    bd_px[xo + px, yo + py] = (r, g, b, alpha)
+            apply_rgb_edge_bleed(blend_diff_sheet, bc, br, radius=2)
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     out_lo = OUT_DIR / f"{planet_name}.png"
     out_hi = OUT_DIR / f"{planet_name}_hi.png"
+    out_bd = OUT_DIR / f"{planet_name}_blend_diff.png"
     # Quantize the FULL 4096x2048 atlas ONCE so cols 7 and 8 share an identical palette across the split!
     if quantize_colors > 0:
         full_out = sheet.quantize(
@@ -1172,8 +1212,14 @@ def generate_planet(planet_name: str, pool: mp.pool.Pool | None = None, quantize
             method=Image.Quantize.FASTOCTREE,
             dither=Image.Dither.NONE,
         )
+        bd_out = blend_diff_sheet.quantize(
+            colors=quantize_colors,
+            method=Image.Quantize.FASTOCTREE,
+            dither=Image.Dither.NONE,
+        )
     else:
         full_out = sheet
+        bd_out = blend_diff_sheet
 
     # Firefox fingerprinting protection caps WebGL textures at 2048x2048 — split into two 2048x2048 halves
     half_w = (COLS // 2) * CELL_W
@@ -1181,12 +1227,15 @@ def generate_planet(planet_name: str, pool: mp.pool.Pool | None = None, quantize
     hi_im = full_out.crop((half_w, 0, COLS * CELL_W, ROWS * CELL_H))
     lo_im.save(out_lo, "PNG", optimize=True)
     hi_im.save(out_hi, "PNG", optimize=True)
+    bd_out.save(out_bd, "PNG", optimize=True)
     lo_kb = out_lo.stat().st_size // 1024
     hi_kb = out_hi.stat().st_size // 1024
+    bd_kb = out_bd.stat().st_size // 1024
     return (
         f"{planet_name}: {out_lo.name} ({lo_im.size[0]}x{lo_im.size[1]}, {lo_kb} KiB) + "
-        f"{out_hi.name} ({hi_im.size[0]}x{hi_im.size[1]}, {hi_kb} KiB), "
-        f"total={lo_kb + hi_kb} KiB, colors={quantize_colors}"
+        f"{out_hi.name} ({hi_im.size[0]}x{hi_im.size[1]}, {hi_kb} KiB) + "
+        f"{out_bd.name} ({bd_out.size[0]}x{bd_out.size[1]}, {bd_kb} KiB), "
+        f"total={lo_kb + hi_kb + bd_kb} KiB, colors={quantize_colors}"
     )
 
 
@@ -1236,6 +1285,8 @@ def render_preview_map(
 ) -> Image.Image:
     """Composite a 14x14 map using exact one-sided DetailMap.cpp rules & exact 2x stepping."""
     sheet = load_stitched_sheet(sheet_path)
+    bd_path = sheet_path.with_name(sheet_path.stem + "_blend_diff.png")
+    bd_sheet = Image.open(bd_path).convert("RGBA") if bd_path.is_file() else None
     row_base = 5 if is_ug else 0
     blend_base = 13 if is_ug else 10
 
@@ -1287,6 +1338,12 @@ def render_preview_map(
             canvas.alpha_composite(sheet.crop((c_col * CELL_W, c_row * CELL_H, (c_col + 1) * CELL_W, (c_row + 1) * CELL_H)), (px, py))
 
             # One-sided priority edge-blend overlays matching DetailMap.cpp
+            if t == 4 and bd_sheet is not None:
+                m = calc_mask(x, y, lambda v: v == 3)
+                if m:
+                    bc = m & 7
+                    br = (2 if is_ug else 0) + (m >> 3)
+                    canvas.alpha_composite(bd_sheet.crop((bc * CELL_W, br * CELL_H, (bc + 1) * CELL_W, (br + 1) * CELL_H)), (px, py))
             if t >= 2:
                 m = calc_mask(x, y, lambda v: v == 1)
                 if m:

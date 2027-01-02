@@ -35,6 +35,8 @@ BLEND_OUT = Path(os.environ.get("OPHD_BLEND_OUT", str(SCRIPT_DIR / "park.blend")
 
 RENDER_SIZE = int(os.environ.get("OPHD_RENDER_SIZE", "512"))
 CYCLES_SAMPLES = 44
+NUM_FRAMES = 6
+SINGLE_FRAME = os.environ.get("OPHD_SINGLE_FRAME", "0") == "1"
 
 
 def make_water_material() -> bpy.types.Material:
@@ -156,7 +158,7 @@ def build_rotunda_canopy(
         iso.add_tube_curve(f"DomeMeridian_{s}", pts, bevel_depth=0.0078 if is_major else 0.0044, mat=m_rib, resolution=4)
 
 
-def build_park() -> None:
+def build_park() -> dict:
     rng = random.Random(4207)
 
     m_wall = iso.make_metal_material(
@@ -187,7 +189,8 @@ def build_park() -> None:
     m_chartreuse = make_foliage_material("mat_park_chartreuse", (0.28, 0.62, 0.10))
     m_glass = iso.make_glass_material("mat_park_glass", tint_rgb=(0.86, 0.94, 0.96), refl_lo=0.04, refl_hi=0.26, roughness=0.04)
     m_oculus_green = iso.make_metal_material("mat_oculus_green", (0.08, 0.50, 0.18), metallic=0.36, roughness=0.34, noise_scale=48.0, bump_strength=0.06)
-    m_gallery = bh.make_emissive("mat_gallery_lamp", (1.0, 0.95, 0.80), strength=2.4)
+    m_gallery, gallery_bsdf = iso.make_emissive_material("mat_gallery_lamp", (1.0, 0.95, 0.80), strength=2.4)
+    m_ripple, ripple_bsdf = iso.make_emissive_material("mat_park_ripple", (0.68, 0.94, 1.0), strength=1.8)
 
     # 1. Corrugated underground bellows tube arms matching build_tubes_hd.py
     for d_name in ("E", "N", "W", "S"):
@@ -242,9 +245,17 @@ def build_park() -> None:
         isl.data.materials.append(m_deep)
 
     iso.add_torus("CentralWalk", major_radius=0.126, minor_radius=0.015, location=(0.0, 0.0, 0.076), major_segments=32, minor_segments=8, mat=m_stone)
-    # Central stone fountain planter encircling hub column
+    # Central stone fountain planter encircling hub column + animated ripple rings & spray specks
     iso.add_torus("FountainBasin", major_radius=0.078, minor_radius=0.014, location=(0.0, 0.0, 0.088), major_segments=24, minor_segments=8, mat=m_stone)
     bh.add_cyl("FountainWater", 0.072, 0.010, (0.0, 0.0, 0.090), m_water, vertices=24)
+    ripples = [
+        bh.add_torus(f"FountainRipple_{ri}", 0.048, 0.0028, (0.0, 0.0, 0.097), m_ripple, major_seg=24, minor_seg=6)
+        for ri in range(2)
+    ]
+    spray_dots = [
+        bh.add_sphere(f"FountainSpray_{si}", 0.007, (0.0, 0.0, 0.112), m_ripple, segments=8, rings=6)
+        for si in range(3)
+    ]
 
     for b_idx, (bx, by, rot_deg) in enumerate(((0.02, -0.17, 22.0), (0.18, 0.02, -62.0))):
         brad = math.radians(rot_deg)
@@ -288,19 +299,41 @@ def build_park() -> None:
 
     build_rotunda_canopy(m_glass, m_rib, m_silver)
 
+    return {
+        "gallery_bsdf": gallery_bsdf,
+        "ripple_bsdf": ripple_bsdf,
+        "park_light": lt_data,
+        "ripples": ripples,
+        "spray_dots": spray_dots,
+    }
+
 
 def main() -> int:
     iso.clear_scene()
-    iso.setup_iso_studio(bpy.context.scene, render_size=RENDER_SIZE, samples=CYCLES_SAMPLES)
-    build_park()
+    scene = bpy.context.scene
+    iso.setup_iso_studio(scene, render_size=RENDER_SIZE, samples=CYCLES_SAMPLES)
+    anim = build_park()
     FRAMES_DIR.mkdir(parents=True, exist_ok=True)
-    out_path = FRAMES_DIR / "frame_00.png"
-    bpy.context.scene.render.filepath = str(out_path)
-    bpy.ops.render.render(write_still=True)
-    if os.environ.get("OPHD_SINGLE_FRAME", "0") != "1":
-        BLEND_OUT.parent.mkdir(parents=True, exist_ok=True)
-        bpy.ops.wm.save_as_mainfile(filepath=str(BLEND_OUT))
-    print(f"Rendered {out_path}", flush=True)
+    n_render = 1 if SINGLE_FRAME else NUM_FRAMES
+    for i in range(n_render):
+        t = i / float(NUM_FRAMES)
+        wave = 0.5 + 0.5 * math.sin(2.0 * math.pi * t)
+        anim["park_light"].energy = 1.10 + 0.30 * wave
+        iso.set_input(anim["gallery_bsdf"], ("Emission Strength",), 2.1 + 0.65 * wave)
+        iso.set_input(anim["ripple_bsdf"], ("Emission Strength",), 1.3 + 1.0 * wave)
+        for ri, rp in enumerate(anim["ripples"]):
+            ph = (t + ri * 0.5) % 1.0
+            sc = 0.85 + 0.58 * ph
+            rp.scale = (sc, sc, 1.0)
+        for si, sd in enumerate(anim["spray_dots"]):
+            ph = (t + si / 3.0) % 1.0
+            ang = math.radians(si * 120.0 + ph * 90.0)
+            r = 0.044 + 0.018 * ph
+            sd.location = (math.cos(ang) * r, math.sin(ang) * r, 0.098 + 0.024 * math.sin(math.pi * ph))
+        out_path = FRAMES_DIR / f"frame_{i:03d}.png"
+        scene.render.filepath = str(out_path)
+        bpy.ops.render.render(write_still=True)
+    print(f"Rendered {n_render} frame(s) -> {FRAMES_DIR}", flush=True)
     return 0
 
 
